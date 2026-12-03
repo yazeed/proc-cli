@@ -333,7 +333,7 @@ jobs:
       # stops passed here and failed for nixpkgs reviewers (sandbox = relaxed,
       # as nixpkgs-review-gha builds on macOS); Linux always sandboxes
       - name: Install Nix
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: ${{ runner.os == 'macOS' && 'sandbox = relaxed' || '' }}
 
@@ -397,7 +397,7 @@ jobs:
           components: llvm-tools-preview
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov@0.9.1
 
