@@ -1,6 +1,6 @@
 ---
 title: "How to force quit an app or kill a process on a Mac"
-description: "Force quit a frozen Mac app, find the Mac's Task Manager (Activity Monitor) and Ctrl+Alt+Delete, and kill any process from Terminal with kill, killall and pkill, including one holding a port. What to do when Force Quit doesn't work."
+description: "Force quit a frozen Mac app, find the Mac's Task Manager (Activity Monitor), End Task and Ctrl+Alt+Delete, stop a command in Terminal, and kill any process with kill, killall and pkill, including one holding a port. What to do when Force Quit doesn't work."
 date: 2026-11-12
 ---
 
@@ -9,9 +9,10 @@ A Mac app stops responding, the cursor turns into a spinning wheel, and clicking
 ## The short answer
 
 1. **A frozen app:** press **Option-Command-Esc**, pick the app, and click **Force Quit**.
-2. **A process with no window** (a helper, a background job, something using all the CPU): open **Activity Monitor**, select it, click the **Stop** button (the octagon with an ✕) at the top, then **Force Quit**.
+2. **A process with no window** (a helper, a background job, something using all the CPU): open **Activity Monitor**, select it, click the **Stop** button (the octagon with an ✕) at the top, then **Force Quit**. That's the Mac's **End Task**.
 3. **From Terminal:** `pkill -x Safari` or `killall Safari` by name, or `kill 12345` by PID.
-4. **Something holding a port:** `lsof -i :3000 -sTCP:LISTEN`, then `kill` the PID it shows.
+4. **A command running in Terminal:** press **Control-C**.
+5. **Something holding a port:** `lsof -i :3000 -sTCP:LISTEN`, then `kill` the PID it shows.
 
 ## Force quit a frozen app
 
@@ -31,7 +32,7 @@ osascript -e 'quit app "Safari"'
 
 ## The Mac's Task Manager: Activity Monitor
 
-There's no Ctrl+Alt+Delete on a Mac. Option-Command-Esc is the closest shortcut, and **Activity Monitor** is the equivalent of the Windows Task Manager: it lists every process, not just apps, with its CPU, memory, energy, disk and network use.
+There's no Ctrl+Alt+Delete on a Mac. Option-Command-Esc is the closest shortcut, and **Activity Monitor** is the equivalent of the Windows Task Manager: it lists every process, not just apps, with its CPU, memory, energy, disk and network use. Its **Stop** button does what **End Task** does on Windows.
 
 To open it, press **Command-Space**, type **Activity Monitor**, and press Return. It lives in **Applications → Utilities**. To keep it handy, Control-click its Dock icon while it's open and choose **Options → Keep in Dock**.
 
@@ -73,6 +74,17 @@ pkill -x Safari
 App names with spaces need quotes: `killall "Google Chrome"`. Names are case-sensitive for `killall` and `pkill -x` (`killall safari` finds nothing; proc-cli ignores case), and an app often runs helper processes under other names (`Google Chrome Helper (Renderer)`), which `pgrep -il chrome` lists. Try `kill` before `kill -9`: SIGTERM lets the program save and clean up, SIGKILL doesn't. For the differences between the three commands, see [kill vs pkill vs killall](/posts/kill-vs-pkill-vs-killall/).
 
 A process that belongs to another user or to the system answers `Operation not permitted`. Run the same command with `sudo` if you're sure.
+
+## Stop a command running in Terminal
+
+A command running in the Terminal window in front of you doesn't need its PID. Press **Control-C**: it sends SIGINT, which most programs take as "stop now". In Terminal, **Command-Period** does the same.
+
+If it ignores Control-C:
+
+- **Control-\\** sends SIGQUIT, a different signal: a program that ignores Control-C may still stop on it, without cleaning up.
+- **Control-Z** pauses it and gives you the prompt back. Then `kill %1` ends it, or `kill -9 %1` if it still won't go; `jobs` lists the numbers.
+
+If the window itself stopped responding, open a new Terminal window and kill the command by name or PID, as above.
 
 ## Kill the process on a port
 
