@@ -42,10 +42,6 @@ PHILOSOPHY.md's "Easy for People, Complete for Programs" (added in 2.3.0) is the
 
 ## Decided: after the 2.5.0 tag
 
-### nixpkgs installs every man page
-
-nixpkgs' `proc-cli` installs `proc.1` alone (`proc manpage > proc.1`), and its update bot changes only the version and hashes. Once the release has moved `pkg/nixpkgs/package.nix` to 2.5.0, it installs every page as the flake does (`proc manpage --dir man`, then `installManPage man/*.1`), and CI builds and tests that against 2.5.0 (before the move, CI would build 2.4.0, which has no `--dir`). The bot's 2.5.0 pull request was merged on 2026-11-26, and our own pull request brings the change to nixpkgs: [NixOS/nixpkgs#597261](https://github.com/NixOS/nixpkgs/pull/597261), opened 2026-12-03. It needs a committer to merge it. 26.11 branched on 2026-11-23, so 26.11 keeps one page unless it is backported.
-
 ### The FreeBSD port keeps our changes once it is in the tree
 
 `update-port.sh` builds from `pkg/freebsd/` while the port waits for a committer, but from the ports tree's own port once it is committed, so a change made in `pkg/freebsd/` would then be left out of the update, as 2.5.0's man pages were from pkgsrc's (CHANGELOG, 2.5.0's "The NetBSD update carries this repository's package changes"). When the port is committed, it gets pkgsrc's rule: the update ends at this repository's files, and stops if the tree's port changed since the last update was sent.
