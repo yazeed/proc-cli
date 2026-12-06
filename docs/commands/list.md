@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc list
-description: "All processes, or the ones named."
+lede: "All processes, or the ones named."
+description: "proc list shows all processes or the ones named, like ps aux, with filters for directory, CPU, memory, uptime, status and parent. It only reads."
 permalink: /commands/list
 ---
 

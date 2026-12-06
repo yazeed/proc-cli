@@ -1,6 +1,7 @@
 ---
 title: "Two readers: why proc-cli answers people and programs differently"
-description: "proc-cli is read by people at a terminal and by scripts and AI agents through --json. Here's what each one needs, the decisions that follow from it (one card for every process, no number nobody measured, who can reach a port, a word to branch on), and how to use them."
+lede: "proc-cli is read by people at a terminal and by scripts and AI agents through --json. Here's what each one needs, the decisions that follow from it (one card for every process, no number nobody measured, who can reach a port, a word to branch on), and how to use them."
+description: "proc-cli is read by people at a terminal and by scripts and AI agents through its JSON: what each one needs, the decisions that follow, and how to use them."
 date: 2026-11-05
 ---
 

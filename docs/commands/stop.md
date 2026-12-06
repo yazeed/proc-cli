@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc stop
-description: "Ask processes to exit, and force them after a timeout."
+lede: "Ask processes to exit, and force them after a timeout."
+description: "proc stop ends processes by port, PID or name: SIGTERM first, then SIGKILL for any still running after 10 seconds. It asks first; a dry run previews it."
 permalink: /commands/stop
 ---
 

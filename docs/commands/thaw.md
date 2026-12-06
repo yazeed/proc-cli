@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc thaw
-description: "Resume paused processes with SIGCONT."
+lede: "Resume paused processes with SIGCONT."
+description: "proc thaw resumes processes that proc freeze or Ctrl+Z paused, by port, PID or name, with SIGCONT. They carry on where they stopped. Not on Windows."
 permalink: /commands/thaw
 ---
 

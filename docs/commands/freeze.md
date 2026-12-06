@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc freeze
-description: "Pause processes with SIGSTOP."
+lede: "Pause processes with SIGSTOP."
+description: "proc freeze pauses processes by port, PID or name with SIGSTOP. They stay in memory until proc thaw resumes them. It asks first. Not on Windows."
 permalink: /commands/freeze
 ---
 

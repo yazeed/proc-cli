@@ -2,6 +2,7 @@
 title: "Why I built proc-cli"
 description: "I kept forgetting how to find what's on port 3000. So I built a tool where the command you'd guess is the command that works."
 date: 2026-01-15
+last_modified_at: 2026-10-27
 ---
 
 I couldn't remember the flags.

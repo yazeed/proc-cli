@@ -1,6 +1,7 @@
 ---
 title: "Address already in use (EADDRINUSE): what it means and how to fix it"
-description: "What \"address already in use\" means in Node, Python, Go, Java, Docker, Postgres, ollama and on Windows, how to find what holds the port and free it, and why a port stays busy after the process is gone."
+lede: "What \"address already in use\" means in Node, Python, Go, Java, Docker, Postgres, ollama and on Windows, how to find what holds the port and free it, and why a port stays busy after the process is gone."
+description: "What \"address already in use\" means in Node, Python, Go, Java, Docker and on Windows, how to free the port, and why it stays busy after the process exits."
 date: 2026-03-10
 last_modified_at: 2026-11-12
 ---

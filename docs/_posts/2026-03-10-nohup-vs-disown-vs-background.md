@@ -2,6 +2,7 @@
 title: "nohup vs disown vs &: running background processes"
 description: "Why closing your terminal kills background processes, and three ways to prevent it: &, nohup, and disown. Plus setsid, tmux, and when to use each."
 date: 2026-03-10
+last_modified_at: 2026-10-27
 ---
 
 You start a long-running task, close your laptop, and come back to find the process is gone. Or you SSH into a server, start a build, your connection drops, and the build dies with it.

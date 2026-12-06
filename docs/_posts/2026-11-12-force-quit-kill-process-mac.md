@@ -1,7 +1,9 @@
 ---
 title: "How to force quit an app or kill a process on a Mac"
-description: "Force quit a frozen Mac app, find the Mac's Task Manager (Activity Monitor), End Task and Ctrl+Alt+Delete, stop a command in Terminal, and kill any process with kill, killall and pkill, including one holding a port. What to do when Force Quit doesn't work."
+lede: "Force quit a frozen Mac app, find the Mac's Task Manager (Activity Monitor), End Task and Ctrl+Alt+Delete, stop a command in Terminal, and kill any process with kill, killall and pkill, including one holding a port. What to do when Force Quit doesn't work."
+description: "Force quit a frozen Mac app, find the Mac's Task Manager and Ctrl+Alt+Delete, stop a command in Terminal, and kill a process when Force Quit doesn't work."
 date: 2026-11-12
+last_modified_at: 2026-12-03
 ---
 
 A Mac app stops responding, the cursor turns into a spinning wheel, and clicking does nothing. Or a process you can't even see is eating the CPU or holding the port your server needs. macOS has three ways to stop it, from the gentlest to the most direct.

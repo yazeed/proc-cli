@@ -1,6 +1,7 @@
 ---
 title: "How to find and kill a process on a port (Mac, Linux and Windows)"
-description: "Find what's using a port and kill it on macOS, Linux and Windows: lsof, ss, netstat, fuser, taskkill, PowerShell and npx kill-port, with the ports that are usually taken (3000, 5000, 8080)."
+lede: "Find what's using a port and kill it on macOS, Linux and Windows: lsof, ss, netstat, fuser, taskkill, PowerShell and npx kill-port, with the ports that are usually taken (3000, 5000, 8080)."
+description: "Find what's using a port and kill it on macOS, Linux and Windows with lsof, ss, netstat, fuser, taskkill and PowerShell, for ports like 3000 and 8080."
 date: 2026-03-06
 last_modified_at: 2026-11-12
 ---

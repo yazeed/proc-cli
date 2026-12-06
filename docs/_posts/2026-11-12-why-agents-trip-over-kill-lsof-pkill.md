@@ -1,6 +1,7 @@
 ---
 title: "Why AI agents trip over lsof, kill and pkill"
-description: "An agent that frees a port or stops a server reads exit codes and output that were written for people: lsof exits 1 for both 'nothing found' and 'bad argument', kill exits 1 for both 'gone' and 'not yours', and on Linux pkill -f can kill the shell running it. Measured on macOS and Ubuntu, and what proc-cli does instead."
+lede: "An agent that frees a port or stops a server reads exit codes and output that were written for people: lsof exits 1 for both 'nothing found' and 'bad argument', kill exits 1 for both 'gone' and 'not yours', and on Linux pkill -f can kill the shell running it. Measured on macOS and Ubuntu, and what proc-cli does instead."
+description: "AI agents misread lsof, kill and pkill: one exit code for different failures, and pkill -f killing its own shell. Measured on macOS and Ubuntu, with the fix."
 date: 2026-11-12
 ---
 

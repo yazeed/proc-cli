@@ -11,8 +11,10 @@ layout: default
         <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%B %-d, %Y" }}</time>
         {% assign words = content | number_of_words %}<span>{{ words | divided_by: 220 | plus: 1 }} min read</span>
       </p>
-      {% if page.description %}
-      <p class="page-lede">{{ page.description }}</p>
+      {% comment %}lede: the line shown under the title, when it differs from the description search engines and link previews get.{% endcomment %}
+      {% assign lede = page.lede | default: page.description %}
+      {% if lede %}
+      <p class="page-lede">{{ lede }}</p>
       {% endif %}
     </header>
     <div class="prose">

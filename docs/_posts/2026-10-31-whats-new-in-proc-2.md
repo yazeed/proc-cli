@@ -1,6 +1,7 @@
 ---
 title: "What's new in proc-cli 2: it does what you meant, and says why when it doesn't"
-description: "A name means that name, nothing changes without a yes, a PID that changed hands is refused, every error says why in a word a script can read, and proc-cli installs with Nix and runs on any Windows machine."
+lede: "A name means that name, nothing changes without a yes, a PID that changed hands is refused, every error says why in a word a script can read, and proc-cli installs with Nix and runs on any Windows machine."
+description: "In proc-cli 2 a name means that name, nothing changes without a yes, a reused PID is refused, every error says why, and it installs with Nix and runs on Windows."
 date: 2026-10-31
 ---
 

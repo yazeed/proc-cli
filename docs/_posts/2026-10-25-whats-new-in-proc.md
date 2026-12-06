@@ -1,6 +1,7 @@
 ---
 title: "What's new in proc-cli: nineteen releases since March"
-description: "Freeing ports and tracing where they came from, finding the processes you left behind, a JSON contract for scripts and coding agents, and proc-cli's new home at proc-cli.com."
+lede: "Freeing ports and tracing where they came from, finding the processes you left behind, a JSON contract for scripts and coding agents, and proc-cli's new home at proc-cli.com."
+description: "Freeing ports and tracing where they came from, finding processes left behind, a JSON contract for scripts and agents, and proc-cli's home at proc-cli.com."
 date: 2026-10-25
 ---
 

@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc in
-description: "The processes running in a directory or a folder below it."
+lede: "The processes running in a directory or a folder below it."
+description: "proc in . lists every process running in a directory or a folder below it, such as one project's dev servers and file watchers. It only reads."
 permalink: /commands/in
 ---
 

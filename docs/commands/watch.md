@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc watch
-description: "A live process table."
+lede: "A live process table."
+description: "proc watch is a live process table, like top, refreshed every 2 seconds and filtered by name or directory, or a stream of JSON for a script."
 permalink: /commands/watch
 ---
 

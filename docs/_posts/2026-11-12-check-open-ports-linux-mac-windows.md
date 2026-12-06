@@ -1,6 +1,7 @@
 ---
 title: "How to check open ports on Linux, Mac and Windows"
-description: "List the ports listening on your machine and the program behind each, with ss, lsof, netstat and PowerShell; tell a port open to the network from one only this machine can reach; and fix \"lsof: command not found\"."
+lede: "List the ports listening on your machine and the program behind each, with ss, lsof, netstat and PowerShell; tell a port open to the network from one only this machine can reach; and fix \"lsof: command not found\"."
+description: "List the ports listening on Linux, Mac or Windows and the program behind each with ss, lsof, netstat and PowerShell, and see which the network can reach."
 date: 2026-11-12
 ---
 

@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc info
-description: "Everything about one process."
+lede: "Everything about one process."
+description: "proc info shows everything about a process, by PID, port or name: command, directory, user, parent, CPU and memory, start time and ports. It only reads."
 permalink: /commands/info
 ---
 

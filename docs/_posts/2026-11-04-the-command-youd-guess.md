@@ -1,7 +1,9 @@
 ---
 title: "The command you'd guess: how proc-cli decides what your guess means"
-description: "proc-cli's one rule is that the command you'd guess is the command that works. Here's where it still falls short, the rule we chose for every guess instead of patching error messages one at a time, why proc-cli never acts on a guess, and what to type today."
+lede: "proc-cli's one rule is that the command you'd guess is the command that works. Here's where it still falls short, the rule we chose for every guess instead of patching error messages one at a time, why proc-cli never acts on a guess, and what to type today."
+description: "proc-cli's rule: the command you'd guess is the command that works. Where it still falls short, one rule for every guess, and why it never acts on a guess."
 date: 2026-11-04
+last_modified_at: 2026-11-12
 ---
 
 proc-cli is a command-line tool for finding and stopping processes and ports: what's running, what's holding port 3000, how to make it stop. It's built on one rule, written down in its [philosophy](https://github.com/yazeed/proc-cli/blob/main/PHILOSOPHY.md): **the command you'd guess should be the command that works.** You shouldn't need the docs to free a port.

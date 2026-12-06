@@ -2,6 +2,7 @@
 title: "Managing child processes in Node.js"
 description: "Node.js child process methods explained: exec vs execFile vs spawn vs fork. Signal handling, orphan prevention, and graceful shutdown patterns."
 date: 2026-03-10
+last_modified_at: 2026-10-27
 ---
 
 Node is single-threaded, so anything CPU-bound blocks the event loop. Child processes are how you run external commands, parallelize work, and shell out to other tools without freezing your server.

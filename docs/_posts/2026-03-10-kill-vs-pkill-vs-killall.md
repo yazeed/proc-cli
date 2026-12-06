@@ -1,6 +1,7 @@
 ---
 title: "kill vs pkill vs killall: when to use each"
-description: "kill takes a PID, pkill a pattern, killall an exact name. What each does, why pkill sometimes kills nothing (or too much), killall on macOS, and the Windows equivalents."
+lede: "kill takes a PID, pkill a pattern, killall an exact name. What each does, why pkill sometimes kills nothing (or too much), killall on macOS, and the Windows equivalents."
+description: "kill takes a PID, pkill a pattern, killall an exact name: what each does, why pkill kills nothing or too much, killall on macOS, and Windows equivalents."
 date: 2026-03-10
 last_modified_at: 2026-11-12
 ---

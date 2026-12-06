@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc stuck
-description: "Processes that look hung."
+lede: "Processes that look hung."
+description: "proc stuck finds processes that look hung: busy or blocked for two seconds and running longer than 5 minutes. It only reads, unless you tell it to kill them."
 permalink: /commands/stuck
 ---
 

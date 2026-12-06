@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc tree
-description: "Parents and children."
+lede: "Parents and children."
+description: "proc tree shows the process tree, like pstree: the children under a process, or the chain of parents above it. It only reads."
 permalink: /commands/tree
 ---
 

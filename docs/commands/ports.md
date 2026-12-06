@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc ports
-description: "Every listening TCP port, and who can reach it."
+lede: "Every listening TCP port, and who can reach it."
+description: "proc ports lists every listening TCP port, the process holding it and who can reach it: what netstat, ss and lsof -i show, in one table. It only reads."
 permalink: /commands/ports
 ---
 

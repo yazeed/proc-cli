@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc on
-description: "What's on a port, or which ports a process uses."
+lede: "What's on a port, or which ports a process uses."
+description: "proc on :3000 shows which process is using a port, and proc on 1234 which ports a process uses: lsof -i :3000, both ways round. It only reads."
 permalink: /commands/on
 ---
 

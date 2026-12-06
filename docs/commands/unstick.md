@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc unstick
-description: "Recover stuck processes with SIGCONT and SIGINT; --force ends the ones that stay stuck."
+lede: "Recover stuck processes with SIGCONT and SIGINT; --force ends the ones that stay stuck."
+description: "proc unstick tries to recover hung processes with SIGCONT, then SIGINT, and can force-end the ones that stay stuck. With no target it finds them first."
 permalink: /commands/unstick
 ---
 

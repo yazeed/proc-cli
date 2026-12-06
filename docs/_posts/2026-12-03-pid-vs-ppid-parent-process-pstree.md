@@ -1,6 +1,7 @@
 ---
 title: "PID vs PPID: find a process's parent and see the process tree"
-description: "What PID and PPID mean, how to find a process's parent on Linux and macOS (ps, $PPID, /proc, getppid), how to see the whole process tree with pstree, and why a PPID of 1 means the parent is gone."
+lede: "What PID and PPID mean, how to find a process's parent on Linux and macOS (ps, $PPID, /proc, getppid), how to see the whole process tree with pstree, and why a PPID of 1 means the parent is gone."
+description: "What PID and PPID mean, how to find a process's parent on Linux and macOS, see the whole tree with pstree, and why a PPID of 1 means the parent is gone."
 date: 2026-12-03
 ---
 

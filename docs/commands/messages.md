@@ -1,7 +1,8 @@
 ---
 layout: page
 title: Messages
-description: "What each warning and error proc-cli prints means, and what to do about it."
+lede: "What each warning and error proc-cli prints means, and what to do about it."
+description: "What each proc-cli warning and error means, its exit code and what to do: no process found, permission denied, port still in use, confirmation needed."
 permalink: /commands/messages
 ---
 

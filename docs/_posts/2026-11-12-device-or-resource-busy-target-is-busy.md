@@ -2,6 +2,7 @@
 title: "umount: target is busy (device or resource busy): find what's using it"
 description: "Why umount says \"target is busy\" and rm says \"Device or resource busy\", and how to find the process using it on Linux, macOS and Windows."
 date: 2026-11-12
+last_modified_at: 2026-11-17
 ---
 
 You try to unmount a drive and get:

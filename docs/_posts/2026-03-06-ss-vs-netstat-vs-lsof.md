@@ -2,6 +2,7 @@
 title: "ss vs netstat vs lsof: a practical guide"
 description: "When to use ss, netstat, or lsof for network debugging. How each works under the hood, output differences, and awk patterns for parsing."
 date: 2026-03-06
+last_modified_at: 2026-10-27
 ---
 
 Three tools, overlapping purposes, different strengths. If you've ever needed to figure out what's listening on a port, you've used at least one of `lsof`, `ss`, or `netstat`. Most people just use whichever they learned first and never think about it again.

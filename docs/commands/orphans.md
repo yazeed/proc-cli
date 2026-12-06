@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc orphans
-description: "Processes whose parent has exited."
+lede: "Processes whose parent has exited."
+description: "proc orphans finds processes whose parent has exited: the dev servers, watchers and headless browsers a closed terminal or coding agent left running."
 permalink: /commands/orphans
 ---
 

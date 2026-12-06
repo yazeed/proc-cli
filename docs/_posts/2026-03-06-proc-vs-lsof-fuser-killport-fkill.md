@@ -2,6 +2,7 @@
 title: "proc-cli vs lsof vs fuser vs killport vs fkill vs procs"
 description: "A practical comparison of CLI tools for process and port management on macOS and Linux."
 date: 2026-03-06
+last_modified_at: 2026-10-27
 ---
 
 You're developing locally. Port 3000 is in use. What do you type?

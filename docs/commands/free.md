@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc free
-description: "Free a port: stop what holds it, then check it's free."
+lede: "Free a port: stop what holds it, then check it's free."
+description: "proc free :3000 stops whatever holds a port (SIGTERM, then SIGKILL after up to 5 seconds) and checks the port is free. A fix for “address already in use”."
 permalink: /commands/free
 ---
 

@@ -2,6 +2,7 @@
 title: "The ps | grep | awk | kill pipeline, explained"
 description: "Break down the classic ps aux | grep | awk | xargs kill pipeline. What each piece does, why grep -v grep, and how awk extracts PIDs."
 date: 2026-03-06
+last_modified_at: 2026-10-27
 ---
 
 Every Unix user eventually learns this incantation:

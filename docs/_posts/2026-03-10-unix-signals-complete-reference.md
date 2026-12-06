@@ -2,6 +2,7 @@
 title: "Unix signals: the complete reference"
 description: "Every Unix signal explained: what it does, its number, whether it can be caught, and when to use it. Plus signal handling in bash, C, Node, Python, and Go."
 date: 2026-03-10
+last_modified_at: 2026-11-11
 ---
 
 Signals are software interrupts. The kernel (or another process) sends a signal to a process to notify it that something happened. The process can catch the signal and handle it, ignore it, or let the default action occur.

@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc by
-description: "The processes with a name."
+lede: "The processes with a name."
+description: "proc by lists the processes with a name, matched whole and ignoring case, or anywhere in its command line if you ask. It only reads, so it never asks."
 permalink: /commands/by
 ---
 

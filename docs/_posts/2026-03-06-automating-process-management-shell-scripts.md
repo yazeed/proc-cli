@@ -2,6 +2,7 @@
 title: "Automating process management in shell scripts"
 description: "Patterns for reliable process management in shell scripts — PID files, health checks, awk parsing, and why text parsing breaks."
 date: 2026-03-06
+last_modified_at: 2026-10-27
 ---
 
 You need to write a deploy script. Or a dev server launcher. Or a CI cleanup step that tears down background processes after a test run. Whatever it is, your script needs to find processes, check if they're running, stop them, start new ones, and verify they came up healthy.

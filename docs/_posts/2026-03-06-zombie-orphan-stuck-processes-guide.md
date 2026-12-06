@@ -1,6 +1,7 @@
 ---
 title: "Zombie (defunct), orphan and stuck processes: how to find and get rid of them"
-description: "What zombie (defunct), orphan and stuck processes are, how to find them on Linux and macOS, why you can't kill a zombie, what \"There is 1 zombie process\" means, and how to clean up the processes an editor or agent left running."
+lede: "What zombie (defunct), orphan and stuck processes are, how to find them on Linux and macOS, why you can't kill a zombie, what \"There is 1 zombie process\" means, and how to clean up the processes an editor or agent left running."
+description: "What zombie (defunct), orphan and stuck processes are, how to find them on Linux and macOS, why you can't kill a zombie, and how to clean them up."
 date: 2026-03-06
 last_modified_at: 2026-11-12
 ---

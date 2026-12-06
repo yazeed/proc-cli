@@ -1,6 +1,7 @@
 ---
 title: "How to kill a process in Linux: by PID, by name, and when it won't die"
-description: "Kill a process in Linux from the terminal (kill, pkill, killall) or the desktop, kill a whole process tree, stop one that keeps coming back, and what to do when kill -9 doesn't work."
+lede: "Kill a process in Linux from the terminal (kill, pkill, killall) or the desktop, kill a whole process tree, stop one that keeps coming back, and what to do when kill -9 doesn't work."
+description: "Kill a process in Linux with kill, pkill or killall, kill a whole process tree, stop one that keeps coming back, and what to do when kill -9 doesn't work."
 date: 2026-11-12
 ---
 

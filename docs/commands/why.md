@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc why
-description: "Trace what started a process, or why a port is busy."
+lede: "Trace what started a process, or why a port is busy."
+description: "proc why :3000 shows why a port is busy, and proc why 1234 traces what started a process, up its chain of parents. It only reads, so it never asks."
 permalink: /commands/why
 ---
 

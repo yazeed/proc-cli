@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc for
-description: "The processes running a program or holding a file open."
+lede: "The processes running a program or holding a file open."
+description: "proc for shows which processes run a program or hold a file open, the job lsof and fuser do for one path, with a card for each process. It only reads."
 permalink: /commands/for
 ---
 

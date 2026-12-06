@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc kill
-description: "End processes now, with SIGKILL."
+lede: "End processes now, with SIGKILL."
+description: "proc kill ends processes by port, PID or name with SIGKILL, after showing what it would kill and asking. A dry run previews it; proc stop lets them exit first."
 permalink: /commands/kill
 ---
 

@@ -37,3 +37,4 @@ defaults:
       type: "pages"
     values:
       layout: "page"
+      image: /assets/social-card.png

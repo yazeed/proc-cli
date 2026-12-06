@@ -1,7 +1,8 @@
 ---
 layout: page
 title: proc wait
-description: "Block until processes exit."
+lede: "Block until processes exit."
+description: "proc wait blocks until processes exit, by PID, port or name. It never asks and never changes anything, so it fits in shell scripts and pipelines."
 permalink: /commands/wait
 ---
 
