@@ -48,7 +48,14 @@ struct Owned {
 
 impl Owned {
     fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    /// The listener with `extra` arguments, which it ignores: they only put
+    /// words in its command line
+    fn start_with(extra: &[&str]) -> Self {
         let mut child = std::process::Command::new(listener_path())
+            .args(extra)
             .stdout(Stdio::piped())
             .stdin(Stdio::null())
             .spawn()
@@ -382,5 +389,141 @@ fn people_are_still_warned_in_the_human_output() {
             "{command}: {out}"
         );
         assert!(!out.contains("not_found"), "{command}: {out}");
+    }
+}
+
+// ---- a number or a port spelling that matches no process (design section 5)
+
+/// The first number from `from` up to 65535 that is no live PID and has
+/// nothing listening, found by asking proc
+fn a_number_nobody_has(from: u16) -> u16 {
+    (from..=65_535)
+        .find(|n| {
+            run_json(&["info", &n.to_string(), "--json"]).1 == 2
+                && run_json(&["on", &format!(":{n}"), "--json"]).1 == 2
+        })
+        .expect("a number that is no PID and no listening port")
+}
+
+/// What a missed number says it would be as a port, when nothing listens on it
+fn would_be_the_port(number: u16) -> String {
+    format!("{number} is a PID to proc; port {number} would be :{number}, and nothing listens on it either")
+}
+
+#[test]
+fn kill_with_a_port_shaped_number_keeps_exit_2_and_not_found() {
+    let number = a_number_nobody_has(60_000);
+    let (json, code) = run_json(&["kill", &number.to_string(), "--dry-run", "--json"]);
+    assert_eq!(code, 2, "{json}");
+    assert_eq!(json["reason"], "not_found", "{json}");
+    assert_eq!(json["exit_code"], 2, "{json}");
+    assert_eq!(json["not_found"], json!([number.to_string()]), "{json}");
+    // the hint is a line of the text, and no key of its own
+    let mut keys: Vec<&str> = json
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "action",
+            "error",
+            "exit_code",
+            "not_found",
+            "reason",
+            "success"
+        ],
+        "{json}"
+    );
+    let error = json["error"].as_str().unwrap();
+    assert!(error.contains(&would_be_the_port(number)), "{json}");
+}
+
+#[test]
+fn a_found_target_beside_a_missed_number_changes_nothing() {
+    let own = Owned::start();
+    let pid = own.pid();
+    let number = a_number_nobody_has(60_000);
+    let missed = number.to_string();
+    let (json, code) = run_json(&["kill", &pid, &missed, "--dry-run", "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["processes"].as_array().unwrap().len(), 1, "{json}");
+    assert_eq!(json["not_found"], json!([missed]), "{json}");
+    // no hint in the JSON: a script finds the facts, and no line to run
+    assert!(!json.to_string().contains("is a PID to proc"), "{json}");
+
+    // a person sees it under the warning, for the commands that warn
+    for command in ["kill", "info", "why"] {
+        let mut args = vec![command, &pid, &missed];
+        if command == "kill" {
+            args.push("--dry-run");
+        }
+        let output = proc_cmd().args(&args).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{command}");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        // under the warning that names it, as each command words that warning
+        let warning = match command {
+            "why" => format!("No process found matching '{missed}'"),
+            _ => format!("Not found: {missed}"),
+        };
+        let said = format!("{warning}\n  {}", would_be_the_port(number));
+        // (`why` prints the process's ancestry too: only the start is shown)
+        assert!(text.contains(&said), "{command}: {text:.600}");
+    }
+}
+
+#[test]
+fn a_name_only_in_command_lines_still_says_so_and_exits_2() {
+    let word = format!("pnf-word-{}-serve", std::process::id());
+    let own = Owned::start_with(&[&word]);
+    let (json, code) = run_json(&["kill", &word, "--dry-run", "--json"]);
+    assert_eq!(code, 2, "{json}");
+    assert_eq!(json["reason"], "not_found", "{json}");
+    assert_eq!(json["not_found"], json!([word]), "{json}");
+    let error = json["error"].as_str().unwrap();
+    assert!(
+        error.contains(&format!(
+            "1 process has '{word}' in its command line (add --cmd to match those)"
+        )),
+        "{json}"
+    );
+    assert!(
+        error.contains(&format!("Try: proc by {word} --cmd to see them")),
+        "{json}"
+    );
+    assert!(!error.contains("is a PID to proc"), "{json}");
+    drop(own);
+}
+
+#[test]
+fn on_says_what_each_missed_number_would_be_for_several_targets() {
+    let first = a_number_nobody_has(60_000);
+    let second = a_number_nobody_has(first + 1);
+    let args = [first.to_string(), second.to_string()];
+    let (json, code) = run_json(&["on", &args[0], &args[1], "--json"]);
+    assert_eq!(code, 2, "{json}");
+    assert_eq!(json["reason"], "not_found", "{json}");
+    assert_eq!(json["not_found"], json!(args), "{json}");
+    let error = json["error"].as_str().unwrap();
+    for number in [first, second] {
+        assert!(error.contains(&would_be_the_port(number)), "{json}");
+    }
+
+    // a person gets each target's line where it is said
+    let output = proc_cmd()
+        .args(["on", &args[0], &args[1]])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for number in [first, second] {
+        assert!(stdout.contains(&would_be_the_port(number)), "{stdout}");
     }
 }

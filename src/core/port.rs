@@ -241,10 +241,14 @@ impl PortInfo {
     /// `security.curtain=1`), proc can't tell. Windows lists every
     /// socket with its process, so there it is always `None`
     pub fn unseen(port: u16) -> Option<Unseen> {
-        if listening_everyone().is_some_and(|all| all.contains(&port)) {
-            return Some(Unseen::OtherUser);
-        }
-        others_hidden().map(Unseen::Hidden)
+        unseen_reading(listening_everyone)(port)
+    }
+
+    /// [`PortInfo::unseen`] for each of several ports: the system's table of
+    /// every socket is read once, when the first port asks (macOS runs
+    /// `netstat` for it), not once for each
+    pub fn unseen_reader() -> impl FnMut(u16) -> Option<Unseen> {
+        unseen_reading(listening_everyone)
     }
 
     /// The ports something listens on that proc found no holder for, because
@@ -860,6 +864,21 @@ fn listening_everyone() -> Option<std::collections::BTreeSet<u16>> {
         .map(|output| netstat_listening_ports(&String::from_utf8_lossy(&output.stdout)));
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     None
+}
+
+/// [`PortInfo::unseen`], as a function that reads the table of every socket
+/// through `load` once, when it is first asked, and keeps it for every port
+fn unseen_reading(
+    load: fn() -> Option<std::collections::BTreeSet<u16>>,
+) -> impl FnMut(u16) -> Option<Unseen> {
+    let mut everyone = None;
+    move |port| {
+        let everyone = everyone.get_or_insert_with(load);
+        if everyone.as_ref().is_some_and(|all| all.contains(&port)) {
+            return Some(Unseen::OtherUser);
+        }
+        others_hidden().map(Unseen::Hidden)
+    }
 }
 
 /// The ports in `all` that no listener in `visible` holds, ascending
@@ -1547,6 +1566,26 @@ Active Connections
             matches!(hidden, Err(ProcError::PortUnseen(found)) if found == cant_tell),
             "{hidden:?}"
         );
+    }
+
+    #[test]
+    fn the_table_of_every_socket_is_read_once_for_every_port_asked() {
+        static READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        fn load() -> Option<std::collections::BTreeSet<u16>> {
+            READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some([80, 443].into_iter().collect())
+        }
+        let mut unseen = unseen_reading(load);
+        // nothing is read until a port asks
+        assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(unseen(80), Some(Unseen::OtherUser));
+        // a port the table lacks is unseen only where the system hides sockets
+        assert_eq!(unseen(81), others_hidden().map(Unseen::Hidden));
+        assert_eq!(unseen(443), Some(Unseen::OtherUser));
+        assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // the public ones ask the system's own table: this one runs the closure
+        let mut own = PortInfo::unseen_reader();
+        assert_eq!(own(1), PortInfo::unseen(1));
     }
 
     #[test]

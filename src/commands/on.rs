@@ -18,11 +18,13 @@ use super::held::{
     ConnectionReader, HeldPort,
 };
 use crate::core::connections::Connections;
+use crate::core::guesses::miss_hint;
 use crate::core::port::{holders_in, visible_holders, SocketReading, UnseenPort};
 use crate::core::target::{includes_note, left_out_warning};
 use crate::core::{
-    flatten_targets, nothing_resolved, parse_target, resolve_in_dir, ruled_out_by, Ancestor,
-    Ancestors, Exposure, Guards, NameMatch, PortInfo, Process, Resolved, TargetType,
+    flatten_targets, nothing_resolved, parse_target, resolve_in_dir, ruled_out_by, with_hint,
+    Ancestor, Ancestors, Exposure, Guards, NameMatch, PortInfo, PortReading, Process, Resolved,
+    TargetType,
 };
 use crate::error::{ExitCode, ProcError, Result};
 use crate::out_println;
@@ -88,18 +90,22 @@ impl OnCommand {
     /// `execute` once `--in` is resolved
     fn run(&self) -> Result<()> {
         let targets = flatten_targets(&self.target);
+        // what a number that is no PID would be as a port: the table of ports is
+        // read once for every target that asks, and only for one that missed
+        let mut ports = PortReading::lazy();
 
         // For single target, use original behavior
         if targets.len() == 1 {
-            return match parse_target(&targets[0]) {
+            let shown = match parse_target(&targets[0]) {
                 TargetType::Port(port) => self.show_process_on_port(port),
                 TargetType::Pid(pid) => self.show_ports_for_pid(pid),
                 TargetType::Name(name) => self.show_ports_for_name(&name),
             };
+            return shown.map_err(|error| with_hint(error, &targets[0], &mut ports));
         }
 
         if self.json {
-            return self.show_multi_json(&targets);
+            return self.show_multi_json(&targets, &mut ports);
         }
 
         // Multi-target handling
@@ -115,12 +121,14 @@ impl OnCommand {
                 }
                 TargetType::Pid(pid) => {
                     if let Err(e) = self.show_ports_for_pid(pid) {
+                        let e = with_hint(e, target, &mut ports);
                         out_println!("{} PID {}: {}", "⚠".yellow(), pid, e);
                         not_found.push(target.clone());
                     }
                 }
                 TargetType::Name(ref name) => {
                     if let Err(e) = self.show_ports_for_name(name) {
+                        let e = with_hint(e, target, &mut ports);
                         out_println!("{} '{}': {}", "⚠".yellow(), name, e);
                         not_found.push(target.clone());
                     }
@@ -140,7 +148,7 @@ impl OnCommand {
     }
 
     /// Multi-target JSON: one envelope with a result per matched process
-    fn show_multi_json(&self, targets: &[String]) -> Result<()> {
+    fn show_multi_json(&self, targets: &[String], ports: &mut PortReading) -> Result<()> {
         let mut results: Vec<TargetResult> = Vec::new();
         let mut not_found: Vec<String> = Vec::new();
         // the ports whose holder proc can't see
@@ -149,6 +157,8 @@ impl OnCommand {
         let mut left_out: Vec<(String, Ancestor)> = Vec::new();
         // the names that matched nothing but are in command lines
         let mut command_line: Vec<(String, usize)> = Vec::new();
+        // what each number or port spelling that matched nothing would be as a port
+        let mut hints: Vec<String> = Vec::new();
 
         for target in targets {
             let found = match parse_target(target) {
@@ -179,6 +189,9 @@ impl OnCommand {
                 // an error, or (when every holder of a port ended after it was
                 // listed) nothing found
                 other => {
+                    if let Err(error) = &other {
+                        hints.extend(miss_hint(target, error, ports));
+                    }
                     command_line.extend(other.err().and_then(|error| error.command_line_match()));
                     not_found.push(target.clone());
                 }
@@ -191,7 +204,7 @@ impl OnCommand {
                 &unseen,
                 &left_out,
                 &command_line,
-                &[],
+                &hints,
             ));
         }
         let left_out = Resolved {

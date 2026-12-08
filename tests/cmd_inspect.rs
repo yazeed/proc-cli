@@ -1069,8 +1069,9 @@ fn info_warns_about_the_targets_it_did_not_find_and_still_shows_the_rest() {
     assert!(stderr.starts_with("note: comma-separated targets are deprecated"));
     assert_eq!(out.matches("  Process:").count(), 1, "{out}");
     assert!(
-        out.trim_end()
-            .ends_with(&format!("⚠ Not found: {MISSING_PID}, :{gone}")),
+        out.trim_end().ends_with(&format!(
+            "⚠ Not found: {MISSING_PID}, :{gone}\n  nothing listens on port {gone}"
+        )),
         "{out}"
     );
     let (json, code) = run_json(&["info", &targets, "--json"]);
@@ -1097,8 +1098,9 @@ fn info_takes_several_targets_as_separate_arguments() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(out.matches("  Process:").count(), 2, "{out}");
     assert!(
-        out.trim_end()
-            .ends_with(&format!("⚠ Not found: {MISSING_PID}, :{gone}")),
+        out.trim_end().ends_with(&format!(
+            "⚠ Not found: {MISSING_PID}, :{gone}\n  nothing listens on port {gone}"
+        )),
         "{out}"
     );
 

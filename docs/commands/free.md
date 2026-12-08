@@ -35,7 +35,7 @@ The list of what holds the port, then the question. After a yes, a line per port
 - **`--wait` covers the whole run**, the polite wait included; after a force kill the port still gets a second to be released.
 - **A port still in use afterwards** usually means a child process inherited the socket, or a supervisor started the server again. `proc why :3000` shows who holds it now.
 - **It asks first**, with the list of holders and their whole command lines. If the list can't be shown, nothing is asked and nothing changes (exit 4, `needs_confirmation`).
-- **Ports only:** `proc free 1234` or `proc free node` exits 4. Use [`stop`](stop) or [`kill`](kill) for those.
+- **Ports only:** `proc free 1234` or `proc free node` exits 4. Use [`stop`](stop) or [`kill`](kill) for those. A number, a port spelled as another tool does (`3000/tcp`, `localhost:3000`) or a range (`3000-3005`) gets the spelling `proc free` takes: `proc free takes ports, written :3000: proc free :3000 (got '3000'; PID 3000 is proc kill 3000)`.
 - **Several ports** are separate arguments. Comma-separated lists (`:3000,:8080`) still work but are deprecated.
 
 ## When nothing matches

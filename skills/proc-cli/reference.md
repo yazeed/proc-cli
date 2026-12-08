@@ -49,12 +49,14 @@ On failure with `--json`, stdout carries the five fields below. `action` is the 
 {
   "action": "kill",
   "success": false,
-  "error": "No process found matching '99999999'\n  Try: proc list to list all processes",
+  "error": "No process found matching '3000'\n  3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000\n  Try: proc ports to list the ports in use",
   "exit_code": 2,
   "reason": "not_found",
-  "not_found": ["99999999"]
+  "not_found": ["3000"]
 }
 ```
+
+A number, a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`) or a range (`3000-3005`) that matches no process gets a line in `error` saying what it would be as a port and who holds it, as above; for a port nobody holds it says `port 3000 would be :3000, and nothing listens on it either`. The line is text for people and agents to read: it is never a key, `reason` stays `not_found`, and nothing in it runs by itself. A hint is a suggestion about what the user may have meant. Preview it (`proc on :3000 --json`, or `--dry-run`) and show the user; never run the command in it with `--yes`.
 
 `on`, `by`, `why` and `tree` say so when a name matches no process name but appears in some command lines: `reason` is `command_line_only` and the error text says `2 processes have 'serve' in their command line (add --cmd to match those)` and `Try: proc by serve --cmd to see them`. The commands that change processes (and `wait` and `info`) report `reason: "not_found"`; their error text names the command lines too, but branch on `reason`: run `proc by <name> --json` to get `command_line_only`. `list` and `watch` exit 0 with an empty list and say it in the human output only.
 
@@ -72,7 +74,7 @@ A command that changes processes (`kill`, `stop`, `freeze`, `thaw`, `free`, `uns
 }
 ```
 
-`processes` is what a retry would touch, with CPU measured. Only this case has a `needs_confirmation` key, and it is always `true`: every other error, exit 4 included, has no such key. To tell the exit-4 cases apart, read `reason` (next section) instead; `needs_confirmation` stays for agents written against 2.0.0. `not_found` is on commands that take targets (`kill`, `stop`, `freeze`, `thaw`, `unstick`, `free`) and is `[]` when every target was found. `orphans` and `stuck` take no targets and have no `not_found`. If every target is missing, the result is the exit 2 error (`reason: "not_found"`) with every target in `not_found`, as typed, a comma list split. A target its guards ruled out was found, so that error (`ruled_out`) has no `not_found`. With a terminal and no `--json`, the command asks `[y/N]` instead.
+`processes` is what a retry would touch, with CPU measured. Only this case has a `needs_confirmation` key, and it is always `true`: every other error, exit 4 included, has no such key. To tell the exit-4 cases apart, read `reason` (next section) instead; `needs_confirmation` stays for agents written against 2.0.0. `not_found` is on commands that take targets (`kill`, `stop`, `freeze`, `thaw`, `unstick`, `free`) and is `[]` when every target was found. `orphans` and `stuck` take no targets and have no `not_found`. If every target is missing, the result is the exit 2 error (`reason: "not_found"`) with every target in `not_found`, as typed, a comma list split. A hint for a missed number is a line of that error's `error` text, not a key of `not_found`. A target its guards ruled out was found, so that error (`ruled_out`) has no `not_found`. With a terminal and no `--json`, the command asks `[y/N]` instead.
 
 How to respond is in SKILL.md, rule 6: show `processes` to the user, and re-run with `--yes` only after approval, by the PIDs you showed.
 
@@ -83,11 +85,11 @@ Every error carries `reason`, one fixed word: branch on it, never on the text of
 | Exit | `reason` | Meaning | What to do |
 |------|----------|---------|------------|
 | 1 | `system_error` | proc-cli itself could not do its part, such as reading the process or port table. | Report it; retrying may work. |
-| 2 | `not_found` | No process holds that PID, name or port (any more). When every target is missing, `not_found` lists them. `info` keeps its document (`count: 0`) and adds `reason` to it (see info). | It is gone, or never was. |
+| 2 | `not_found` | No process holds that PID, name or port (any more). When every target is missing, `not_found` lists them. `info` keeps its document (`count: 0`) and adds `reason` to it (see info). | It is gone, or never was. A line in `error` about a port (`3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`) is a suggestion, not a result: preview it, never chain it with `--yes`. |
 | 2 | `command_line_only` | No process has that name, but some have it in their command line. | Add `--cmd` if a command-line match is what you meant. |
 | 2 | `ruled_out` | A process holds the target, but a guard rules it out. `ruled_out_by` lists the guards' flags (`["--start-time"]`, or several: `["--by", "--start-time"]`), and `error` names them with their values. Or every process a name matched is one proc-cli runs under, which the command leaves out: `left_out` lists them (`[{"pid", "name"}]`), and there is no `ruled_out_by`. Branch on these fields; the text is for the user. | `--start-time` among them: your process is gone and a new one has the PID. `--by` or `--in` alone: check the PID with `proc info` before treating it as gone. `left_out`: the name matched your own shell or agent; leave it alone. |
 | 3 | `permission_denied` | proc-cli itself got an I/O permission error, or a `:port` target has a holder proc-cli can't see: another user's process, when proc-cli isn't root (Linux and macOS; `error` says "is in use, but proc can't see which process holds it"), or, on FreeBSD and NetBSD set to hide other users' sockets, possibly one (`error` says "proc can't tell whether port N is in use"). The port is not known to be free. | Ask the user; `sudo` sees the holder. Never treat the port as free. |
-| 4 | `invalid_input` | A flag, value or argument is wrong: an unknown flag (`kill --name node`), a bad value (`--sort bogus`, `--signal BOGUS`), a missing argument, a directory or file that does not exist. | Fix the command from `error`. Retrying unchanged fails the same way. |
+| 4 | `invalid_input` | A flag, value or argument is wrong: an unknown flag (`kill --name node`), a bad value (`--sort bogus`, `--signal BOGUS`), a missing argument, a directory or file that does not exist; `proc free 3000`, which takes ports (`error` says `proc free :3000`). | Fix the command from `error`. Retrying unchanged fails the same way. |
 | 4 | `needs_confirmation` | The command changes processes and did not get `--yes`. The error also has `needs_confirmation: true` and `processes`. | SKILL.md, rule 6. |
 | 4 | `not_supported` | This OS cannot do it: `freeze`, `thaw`, `orphans` and `stop --signal` on Windows. | Do not retry; use another approach. |
 

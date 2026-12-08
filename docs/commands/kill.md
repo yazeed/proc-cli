@@ -45,7 +45,7 @@ The list of what it would kill, then `Kill 2 processes? [y/N]`. After a yes, `�
 
 ## When nothing matches
 
-`No process found matching '…'` (or `No process listening on port …`), exit 2, and nothing is touched. With several targets, the ones found are handled and `⚠ Not found:` names the rest. A name that matches only the shell or agent running `proc` is left out and named (`⚠ Left out: zsh (PID 81340), which runs this proc`); when that was every match, it is exit 2. [Messages](messages) explains each one.
+`No process found matching '…'` (or `No process listening on port …`), exit 2, and nothing is touched. A number is a PID here, so when no process has PID 3000 and it is also a port, the message adds what the other reading would be: `3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`. It is only said, never done: `proc kill :3000` is how you target the port. With several targets, the ones found are handled and `⚠ Not found:` names the rest. A name that matches only the shell or agent running `proc` is left out and named (`⚠ Left out: zsh (PID 81340), which runs this proc`); when that was every match, it is exit 2. [Messages](messages) explains each one.
 
 ## JSON
 

@@ -11,12 +11,15 @@
 //! Commas still work (`proc why :3000,:8080`) but are deprecated.
 
 use super::held::{card_options, measure_with_known_ports_from, write_process_card};
+use crate::core::guesses::miss_hint;
 use crate::core::port::SocketReading;
 use crate::core::process::ProcessDetails;
-use crate::core::target::{includes_note, left_out_warning, lookup_target, resolve_port_in};
+use crate::core::target::{
+    includes_note, left_out_warning, lookup_target, not_found_error, resolve_port_in,
+};
 use crate::core::{
     flatten_targets, nothing_resolved, parse_target, Ancestor, Ancestors, NameLookup, NameMatch,
-    PortInfo, Process, ProcessStatus, Protocol, TargetType,
+    PortInfo, PortReading, Process, ProcessStatus, Protocol, TargetType,
 };
 use crate::error::{ExitCode, ProcError, Result};
 use crate::out_println;
@@ -72,6 +75,10 @@ impl WhyCommand {
         // the names among them that are in command lines
         let mut warnings: Vec<String> = Vec::new();
         let mut command_line: Vec<(String, usize)> = Vec::new();
+        // what each number or port spelling that matched nothing would be as a
+        // port, from one reading of the ports, made when the first one asks
+        let mut hints: Vec<String> = Vec::new();
+        let mut ports = PortReading::lazy();
         // whether every target that matched nothing simply wasn't found (no
         // port proc can't see, nothing left out)
         let mut plain_not_found = true;
@@ -120,9 +127,20 @@ impl WhyCommand {
                     }
                     lookup.processes
                 }
-                Err((error, warning)) => {
+                Err((error, mut warning)) => {
                     if let ProcError::AncestorsOnly { ref ancestors, .. } = error {
                         left_out.extend(ancestors.iter().cloned());
+                    }
+                    // a port nobody holds says so in its own error
+                    if !matches!(error, ProcError::PortNotFound(_)) {
+                        if let Some(hint) = miss_hint(target_str, &error, &mut ports) {
+                            warning = not_found_error(
+                                std::slice::from_ref(target_str),
+                                std::slice::from_ref(&hint),
+                            )
+                            .to_string();
+                            hints.push(hint);
+                        }
                     }
                     warnings.push(warning);
                     command_line.extend(error.command_line_match());
@@ -202,6 +220,12 @@ impl WhyCommand {
         if !found_any {
             let error =
                 first_error.unwrap_or_else(|| ProcError::ProcessNotFound(self.target.join(" ")));
+            // with a hint for a target, the error says every target and every hint
+            let error = if matches!(error, ProcError::ProcessNotFound(_)) && !hints.is_empty() {
+                not_found_error(&self.target, &hints)
+            } else {
+                error
+            };
             // every target missing: the JSON lists them all, as for the other
             // commands (a port another user holds, or a name only in command
             // lines, keeps its own error)
@@ -220,7 +244,13 @@ impl WhyCommand {
             // said once, every target and the names in command lines, as
             // every other command says it
             if only_not_found {
-                return Err(nothing_resolved(&self.target, &[], &[], &command_line, &[]));
+                return Err(nothing_resolved(
+                    &self.target,
+                    &[],
+                    &[],
+                    &command_line,
+                    &hints,
+                ));
             }
             // Humans already saw a warning per target
             return Err(ProcError::reported(

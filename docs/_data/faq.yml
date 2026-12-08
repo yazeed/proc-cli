@@ -13,6 +13,25 @@
 
     Without proc-cli, on macOS or Linux: `lsof -ti :3000 | xargs kill`. On Windows: find the PID with `netstat -ano | findstr :3000`, then `taskkill /PID <pid> /F`.
 
+- q: Why did kill 3000 say "No process found", when something is using port 3000?
+  id: kill-3000-no-process-found
+  a: |
+    To proc-cli a bare number is a PID, the way it is in `kill`, so `proc kill 3000` looks for the process with PID 3000. A port is written with a colon: `:3000`. When no process has PID 3000 and the number could be a port, the message says what you may have meant, and who holds the port:
+
+    ```text
+    No process found matching '3000'
+      3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000
+    ```
+
+    The line is only a suggestion, and nothing was stopped. Look at the holder first, then stop it:
+
+    ```bash
+    proc on :3000
+    proc kill :3000     # asks first
+    ```
+
+    `proc free 3000` is refused for the same reason, and says `proc free :3000`.
+
 - q: How do I find what process is using a port?
   id: find-process-using-port
   a: |

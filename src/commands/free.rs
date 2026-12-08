@@ -8,6 +8,7 @@
 //!
 //! Commas still work (`proc free :3000,:8080`) but are deprecated.
 
+use crate::core::guesses::free_takes_ports;
 use crate::core::port::PortInfo;
 use crate::core::{flatten_targets, parse_target, Process, TargetType};
 use crate::error::{ExitCode, ProcError, Result};
@@ -58,12 +59,7 @@ impl FreeCommand {
         for target in &targets {
             match parse_target(target) {
                 TargetType::Port(port) => ports.push((target, port)),
-                _ => {
-                    return Err(ProcError::InvalidInput(format!(
-                        "proc free only works with port targets (e.g. :3000), got '{}'. Use proc kill for processes.",
-                        target
-                    )));
-                }
+                _ => return Err(ProcError::InvalidInput(free_takes_ports(&targets))),
             }
         }
 

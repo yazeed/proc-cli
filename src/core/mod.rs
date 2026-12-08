@@ -34,5 +34,5 @@ pub use process::{
 pub use target::{
     comma_notice, find_ports_for_pid, flatten_targets, lookup_target, nothing_resolved,
     parse_target, parse_targets, resolve_target, resolve_targets, resolve_targets_excluding_self,
-    validate_target_arg, with_ports, Resolved, TargetType,
+    validate_target_arg, with_hint, with_ports, Resolved, TargetType,
 };

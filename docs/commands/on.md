@@ -68,7 +68,7 @@ $ proc on :53581
 
 ## When nothing matches
 
-A port nobody listens on is `No process listening on port 3000`, and a PID or name nothing matches is `No process found matching '…'`, both exit 2. With several targets, the ones found are shown and `⚠ Not found:` names the rest. A port another user's process holds, when proc-cli isn't root, is `Port 80 is in use, but proc can't see which process holds it`, exit 3, never "No process listening"; `sudo` shows the holder. On FreeBSD and NetBSD set to hide other users' sockets (`security.bsd.see_other_uids=0`, `security.curtain=1`), proc-cli can't tell whether such a port is in use and says so, exit 3. [Messages](messages) explains each one.
+A port nobody listens on is `No process listening on port 3000`, and a PID or name nothing matches is `No process found matching '…'`, both exit 2. A number that is no PID but is a port adds a line for it (`3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`), and with several targets each missed number gets its own. With several targets, the ones found are shown and `⚠ Not found:` names the rest. A port another user's process holds, when proc-cli isn't root, is `Port 80 is in use, but proc can't see which process holds it`, exit 3, never "No process listening"; `sudo` shows the holder. On FreeBSD and NetBSD set to hide other users' sockets (`security.bsd.see_other_uids=0`, `security.curtain=1`), proc-cli can't tell whether such a port is in use and says so, exit 3. [Messages](messages) explains each one.
 
 ## JSON
 

@@ -1054,6 +1054,10 @@ pub enum Holders {
 /// Where a [`PortReading`] gets the table of listening ports from
 type Loader = Box<dyn FnOnce() -> Result<Vec<PortInfo>>>;
 
+/// How a [`PortReading`] tells why a port with no holder may be in use all the
+/// same (see [`PortInfo::unseen_reader`])
+type Unseener = Box<dyn FnMut(u16) -> Option<Unseen>>;
+
 /// The table of listening ports, for the hints of one command: read when a
 /// hint first needs it, and at most once however many targets ask. A reading
 /// that failed is not tried again, so a hint then has the spelling alone.
@@ -1062,14 +1066,15 @@ pub struct PortReading {
     load: Option<Loader>,
     /// The table, once read; `None` when it could not be
     table: Option<Vec<PortInfo>>,
-    /// Why a port with no holder may be in use all the same
-    unseen: fn(u16) -> Option<Unseen>,
+    /// Why a port with no holder may be in use all the same. It reads the
+    /// system's table of every socket once, for every port asked
+    unseen: Unseener,
     /// How many times the table was read
     reads: usize,
 }
 
 impl PortReading {
-    fn from(load: Loader, unseen: fn(u16) -> Option<Unseen>) -> Self {
+    fn from(load: Loader, unseen: Unseener) -> Self {
         PortReading {
             load: Some(load),
             table: None,
@@ -1080,26 +1085,32 @@ impl PortReading {
 
     /// A reading of this machine's table, made when a hint first asks for it
     pub fn lazy() -> Self {
-        Self::from(Box::new(PortInfo::get_all_listening), PortInfo::unseen)
+        Self::from(
+            Box::new(PortInfo::get_all_listening),
+            Box::new(PortInfo::unseen_reader()),
+        )
     }
 
     /// A reading of a table a command read already (`SocketReading::ports`),
     /// so its hints cost no second read
     pub fn of(listening: Vec<PortInfo>) -> Self {
-        Self::with(listening, PortInfo::unseen)
+        Self::with(listening, PortInfo::unseen_reader())
     }
 
     /// [`PortReading::of`], with the answer to "is the port in use by a
     /// process proc can't see" given, so a test does not ask the machine
-    pub(crate) fn with(listening: Vec<PortInfo>, unseen: fn(u16) -> Option<Unseen>) -> Self {
-        Self::from(Box::new(move || Ok(listening)), unseen)
+    pub(crate) fn with(
+        listening: Vec<PortInfo>,
+        unseen: impl FnMut(u16) -> Option<Unseen> + 'static,
+    ) -> Self {
+        Self::from(Box::new(move || Ok(listening)), Box::new(unseen))
     }
 
     /// A reading whose table can't be read, for a test
     pub fn failing() -> Self {
         Self::from(
             Box::new(|| Err(ProcError::SystemError("no port table".to_string()))),
-            |_| None,
+            Box::new(|_| None),
         )
     }
 
@@ -1189,14 +1200,11 @@ pub fn target_hint(target: &str, ports: &mut PortReading) -> Option<String> {
             Some(format!("{head}; {facts}{caveat}"))
         }
         Shape::PortRange => {
-            let (from, to) = target.split_once('-')?;
-            let (from, to) = (port_number(from)?, port_number(to)?);
-            (from < to).then(|| {
-                format!(
-                    "'{target}' is a name to proc; ports go one by one (:{from} :{} ...), and proc ports --range {from}-{to} lists what holds them",
-                    from + 1
-                )
-            })
+            let (from, to) = port_range(target)?;
+            Some(format!(
+                "'{target}' is a name to proc; ports go one by one (:{from} :{} ...), and proc ports --range {from}-{to} lists what holds them",
+                from + 1
+            ))
         }
         Shape::Port => {
             let port = port_number(target.strip_prefix(':')?)?;
@@ -1204,6 +1212,16 @@ pub fn target_hint(target: &str, ports: &mut PortReading) -> Option<String> {
         }
         Shape::BigNumber | Shape::Name => None,
     }
+}
+
+/// The ports a range spells, `3000-3005`, when it runs up from one port to a
+/// later one. A range that runs backwards, or from a port to itself, names
+/// no ports to go one by one through, and `proc ports --range` refuses the
+/// first: no line for either, since `:3000 :3001 ...` would be untrue of them
+fn port_range(word: &str) -> Option<(u16, u16)> {
+    let (from, to) = word.split_once('-')?;
+    let (from, to) = (port_number(from)?, port_number(to)?);
+    (from < to).then_some((from, to))
 }
 
 /// The hint for a port nothing listens on
@@ -1218,6 +1236,52 @@ pub fn target_hints(targets: &[String], ports: &mut PortReading) -> Vec<String> 
         .iter()
         .filter_map(|target| target_hint(target, ports))
         .collect()
+}
+
+/// The `InvalidInput` text of `proc free` for `targets`, the first of which
+/// that is not written `:3000` is the one it refuses. `free` takes ports
+/// only, so it can say exactly what to write: a number or a port spelled as
+/// another tool does is the port `:3000` (a number is a PID to proc, and
+/// `proc kill` takes it), several of them are each a port, and a range is
+/// each of its ports, one by one. A name, `all`, or what has no reading as a
+/// port keeps the refusal it always had
+pub fn free_takes_ports(targets: &[String]) -> String {
+    let refused = targets
+        .iter()
+        .find(|target| shape_of(target) != Shape::Port)
+        .map_or("", String::as_str);
+    // every target as a port, when each is one or spells one
+    let ports: Option<Vec<u16>> = targets
+        .iter()
+        .map(|target| port_spelling(target).or_else(|| port_of(target)))
+        .collect();
+    match (shape_of(refused), ports, port_range(refused)) {
+        (Shape::Number | Shape::PortForm, Some(ports), _) if ports.len() > 1 => {
+            let port = port_spelling(refused).unwrap_or_default();
+            let each: Vec<String> = ports.iter().map(|port| format!(":{port}")).collect();
+            format!(
+                "proc free takes ports, written :{port}: proc free {}",
+                each.join(" ")
+            )
+        }
+        (Shape::Number, Some(ports), _) => format!(
+            "proc free takes ports, written :{0}: proc free :{0} (got '{refused}'; PID {refused} is proc kill {refused})",
+            ports[0]
+        ),
+        (Shape::PortForm, Some(ports), _) => format!(
+            "proc free takes ports, written :{0}: proc free :{0} (got '{1}')",
+            ports[0],
+            escape_control(refused)
+        ),
+        (Shape::PortRange, _, Some((from, to))) => format!(
+            "proc free takes each port: proc free :{from} :{} ... (got '{refused}'); proc ports --range {from}-{to} shows what holds them",
+            from + 1
+        ),
+        _ => format!(
+            "proc free only works with port targets (e.g. :3000), got '{}'. Use proc kill for processes.",
+            escape_control(refused)
+        ),
+    }
 }
 
 /// The hint for a target whose lookup failed with `error`. A port with no
@@ -2245,11 +2309,71 @@ mod tests {
             Some("'3000-3005' is a name to proc; ports go one by one (:3000 :3001 ...), and proc ports --range 3000-3005 lists what holds them")
         );
         assert_eq!(ports.reads(), 0);
-        // a range that runs backwards, or is one port, is not one `--range` takes
-        // or this text describes
+        // a range that runs backwards gets no hint, and neither does a one-port
+        // range: `ports --range 3000-3000` parses, but a text that says "ports go
+        // one by one" would describe nothing the person got wrong
         assert_eq!(target_hint("3005-3000", &mut ports), None);
         assert_eq!(target_hint("3000-3000", &mut ports), None);
         assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn a_range_is_one_only_when_it_runs_up() {
+        assert_eq!(port_range("3000-3005"), Some((3000, 3005)));
+        assert_eq!(port_range("3005-3000"), None);
+        assert_eq!(port_range("3000-3000"), None);
+        assert_eq!(port_range("3000-99999"), None);
+        assert_eq!(port_range("3000"), None);
+    }
+
+    #[test]
+    fn free_says_a_number_is_a_port_written_with_a_colon() {
+        assert_eq!(
+            free_takes_ports(&names(&["3000"])),
+            "proc free takes ports, written :3000: proc free :3000 (got '3000'; PID 3000 is proc kill 3000)"
+        );
+        // a spelling of a port from another tool
+        assert_eq!(
+            free_takes_ports(&names(&["3000/tcp"])),
+            "proc free takes ports, written :3000: proc free :3000 (got '3000/tcp')"
+        );
+        assert_eq!(
+            free_takes_ports(&names(&["localhost:3000"])),
+            "proc free takes ports, written :3000: proc free :3000 (got 'localhost:3000')"
+        );
+        // several: every one of them as a port
+        assert_eq!(
+            free_takes_ports(&names(&["3000", "4000"])),
+            "proc free takes ports, written :3000: proc free :3000 :4000"
+        );
+        assert_eq!(
+            free_takes_ports(&names(&[":3000", "4000"])),
+            "proc free takes ports, written :4000: proc free :3000 :4000"
+        );
+    }
+
+    #[test]
+    fn free_lists_the_ports_of_a_range_one_by_one() {
+        assert_eq!(
+            free_takes_ports(&names(&["3000-3005"])),
+            "proc free takes each port: proc free :3000 :3001 ... (got '3000-3005'); proc ports --range 3000-3005 shows what holds them"
+        );
+    }
+
+    #[test]
+    fn free_keeps_its_old_message_where_a_port_is_not_what_was_meant() {
+        let old = |got: &str| {
+            format!("proc free only works with port targets (e.g. :3000), got '{got}'. Use proc kill for processes.")
+        };
+        assert_eq!(free_takes_ports(&names(&["node"])), old("node"));
+        // a number no port has, a range that runs backwards or is one port
+        assert_eq!(free_takes_ports(&names(&["99999999"])), old("99999999"));
+        assert_eq!(free_takes_ports(&names(&["3005-3000"])), old("3005-3000"));
+        assert_eq!(free_takes_ports(&names(&["3000-3000"])), old("3000-3000"));
+        // a name among the ports: the name is the refused one
+        assert_eq!(free_takes_ports(&names(&[":3000", "node"])), old("node"));
+        // control characters in what was typed are shown escaped
+        assert!(!free_takes_ports(&names(&["a\u{1b}b"])).contains('\u{1b}'));
     }
 
     #[test]

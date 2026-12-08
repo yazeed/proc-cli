@@ -345,7 +345,7 @@ impl UnstickCommand {
                 &resolved.unseen,
                 &resolved.left_out,
                 &resolved.command_line,
-                &[],
+                &resolved.hints,
             ))
         } else {
             Ok(resolved)

@@ -11,11 +11,13 @@
 //! Placeholders in a row's `args` and `says`, filled in for every run:
 //! - `{pid}`, `{port}`, `{name}`, `{dir}`: a process the test owns (the
 //!   listener example), the port it listens on, its name, and a fresh
-//!   directory, as in `flags.rs`
-//! - `{gone}`: a number up to 65535 that no process has as its PID and nothing
-//!   listens on, picked at run time by asking proc itself. A row about
-//!   "nothing listens" or "no such PID" never writes 3000 or 4000: those are
-//!   real dev ports and PIDs on a developer's machine
+//!   directory, as in `flags.rs`. A row that uses `{port}` gets a listener
+//!   whose port no process has as its PID, so that the two readings of the
+//!   number are what the row set up
+//! - `{gone}`, `{gone2}`: two different numbers up to 65535 that no process has
+//!   as its PID and nothing listens on, picked at run time by asking proc
+//!   itself. A row about "nothing listens" or "no such PID" never writes 3000
+//!   or 4000: those are real dev ports and PIDs on a developer's machine
 //!
 //! Every row that names a command that changes processes carries `--dry-run`.
 //! A tip row fails while parsing, so no process is looked up or touched.
@@ -1197,11 +1199,277 @@ const ROWS: &[Row] = &[
         never: &["tip:", "Try:"],
         ..BASE
     },
+    // Targets that match nothing (design section 5): a number or a port
+    // spelled as another tool does says what it would be as a port. The exit
+    // code (2) and the `reason` are what they were; the hint is in `error`
+    Row {
+        n: 1,
+        args: &["kill", "{gone}", "--dry-run"],
+        says: &[
+            "{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either",
+            "Try: proc ports to list the ports in use",
+        ],
+        never: &["Try: proc list"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1, // held: the number is a port and no PID, and a listener holds it
+        args: &["kill", "{port}", "--dry-run"],
+        says: &["{port} is a PID to proc; port {port} is :{port}, held by {name} (PID {pid}): proc on :{port}"],
+        never: &["would be", "Try: proc list"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 2,
+        args: &["kill", ":{gone}", "--dry-run"],
+        says: &[
+            "nothing listens on port {gone}",
+            "Try: proc ports to list the ports in use",
+        ],
+        never: &["Try: proc list"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 3,
+        args: &["kill", "{gone}/tcp", "--dry-run"],
+        says: &["'{gone}/tcp' is a name to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        never: &["Try: proc list"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 3, // held
+        args: &["kill", "{port}/tcp", "--dry-run"],
+        says: &["'{port}/tcp' is a name to proc; port {port} is :{port}, held by {name} (PID {pid}): proc on :{port}"],
+        never: &["would be"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 4,
+        args: &["kill", "tcp:{gone}", "--dry-run"],
+        says: &["'tcp:{gone}' is a name to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 5,
+        args: &["kill", "localhost:{gone}", "--dry-run"],
+        says: &["'localhost:{gone}' is a name to proc; port {gone} would be :{gone}, on every address, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 6,
+        args: &["kill", "{gone}", "{gone2}", "--dry-run"],
+        says: &[
+            "{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either",
+            "{gone2} is a PID to proc; port {gone2} would be :{gone2}, and nothing listens on it either",
+            "Try: proc ports to list the ports in use",
+        ],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 7,
+        args: &["kill", "3000-3005", "--dry-run"],
+        says: &[
+            "'3000-3005' is a name to proc; ports go one by one (:3000 :3001 ...), and proc ports --range 3000-3005 lists what holds them",
+            "Try: proc ports to list the ports in use",
+        ],
+        ..NOT_FOUND
+    },
+    // free takes ports: its error names the port spelling, and stays exit 4
+    Row {
+        n: 11,
+        args: &["free", "{gone}", "--dry-run"],
+        says: &["proc free takes ports, written :{gone}: proc free :{gone} (got '{gone}'; PID {gone} is proc kill {gone})"],
+        never: &["only works with port targets"],
+        ..FREE
+    },
+    Row {
+        n: 12, // proc's own spelling: unchanged
+        args: &["free", ":{gone}", "--dry-run"],
+        exit: 0,
+        reason: None,
+        never: &["proc free takes"],
+        ..FREE
+    },
+    Row {
+        n: 13,
+        args: &["free", "{gone}/tcp", "--dry-run"],
+        says: &["proc free takes ports, written :{gone}: proc free :{gone} (got '{gone}/tcp')"],
+        never: &["only works with port targets"],
+        ..FREE
+    },
+    Row {
+        n: 13, // a host in front: still the one port
+        args: &["free", "localhost:{gone}", "--dry-run"],
+        says: &["proc free takes ports, written :{gone}: proc free :{gone} (got 'localhost:{gone}')"],
+        ..FREE
+    },
+    Row {
+        n: 16,
+        args: &["free", "3000-3005", "--dry-run"],
+        says: &["proc free takes each port: proc free :3000 :3001 ... (got '3000-3005'); proc ports --range 3000-3005 shows what holds them"],
+        never: &["only works with port targets"],
+        ..FREE
+    },
+    Row {
+        n: 17,
+        args: &["free", "{gone},{gone2}", "--dry-run"],
+        says: &["proc free takes ports, written :{gone}: proc free :{gone} :{gone2}"],
+        note: &["comma-separated targets are deprecated"],
+        never: &["only works with port targets"],
+        ..FREE
+    },
+    Row {
+        n: 17, // a port among them: still the line that names each
+        args: &["free", ":{gone}", "{gone2}", "--dry-run"],
+        says: &["proc free takes ports, written :{gone2}: proc free :{gone} :{gone2}"],
+        ..FREE
+    },
+    Row {
+        n: 18, // a name: today's text
+        args: &["free", "node", "--dry-run"],
+        says: &["proc free only works with port targets (e.g. :3000), got 'node'. Use proc kill for processes."],
+        never: &["proc free takes"],
+        ..FREE
+    },
+    Row {
+        n: 19,
+        args: &["free", "all", "--dry-run"],
+        says: &["proc free only works with port targets (e.g. :3000), got 'all'. Use proc kill for processes."],
+        never: &["proc free takes"],
+        ..FREE
+    },
+    Row {
+        n: 19, // a number no port is: today's text
+        args: &["free", "99999999", "--dry-run"],
+        says: &["proc free only works with port targets (e.g. :3000), got '99999999'. Use proc kill for processes."],
+        never: &["proc free takes"],
+        ..FREE
+    },
+    // on: a PID that is a number, a name that spells a port
+    Row {
+        n: 30,
+        args: &["on", "{gone}"],
+        says: &[
+            "{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either",
+            "Try: proc ports to list the ports in use",
+        ],
+        never: &["Try: proc list"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 30, // held
+        args: &["on", "{port}"],
+        says: &["{port} is a PID to proc; port {port} is :{port}, held by {name} (PID {pid}): proc on :{port}"],
+        never: &["would be"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 31, // proc's own spelling: unchanged
+        args: &["on", ":{gone}"],
+        says: &["No process listening on port {gone}", "Try: proc ports"],
+        never: &["nothing listens", "is a PID to proc"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 32,
+        args: &["on", ":{gone2}"],
+        says: &["No process listening on port {gone2}"],
+        never: &["nothing listens", "is a PID to proc"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 33,
+        args: &["on", "{gone}/tcp"],
+        says: &["'{gone}/tcp' is a name to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 182,
+        args: &[":", "{gone}"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    // one row for each command that takes a target
+    Row {
+        n: 1,
+        args: &["stop", "{gone}", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["freeze", "{gone}", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        windows_exit: Some(4),
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["thaw", "{gone}", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        windows_exit: Some(4),
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["wait", "{gone}"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["watch", "{gone}"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["unstick", "{gone}", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["why", "{gone}"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1,
+        args: &["info", "{gone}"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 1, // `why` for several targets, none found
+        args: &["why", "{gone}", "{gone2}"],
+        says: &[
+            "{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either",
+            "{gone2} is a PID to proc; port {gone2} would be :{gone2}, and nothing listens on it either",
+        ],
+        ..NOT_FOUND
+    },
 ];
 
+/// A target that matches nothing, in a command that takes targets: exit 2,
+/// `not_found`, and no `Usage:` block, which only a parse error has
+const NOT_FOUND: Row = Row {
+    exit: 2,
+    reason: Some("not_found"),
+    usage: false,
+    ..BASE
+};
+
+/// `proc free` refusing a target that is not a port: exit 4, `invalid_input`
+const FREE: Row = Row {
+    usage: false,
+    ..BASE
+};
+
 /// The keys a failing document may carry (R5): a hint stays in the `error`
-/// text
-const ERROR_KEYS: [&str; 9] = [
+/// text. `info`'s document is its result and its error at once, so its counts
+/// are here too
+const ERROR_KEYS: [&str; 12] = [
     "action",
     "success",
     "error",
@@ -1211,6 +1479,9 @@ const ERROR_KEYS: [&str; 9] = [
     "processes",
     "not_found",
     "ruled_out_by",
+    "found_count",
+    "not_found_count",
+    "count",
 ];
 
 /// Names a tip must never take as a JSON key: a machine-readable "did you
@@ -1246,6 +1517,15 @@ impl Owned {
             .unwrap();
         Owned { child, port, dir }
     }
+
+    /// [`Owned::start`], again until no process has the listener's port as
+    /// its PID: a row about a number that is a port and no PID needs that
+    fn start_with_no_pid_as_its_port() -> Self {
+        (0..50)
+            .map(|_| Owned::start())
+            .find(|owned| is_no_pid(owned.port))
+            .expect("a listener whose port is no PID")
+    }
 }
 
 impl Drop for Owned {
@@ -1261,26 +1541,32 @@ fn proc_cmd() -> Command {
     cmd
 }
 
+/// The exit code of `proc <args> --json`
+fn exit_of(args: [String; 2]) -> Option<i32> {
+    proc_cmd()
+        .args(args)
+        .arg("--json")
+        .output()
+        .unwrap()
+        .status
+        .code()
+}
+
+/// Whether proc finds no process with this PID (`info` exits 2, not found)
+fn is_no_pid(n: u16) -> bool {
+    exit_of(["info".to_string(), n.to_string()]) == Some(2)
+}
+
 /// Whether proc finds no process with this PID and nothing listening on this
 /// port: both lookups exit 2 (not found)
 fn is_gone(n: u16) -> bool {
-    let exit = |args: [String; 2]| {
-        proc_cmd()
-            .args(args)
-            .arg("--json")
-            .output()
-            .unwrap()
-            .status
-            .code()
-    };
-    exit(["on".to_string(), format!(":{n}")]) == Some(2)
-        && exit(["info".to_string(), n.to_string()]) == Some(2)
+    exit_of(["on".to_string(), format!(":{n}")]) == Some(2) && is_no_pid(n)
 }
 
-/// A number up to 65535 that is no live PID and has nothing listening, found
-/// by asking proc, and retried until both are true
-fn gone() -> u16 {
-    (60_000..=65_535)
+/// A number from `from` up to 65535 that is no live PID and has nothing
+/// listening, found by asking proc
+fn gone_from(from: u16) -> u16 {
+    (from..=65_535)
         .find(|n| is_gone(*n))
         .expect("a number that is no PID and no listening port")
 }
@@ -1288,7 +1574,8 @@ fn gone() -> u16 {
 /// The placeholders a row's text holds, filled in
 struct Fill {
     owned: Option<Owned>,
-    gone: Option<u16>,
+    /// `{gone}` and `{gone2}`
+    gone: Option<(u16, u16)>,
 }
 
 impl Fill {
@@ -1298,8 +1585,11 @@ impl Fill {
         let owned = ["{pid}", "{port}", "{name}", "{dir}"]
             .iter()
             .any(|p| has(p))
-            .then(Owned::start);
-        let gone = has("{gone}").then(gone);
+            .then(Owned::start_with_no_pid_as_its_port);
+        let gone = (has("{gone}") || has("{gone2}")).then(|| {
+            let first = gone_from(60_000);
+            (first, gone_from(first + 1))
+        });
         Fill { owned, gone }
     }
 
@@ -1309,11 +1599,16 @@ impl Fill {
             text = text
                 .replace("{pid}", &owned.child.id().to_string())
                 .replace("{port}", &owned.port.to_string())
-                .replace("{name}", "listener")
+                .replace(
+                    "{name}",
+                    &format!("listener{}", std::env::consts::EXE_SUFFIX),
+                )
                 .replace("{dir}", &owned.dir.path().to_string_lossy());
         }
-        if let Some(n) = self.gone {
-            text = text.replace("{gone}", &n.to_string());
+        if let Some((first, second)) = self.gone {
+            text = text
+                .replace("{gone2}", &second.to_string())
+                .replace("{gone}", &first.to_string());
         }
         text
     }
@@ -1353,12 +1648,22 @@ fn check_usage(row: &Row, stderr: &str) {
 fn run_row(row: &Row) {
     let fill = Fill::for_row(row);
     let args: Vec<String> = row.args.iter().map(|arg| fill.text(arg)).collect();
-    let says: Vec<String> = row.says.iter().map(|text| fill.text(text)).collect();
     let shown = format!("row {}: proc {}", row.n, args.join(" "));
     let exit = match row.windows_exit {
         Some(windows) if cfg!(windows) => windows,
         _ => row.exit,
     };
+    // where the command is not supported (freeze and thaw on Windows) the exit
+    // code is all the row says: its words are those of the other systems
+    let unsupported = exit != row.exit;
+    let says: Vec<String> = row
+        .says
+        .iter()
+        .filter(|_| !unsupported)
+        .map(|text| fill.text(text))
+        .collect();
+    let never: &[&str] = if unsupported { &[] } else { row.never };
+    let reason = row.reason.filter(|_| !unsupported);
 
     // human: the tip in stderr, under the command's own Usage line
     let out = proc_cmd().args(&args).output().unwrap();
@@ -1375,7 +1680,7 @@ fn run_row(row: &Row) {
             "{shown} says {fragment:?}: {stderr}"
         );
     }
-    for fragment in row.never {
+    for fragment in never {
         assert!(
             !stderr.contains(fragment),
             "{shown} must not say {fragment:?}: {stderr}"
@@ -1396,7 +1701,7 @@ fn run_row(row: &Row) {
         .unwrap_or_else(|e| panic!("{shown} --json: not one JSON document: {e}"));
     let args_ref: Vec<&str> = args.iter().map(String::as_str).collect();
     contract::check(&json, exit, &args_ref);
-    if let Some(reason) = row.reason {
+    if let Some(reason) = reason {
         assert_eq!(json["reason"], reason, "{shown}: {json}");
     }
     let error = json["error"].as_str().unwrap_or_default();
@@ -1406,7 +1711,7 @@ fn run_row(row: &Row) {
             "{shown} says {fragment:?}: {json}"
         );
     }
-    for fragment in row.never {
+    for fragment in never {
         assert!(
             !error.contains(fragment),
             "{shown} must not say {fragment:?}: {json}"

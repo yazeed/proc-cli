@@ -13,11 +13,12 @@
 //! Commas still work (`proc info :3000,:8080`) but are deprecated.
 
 use super::held::{card_options, measure_with_known_ports_from, write_process, HeldPort};
+use crate::core::guesses::miss_hint;
 use crate::core::port::SocketReading;
 use crate::core::target::{lookup_target, resolve_port_in};
 use crate::core::{
     flatten_targets, guard_targets, nothing_resolved, parse_target, Ancestor, Ancestors, Guards,
-    NameLookup, NameMatch, Process, Resolved, TargetType,
+    NameLookup, NameMatch, PortReading, Process, Resolved, TargetType,
 };
 use crate::error::{ExitCode, ProcError, Result};
 use crate::ui::{out, Printer};
@@ -74,14 +75,23 @@ impl InfoCommand {
             .any(|target| matches!(parse_target(target), TargetType::Port(_)))
             .then(|| SocketReading::read().ok())
             .flatten();
-        let resolved = resolve_all(&all_targets, |target| {
-            match (parse_target(target), &reading) {
+        // what a number that is no PID would be as a port comes from the table
+        // already read, when a port target read it, else from one reading made
+        // when a target misses
+        let mut ports = match &reading {
+            Some(reading) => PortReading::of(reading.ports.clone()),
+            None => PortReading::lazy(),
+        };
+        let resolved = resolve_all(
+            &all_targets,
+            |target| match (parse_target(target), &reading) {
                 (TargetType::Port(port), Some(reading)) => {
                     resolve_port_in(port, &reading.ports).map(NameLookup::of)
                 }
                 _ => lookup_target(target, mode, Ancestors::Mark),
-            }
-        });
+            },
+            &mut ports,
+        );
         let warning = resolved.warning();
         let note = resolved.note();
         let left_out_json = resolved.left_out_ancestors();
@@ -92,11 +102,12 @@ impl InfoCommand {
             unseen,
             left_out,
             command_line,
+            hints,
             ..
         } = resolved;
         // what nothing matching means: not found, or a port in use by a
         // process proc can't see
-        let nothing = nothing_resolved(&self.targets, &unseen, &left_out, &command_line, &[]);
+        let nothing = nothing_resolved(&self.targets, &unseen, &left_out, &command_line, &hints);
 
         // Apply --in and --by: guards that rule out everything found say so
         let guards = Guards::new(&self.in_dir, &self.by_name, self.start_time);
@@ -182,9 +193,14 @@ impl InfoCommand {
 }
 
 /// Resolve every target. Returns the processes found, each once however many
-/// targets name it, the targets that matched nothing, and the processes proc
-/// runs under that a name kept (marked) or left out.
-fn resolve_all(targets: &[String], resolve: impl Fn(&str) -> Result<NameLookup>) -> Resolved {
+/// targets name it, the targets that matched nothing (with the hint of each
+/// that has one, from `ports`), and the processes proc runs under that a name
+/// kept (marked) or left out.
+fn resolve_all(
+    targets: &[String],
+    resolve: impl Fn(&str) -> Result<NameLookup>,
+    ports: &mut PortReading,
+) -> Resolved {
     let mut resolved = Resolved::default();
     let mut seen_pids = std::collections::HashSet::new();
 
@@ -218,6 +234,7 @@ fn resolve_all(targets: &[String], resolve: impl Fn(&str) -> Result<NameLookup>)
                     }
                     _ => {}
                 }
+                resolved.hints.extend(miss_hint(target, &error, ports));
                 resolved.not_found.push(target.clone());
                 resolved.command_line.extend(error.command_line_match());
             }
@@ -296,17 +313,25 @@ mod tests {
 
     #[test]
     fn a_target_that_resolves_to_nothing_is_not_found() {
-        let resolved = resolve_all(&targets(&["ghost"]), |_| Ok(NameLookup::default()));
+        let resolved = resolve_all(
+            &targets(&["ghost"]),
+            |_| Ok(NameLookup::default()),
+            &mut PortReading::failing(),
+        );
         assert!(resolved.processes.is_empty());
         assert_eq!(resolved.not_found, vec!["ghost"]);
     }
 
     #[test]
     fn a_target_that_fails_to_resolve_is_not_found() {
-        let resolved = resolve_all(&targets(&["a", "b"]), |t| match t {
-            "a" => Ok(NameLookup::of(vec![process(1)])),
-            _ => Err(ProcError::ProcessNotFound(t.to_string())),
-        });
+        let resolved = resolve_all(
+            &targets(&["a", "b"]),
+            |t| match t {
+                "a" => Ok(NameLookup::of(vec![process(1)])),
+                _ => Err(ProcError::ProcessNotFound(t.to_string())),
+            },
+            &mut PortReading::failing(),
+        );
         assert_eq!(resolved.processes.len(), 1);
         assert_eq!(resolved.not_found, vec!["b"]);
         assert!(resolved.command_line.is_empty());
@@ -315,12 +340,16 @@ mod tests {
 
     #[test]
     fn a_name_in_command_lines_only_is_not_found_with_a_hint() {
-        let resolved = resolve_all(&targets(&["serve"]), |t| {
-            Err(ProcError::NameNotFound {
-                name: t.to_string(),
-                in_command_line: 2,
-            })
-        });
+        let resolved = resolve_all(
+            &targets(&["serve"]),
+            |t| {
+                Err(ProcError::NameNotFound {
+                    name: t.to_string(),
+                    in_command_line: 2,
+                })
+            },
+            &mut PortReading::failing(),
+        );
         assert_eq!(resolved.not_found, vec!["serve"]);
         assert_eq!(
             resolved.warning().unwrap(),
@@ -329,12 +358,51 @@ mod tests {
     }
 
     #[test]
+    fn a_missed_number_is_hinted_from_the_table_already_read() {
+        let holder = crate::core::PortInfo {
+            port: 3000,
+            protocol: crate::core::Protocol::Tcp,
+            pid: 4242,
+            process_name: "node".to_string(),
+            address: None,
+        };
+        let mut ports = PortReading::of(vec![holder]);
+        let resolved = resolve_all(
+            &targets(&["3000", "3001"]),
+            |t| Err(ProcError::ProcessNotFound(t.to_string())),
+            &mut ports,
+        );
+        assert_eq!(resolved.not_found, vec!["3000", "3001"]);
+        assert_eq!(resolved.hints.len(), 2, "{:?}", resolved.hints);
+        assert_eq!(
+            resolved.hints[0],
+            "3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000"
+        );
+        // a port nothing holds is not told apart from one proc can't see by
+        // this test: the machine decides, so only the start of the line is
+        assert!(
+            resolved.hints[1].starts_with("3001 is a PID to proc; port 3001 "),
+            "{:?}",
+            resolved.hints
+        );
+        // the lines are in the warning, under the targets
+        let warning = resolved.warning().unwrap();
+        assert!(warning.starts_with("Not found: 3000, 3001\n  3000 is a PID to proc"));
+        // one reading for both targets
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
     fn a_process_two_targets_name_is_found_once() {
-        let resolved = resolve_all(&targets(&["a", "b", "c"]), |t| match t {
-            "a" => Ok(NameLookup::of(vec![process(1), process(2)])),
-            "b" => Ok(NameLookup::of(vec![process(2), process(3)])),
-            _ => Ok(NameLookup::of(vec![process(1)])),
-        });
+        let resolved = resolve_all(
+            &targets(&["a", "b", "c"]),
+            |t| match t {
+                "a" => Ok(NameLookup::of(vec![process(1), process(2)])),
+                "b" => Ok(NameLookup::of(vec![process(2), process(3)])),
+                _ => Ok(NameLookup::of(vec![process(1)])),
+            },
+            &mut PortReading::failing(),
+        );
         let pids: Vec<u32> = resolved.processes.iter().map(|p| p.pid).collect();
         assert_eq!(pids, vec![1, 2, 3]);
         assert!(resolved.not_found.is_empty());
@@ -349,15 +417,19 @@ mod tests {
         };
         let mut kept = process(7);
         kept.runs_proc = true;
-        let resolved = resolve_all(&targets(&["zsh", "sh", "7"]), |t| match t {
-            "zsh" => Ok(NameLookup::of(vec![kept.clone()])),
-            "sh" => Err(ProcError::AncestorsOnly {
-                name: t.to_string(),
-                ancestors: vec![shell.clone()],
-            }),
-            // a PID names its process: kept, but not noted as a name's choice
-            _ => Ok(NameLookup::of(vec![kept.clone()])),
-        });
+        let resolved = resolve_all(
+            &targets(&["zsh", "sh", "7"]),
+            |t| match t {
+                "zsh" => Ok(NameLookup::of(vec![kept.clone()])),
+                "sh" => Err(ProcError::AncestorsOnly {
+                    name: t.to_string(),
+                    ancestors: vec![shell.clone()],
+                }),
+                // a PID names its process: kept, but not noted as a name's choice
+                _ => Ok(NameLookup::of(vec![kept.clone()])),
+            },
+            &mut PortReading::failing(),
+        );
         assert_eq!(resolved.included, vec![Ancestor::from(&kept)]);
         assert_eq!(resolved.left_out, vec![("sh".to_string(), shell.clone())]);
         assert_eq!(resolved.not_found, vec!["sh"]);

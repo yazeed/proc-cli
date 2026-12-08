@@ -5,7 +5,7 @@
 //! - `pid` - Process with this PID (numeric)
 //! - `name` - Processes matching this name
 
-use crate::core::guesses::{miss_hint, shape_of, PortReading, Shape};
+use crate::core::guesses::{miss_hint, shape_of, target_hint, PortReading, Shape};
 use crate::core::port::{parse_port, PortInfo, UnseenPort};
 use crate::core::{Ancestor, Ancestors, NameLookup, NameMatch, Process};
 use crate::error::{command_line_hint, ProcError, Result};
@@ -283,13 +283,14 @@ impl Resolved {
         let mut lines = Vec::new();
         if !missing.is_empty() {
             let mut warning = format!("Not found: {}", missing.join(", "));
-            for (name, count) in &self.command_line {
-                warning.push_str("\n  ");
-                warning.push_str(&command_line_hint(name, *count));
-            }
+            // the hints first, then the command lines, as the error says them
             for hint in &self.hints {
                 warning.push_str("\n  ");
                 warning.push_str(hint);
+            }
+            for (name, count) in &self.command_line {
+                warning.push_str("\n  ");
+                warning.push_str(&command_line_hint(name, *count));
             }
             lines.push(warning);
         }
@@ -368,20 +369,9 @@ pub fn nothing_resolved(
         return ProcError::PortUnseen(port);
     }
     if left_out.is_empty() {
-        let typed = targets.join(" ");
-        let not_found = flatten_targets(targets);
-        let error = if hints.is_empty() {
-            ProcError::ProcessNotFound(typed)
-        } else {
-            ProcError::TargetsNotFound {
-                targets: typed,
-                hints: hints.to_vec(),
-                ports_only: not_found.iter().all(|target| is_port_shaped(target)),
-            }
-        };
         return ProcError::NoneFound {
-            error: Box::new(error),
-            not_found,
+            error: Box::new(not_found_error(targets, hints)),
+            not_found: flatten_targets(targets),
             command_line: command_line.to_vec(),
         };
     }
@@ -400,6 +390,39 @@ pub fn nothing_resolved(
     ProcError::AncestorsOnly {
         name: targets.join(" "),
         ancestors: resolved.left_out_ancestors(),
+    }
+}
+
+/// The error for `targets` (as typed) that matched nothing: not found, with
+/// the hint of each target that has one (`hints`) under it, and the ports to
+/// try when every target is a port or spelled as one
+pub(crate) fn not_found_error(targets: &[String], hints: &[String]) -> ProcError {
+    let typed = targets.join(" ");
+    if hints.is_empty() {
+        return ProcError::ProcessNotFound(typed);
+    }
+    ProcError::TargetsNotFound {
+        targets: typed,
+        hints: hints.to_vec(),
+        ports_only: flatten_targets(targets)
+            .iter()
+            .all(|target| is_port_shaped(target)),
+    }
+}
+
+/// `error`, the miss of one `target`, with the hint for it when it has one:
+/// what [`target_hint`] says of a number or a port spelled as another tool
+/// does, read through `ports`. Only a plain not found takes a hint: every
+/// other error (a port nobody holds, a port proc can't see, a target left out
+/// or ruled out) says all there is to say, and is returned as it is, with no
+/// read of the ports
+pub fn with_hint(error: ProcError, target: &str, ports: &mut PortReading) -> ProcError {
+    if !matches!(error, ProcError::ProcessNotFound(_)) {
+        return error;
+    }
+    match target_hint(target, ports) {
+        Some(hint) => not_found_error(&[target.to_string()], &[hint]),
+        None => error,
     }
 }
 
@@ -780,21 +803,30 @@ mod tests {
 
     #[test]
     fn an_empty_port_is_hinted_without_a_second_read() {
-        // a port nothing listens on: the lookup read the table and found it empty
-        let port = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.local_addr().unwrap().port()
-        };
-        let target = format!(":{port}");
-        let mut ports = PortReading::failing();
-        let resolved = resolve_targets_with(
-            std::slice::from_ref(&target),
-            false,
-            NameMatch::Exact,
-            Ancestors::Mark,
-            &mut ports,
-        );
-        assert_eq!(resolved.not_found, vec![target]);
+        // A port nothing listens on: the lookup read the table and found it
+        // empty. A port freed a moment ago can be taken by another process
+        // before the lookup runs, so take the first of several that was not.
+        let (port, resolved, ports) = (0..20)
+            .find_map(|_| {
+                let port = {
+                    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                    listener.local_addr().unwrap().port()
+                };
+                let mut ports = PortReading::failing();
+                let resolved = resolve_targets_with(
+                    &[format!(":{port}")],
+                    false,
+                    NameMatch::Exact,
+                    Ancestors::Mark,
+                    &mut ports,
+                );
+                resolved
+                    .processes
+                    .is_empty()
+                    .then_some((port, resolved, ports))
+            })
+            .expect("a port nothing holds");
+        assert_eq!(resolved.not_found, vec![format!(":{port}")]);
         assert_eq!(
             resolved.hints,
             vec![format!("nothing listens on port {port}")]
@@ -873,7 +905,7 @@ mod tests {
     }
 
     #[test]
-    fn a_warning_lists_the_command_line_lines_then_the_hints() {
+    fn a_warning_lists_the_hints_then_the_command_line_lines() {
         let resolved = Resolved {
             not_found: vec!["3000".to_string(), "serve".to_string()],
             command_line: vec![("serve".to_string(), 1)],
@@ -882,8 +914,42 @@ mod tests {
         };
         assert_eq!(
             resolved.warning().unwrap(),
-            "Not found: 3000, serve\n  1 process has 'serve' in its command line (add --cmd to match those)\n  a hint"
+            "Not found: 3000, serve\n  a hint\n  1 process has 'serve' in its command line (add --cmd to match those)"
         );
+    }
+
+    #[test]
+    fn a_plain_miss_takes_the_hint_and_any_other_error_stays_as_it_is() {
+        let mut ports = PortReading::of(vec![crate::core::PortInfo {
+            port: 3000,
+            protocol: crate::core::Protocol::Tcp,
+            pid: 4242,
+            process_name: "node".to_string(),
+            address: None,
+        }]);
+        // a number that is a port someone holds: the hint says so
+        let hinted = with_hint(
+            ProcError::ProcessNotFound("3000".to_string()),
+            "3000",
+            &mut ports,
+        );
+        assert!(
+            matches!(&hinted, ProcError::TargetsNotFound { hints, .. } if hints.len() == 1),
+            "{hinted:?}"
+        );
+        assert_eq!(ports.reads(), 1);
+        // a name has no hint: the error is returned unchanged
+        let name = with_hint(
+            ProcError::ProcessNotFound("nginx".to_string()),
+            "nginx",
+            &mut ports,
+        );
+        assert!(matches!(name, ProcError::ProcessNotFound(_)), "{name:?}");
+        // any other error says all there is to say and reads nothing
+        let mut untouched = PortReading::failing();
+        let other = with_hint(ProcError::PortNotFound(3000), "3000", &mut untouched);
+        assert!(matches!(other, ProcError::PortNotFound(3000)), "{other:?}");
+        assert_eq!(untouched.reads(), 0);
     }
 
     fn zsh(pid: u32) -> crate::core::Ancestor {

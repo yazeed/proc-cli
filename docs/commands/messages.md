@@ -14,6 +14,10 @@ A line that starts with `⚠` is a warning: the command still ran. An error ends
 
 No process has that PID or name, or it exited before proc-cli looked. Run `proc list` to see what is running. A name has to be the whole process name: `node` doesn't match `node-server` or `Claude Helper`.
 
+#### `3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`
+
+A number, a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`) or a range (`3000-3005`) matched no process, and it could be a port. To proc a number is a PID, so it looked for PID 3000 and found none; this line says what the other reading would be, and who holds it. proc only says it: nothing was selected, the exit code is still 2, and `proc on :3000` shows the holder before you act on it. When the port is empty the line reads `port 3000 would be :3000, and nothing listens on it either`; when a process proc can't see holds it, `in use by a process proc can't see`. `proc free 3000` says the same thing as an error (`proc free takes ports, written :3000: proc free :3000`), exit 4, because `free` takes ports only. The hint comes under `No process found matching` (or `Not found:`), before any line about command lines, in that order everywhere.
+
 #### `3 processes have 'serve' in their command line (add --cmd to match those)`
 
 No process is named `serve`, but three have it in their command line, such as `python -m http.server`. Every command that takes a name says it the same way, under `No process found matching 'serve'` and above `Try: proc by serve --cmd to see them`, which lists them without touching them. Add `--cmd` to match those, with `--dry-run` first: a word in a command line matches far more than a name does.
@@ -108,9 +112,9 @@ These don't stop the command.
 
 Some of the targets matched nothing; proc-cli carried on with the others. If every target is missing, it is the exit 2 error above instead.
 
-#### `3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`
+#### `⚠ Not found: 3000` with a line about a port
 
-A line under `⚠ Not found:` for a target that is a number or a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`, `3000-3005`). To proc-cli a number is a PID and a port is written `:3000`, so `3000` matched no process, and the line says what the port reading would be and who holds that port: `proc on :3000` shows it. When nothing listens there it says so (`port 3000 would be :3000, and nothing listens on it either`), and for a port in use by a process proc-cli can't see it says that instead. The line only describes; the target is still a PID, and nothing was stopped.
+The line explained under Nothing matched above (`3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`), here under `⚠ Not found:` for a target that is a number or a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`, `3000-3005`). To proc-cli a number is a PID and a port is written `:3000`, so `3000` matched no process, and the line says what the port reading would be and who holds that port: `proc on :3000` shows it. When nothing listens there it says so (`port 3000 would be :3000, and nothing listens on it either`), and for a port in use by a process proc-cli can't see it says that instead. The line only describes; the target is still a PID, and nothing was stopped.
 
 #### `⚠ Left out: zsh (PID 81340), which runs this proc`
 
