@@ -189,10 +189,9 @@ impl OnCommand {
                 // an error, or (when every holder of a port ended after it was
                 // listed) nothing found
                 other => {
-                    if let Err(error) = &other {
-                        hints.extend(miss_hint(target, error, ports));
-                    }
-                    command_line.extend(other.err().and_then(|error| error.command_line_match()));
+                    let error = other.err();
+                    hints.extend(error.as_ref().and_then(|e| miss_hint(target, e, ports)));
+                    command_line.extend(error.and_then(|e| e.command_line_match()));
                     not_found.push(target.clone());
                 }
             }
