@@ -633,7 +633,9 @@ fn a_top_level_error_keeps_clap_usage_line() {
     let out = proc_cmd().args(["zzzzzz"]).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(4), "{stderr}");
-    assert!(stderr.contains("Usage: proc [COMMAND]"), "{stderr}");
+    // clap names the program after argv[0]'s file name: `proc.exe` on Windows
+    let usage = format!("Usage: proc{} [COMMAND]", std::env::consts::EXE_SUFFIX);
+    assert!(stderr.contains(&usage), "{stderr}");
 }
 
 /// A command that is given an unknown flag with no tip prints no tip line
