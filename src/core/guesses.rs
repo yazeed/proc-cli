@@ -80,14 +80,30 @@ pub enum Typed {
     Name(&'static str),
 }
 
-/// The raw tokens after the matched one, as the user typed them
+/// What was typed around the matched token, as the user typed it
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
-    /// The tokens, as typed
+    /// The tokens after the matched one
     pub args: &'a [String],
+    /// The tokens between the command and the matched flag: empty for a verb, a
+    /// bare word and an extra word, which come first
+    pub before: &'a [String],
+    /// The command the flag was typed after, by the name it is told by: its own
+    /// name, or `ps`, the one alias people type as another tool. Empty for a
+    /// row that is not a flag or a value
+    pub cmd: &'a str,
 }
 
-impl Context<'_> {
+impl<'a> Context<'a> {
+    /// A context of the tokens after a verb, a bare word or an extra word
+    pub const fn after(args: &'a [String]) -> Self {
+        Context {
+            args,
+            before: &[],
+            cmd: "",
+        }
+    }
+
     /// The first argument that names a port: `:3000`, `3000/tcp`, `tcp:3000`,
     /// `host:3000`
     pub fn port(&self) -> Option<u16> {
@@ -110,9 +126,10 @@ impl Context<'_> {
             .map(String::as_str)
     }
 
-    /// Whether the flag was typed, exactly as given
+    /// Whether the flag was typed, exactly as given, before or after the
+    /// matched token
     pub fn has(&self, flag: &str) -> bool {
-        self.args.iter().any(|arg| arg == flag)
+        self.before.iter().chain(self.args).any(|arg| arg == flag)
     }
 }
 
@@ -136,6 +153,27 @@ const fn teaches(typed: Typed, from: &'static str, says: fn(&Context) -> String)
         from,
         says,
     }
+}
+
+/// A row for a flag typed after a command: `kill --port 3000`
+const fn flag(
+    cmd: &'static str,
+    flag: &'static str,
+    from: &'static str,
+    says: fn(&Context) -> String,
+) -> Guess {
+    teaches(Typed::Flag { cmd, flag }, from, says)
+}
+
+/// A row for a value given to a flag: `list --sort rss`
+const fn value(
+    cmd: &'static str,
+    flag: &'static str,
+    value: &'static str,
+    from: &'static str,
+    says: fn(&Context) -> String,
+) -> Guess {
+    teaches(Typed::Value { cmd, flag, value }, from, says)
 }
 
 /// Every guess proc answers, one row each.
@@ -191,6 +229,66 @@ pub const GUESSES: &[Guess] = &[
     // Bare forms
     teaches(Typed::Bare(Shape::Number), "proc 3000", lookup),
     teaches(Typed::Bare(Shape::Name), "proc node", lookup),
+    // Flags and values: free a port, kill what is on a port
+    flag("kill", "--port", "kill-port --port 3000", port_is_a_target),
+    flag("kill", "-p", "pkill -p 3000", kill_p),
+    flag("kill", "--pid", "kill --pid 1", pid_is_the_number),
+    flag("free", "-k", "fuser -k 3000/tcp", free_k),
+    flag("free", "--port", "kill-port --port 3000", port_is_a_target),
+    // What is on a port, who holds it
+    flag("on", "--port", "lsof --port 3000", port_is_a_target),
+    flag("on", "-i", "lsof -i :3000", in_is_a_directory),
+    flag("ports", "--port", "netstat --port 3000", ports_port),
+    flag("ports", "-tlnp", "ss -tlnp", ports_tlnp),
+    flag(
+        "ports",
+        "--listening",
+        "netstat --listening",
+        ports_listening,
+    ),
+    flag("ports", "--tcp", "netstat --tcp", ports_tcp),
+    flag("ports", "-a", "netstat -a", ports_listening),
+    flag("ports", "-n", "netstat -n", ports_n),
+    flag("list", "--port", "list --port 3000", no_port_filter),
+    flag("list", "--pid", "ps --pid 1", pid_is_a_target_info),
+    flag("list", "--listening", "netstat --listening", list_listening),
+    flag("by", "--port", "by --port 3000", no_port_filter),
+    flag("by", "--pid", "pgrep --pid 1", pid_is_a_target_info),
+    flag("by", "--listening", "netstat --listening", list_listening),
+    flag("in", "--port", "in --port 3000", no_port_filter),
+    flag("for", "--port", "for --port 3000", no_port_filter),
+    flag("watch", "--port", "top --port 3000", no_port_filter),
+    // Kill by name
+    flag("kill", "--name", "kill --name node", name_is_a_target),
+    flag("list", "--name", "list --name node", name_is_a_target),
+    flag("by", "--name", "by --name node", name_is_a_target),
+    flag("kill", "--all", "kill --all node", all_is_a_name),
+    flag("kill", "-f", "pkill -f node", whole_command_line),
+    flag("by", "-f", "pgrep -f node", whole_command_line),
+    // Signals
+    flag("kill", "-KILL", "kill -KILL 1", kill_signal_name),
+    flag("kill", "-s", "kill -s KILL 1", kill_s),
+    flag("kill", "--force", "kill --force 1", kill_force),
+    flag("stop", "--force", "stop --force node", stop_force),
+    flag("stop", "-9", "stop -9 node", stop_9),
+    flag("stop", "-s", "kill -s TERM 1", stop_s),
+    // List, filter, monitor
+    flag("list", "-ef", "ps -ef", lists_everything),
+    flag("list", "-e", "ps -e", lists_everything),
+    flag("list", "-A", "ps -A", lists_everything),
+    flag("list", "-ax", "ps -ax", lists_everything),
+    flag("list", "-a", "ps -a", lists_everything),
+    flag("list", "--all", "ps --all", lists_everything),
+    flag("list", "-C", "ps -C node", ps_c),
+    flag("list", "-f", "ps -f", list_f),
+    value("list", "--sort", "-cpu", "ps --sort -cpu", sort_minus_cpu),
+    value("list", "--sort", "rss", "ps --sort rss", sort_rss),
+    flag("list", "--top", "ps --top 5", first_rows),
+    flag("list", "--head", "ps --head 5", first_rows),
+    flag("list", "--tree", "ps --tree", tree_flag),
+    flag("info", "-p", "lsof -p 1", pid_is_a_target_info),
+    flag("watch", "-p", "top -p 1", pid_is_a_target_watch),
+    value("watch", "-o", "cpu", "top -o cpu", top_o_cpu),
 ];
 
 /// What the first word that names something points at, as typed
@@ -534,6 +632,348 @@ fn procs(context: &Context) -> String {
     }
 }
 
+/// The words that are not flags, before the matched flag and after it (without
+/// the `skip` tokens that belong to the flag), as a command line would need them
+fn words_around(context: &Context, skip: usize) -> String {
+    context
+        .before
+        .iter()
+        .chain(context.args.iter().skip(skip))
+        .filter(|arg| !arg.starts_with('-'))
+        .map(|arg| shell_word(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The first name typed after the matched flag, else before it
+fn name_around<'a>(context: &Context<'a>) -> Option<&'a str> {
+    let named = |args: &'a [String]| {
+        args.iter()
+            .find(|arg| !arg.starts_with('-') && shape_of(arg) == Shape::Name && !is_a_path(arg))
+            .map(String::as_str)
+    };
+    named(context.args).or_else(|| named(context.before))
+}
+
+/// `kill --port 3000`, `free --port 3000`, `on --port 3000`
+fn port_is_a_target(context: &Context) -> String {
+    let port = match reading(context) {
+        Some(Reading::Port(port)) => u64::from(port),
+        Some(Reading::Number(n)) if n <= 65535 => n,
+        _ => return String::new(),
+    };
+    format!(
+        "a port is a target, written :{port}: proc {} :{port}{}",
+        context.cmd,
+        tcp_only(context)
+    )
+}
+
+/// `kill -p 3000`: a PID to pkill, a port to lsof
+fn kill_p(context: &Context) -> String {
+    match reading(context) {
+        Some(Reading::Number(n)) if n <= 65535 => {
+            format!("proc takes the target itself: PID {n} is {n}, port {n} is :{n}")
+        }
+        Some(Reading::Number(n)) => format!("a PID is a target, the number itself: proc kill {n}"),
+        _ => port_is_a_target(context),
+    }
+}
+
+/// `kill --pid 1`
+fn pid_is_the_number(context: &Context) -> String {
+    match reading(context) {
+        Some(Reading::Number(n)) => format!("a PID is a target, the number itself: proc kill {n}"),
+        _ => String::new(),
+    }
+}
+
+/// The PID a flag was given, if it is a number
+fn pid_after(context: &Context) -> Option<u64> {
+    match reading(context) {
+        Some(Reading::Number(n)) => Some(n),
+        _ => None,
+    }
+}
+
+/// `list --pid 1`, `by --pid 1`, `info -p 1`
+fn pid_is_a_target_info(context: &Context) -> String {
+    pid_after(context).map_or_else(String::new, |pid| {
+        format!("a PID is a target: proc info {pid}")
+    })
+}
+
+/// `top -p 1`
+fn pid_is_a_target_watch(context: &Context) -> String {
+    pid_after(context).map_or_else(String::new, |pid| {
+        format!("a PID is a target: proc watch {pid}")
+    })
+}
+
+/// `free -k 3000/tcp`
+fn free_k(context: &Context) -> String {
+    match reading(context) {
+        Some(Reading::Port(port)) => format!(
+            "free always kills what holds the port, like fuser -k: proc free :{port}{}",
+            tcp_only(context)
+        ),
+        _ => String::new(),
+    }
+}
+
+/// `on -i :3000`, `on -i :3000 -t`: `-i` is `--in`, a directory, to proc. Only
+/// a value that is a port spelling is read; a directory is a directory
+fn in_is_a_directory(context: &Context) -> String {
+    let Some(port) = context.args.first().and_then(|value| port_of(value)) else {
+        return String::new();
+    };
+    let (t, pids) = if context.has("-t") {
+        (" -t", " (the PIDs are in its --json)")
+    } else {
+        ("", "")
+    };
+    format!(
+        "-i is --in, a directory; lsof{t} -i :{port} is proc on :{port}{pids}{}",
+        tcp_only(context)
+    )
+}
+
+/// `ports --port 3000`
+fn ports_port(context: &Context) -> String {
+    match reading(context) {
+        Some(Reading::Port(port)) => format!("one port is a target: proc on :{port}"),
+        Some(Reading::Number(n)) if n <= 65535 => format!("one port is a target: proc on :{n}"),
+        _ => String::new(),
+    }
+}
+
+/// `ports -tlnp`
+fn ports_tlnp(_context: &Context) -> String {
+    "proc ports already lists listening TCP ports, as numbers, with their process (ss -tlnp)"
+        .to_string()
+}
+
+/// `ports --listening`, `ports -a`
+fn ports_listening(_context: &Context) -> String {
+    "every port proc ports lists is a listening port: proc ports".to_string()
+}
+
+/// `ports --tcp`
+fn ports_tcp(_context: &Context) -> String {
+    "proc ports lists TCP ports only: proc ports".to_string()
+}
+
+/// `ports -n` with no value: `-n` is `--limit`, which takes one
+fn ports_n(context: &Context) -> String {
+    if context
+        .args
+        .first()
+        .is_some_and(|arg| !arg.starts_with('-'))
+    {
+        return String::new();
+    }
+    "-n is --limit here; ports are always shown as numbers: proc ports".to_string()
+}
+
+/// `list --port 3000`, `by --port 3000`, `in --port 3000`, `watch --port 3000`
+fn no_port_filter(context: &Context) -> String {
+    let port = match reading(context) {
+        Some(Reading::Port(port)) => u64::from(port),
+        Some(Reading::Number(n)) if n <= 65535 => n,
+        _ => return String::new(),
+    };
+    format!(
+        "{} has no port filter; what is on port {port}: proc on :{port}{}",
+        context.cmd,
+        tcp_only(context)
+    )
+}
+
+/// `list --listening`, `by --listening`
+fn list_listening(_context: &Context) -> String {
+    "the listening ports: proc ports".to_string()
+}
+
+/// `kill --name node`, `list --name node`, `by --name node`
+fn name_is_a_target(context: &Context) -> String {
+    let Some(name) = name_around(context).map(shell_word) else {
+        return String::new();
+    };
+    let narrows = if context.cmd == "kill" {
+        format!(" (--by {name} only narrows other targets)")
+    } else {
+        String::new()
+    };
+    format!("a name is a target: proc {} {name}{narrows}", context.cmd)
+}
+
+/// `kill --all node`: a name already matches every process of that name
+fn all_is_a_name(context: &Context) -> String {
+    let Some(name) = name_around(context).map(shell_word) else {
+        return String::new();
+    };
+    format!(
+        "a name already matches every process named {name}: proc kill {name} --dry-run lists them"
+    )
+}
+
+/// `kill -f node`, `by -f node`: pkill -f and pgrep -f match the command line
+fn whole_command_line(context: &Context) -> String {
+    let Some(name) = name_around(context).map(shell_word) else {
+        return String::new();
+    };
+    let tool = if context.cmd == "by" {
+        "pgrep"
+    } else {
+        "pkill"
+    };
+    let given = if context.has("--cmd") {
+        ", which you gave too"
+    } else {
+        " in proc"
+    };
+    format!(
+        "matching the whole command line ({tool} -f) is --cmd{given}: proc {} {name} --cmd",
+        context.cmd
+    )
+}
+
+/// `kill -KILL node`
+fn kill_signal_name(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    if targets.is_empty() {
+        return String::new();
+    }
+    format!("proc kill always sends KILL: proc kill {targets}")
+}
+
+/// `kill -s KILL node`, `kill -s 9 node`: the first word after `-s` is the signal
+fn kill_s(context: &Context) -> String {
+    let targets = words_around(context, 1);
+    if targets.is_empty() {
+        return String::new();
+    }
+    format!("the signal flag is --signal, and proc kill always sends KILL: proc kill {targets}")
+}
+
+/// `kill --force node`
+fn kill_force(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    if targets.is_empty() {
+        return String::new();
+    }
+    format!("proc kill always forces (KILL): proc kill {targets}")
+}
+
+/// The seconds `stop` waits before KILL, as its own definition says
+fn stop_timeout() -> String {
+    Cli::command()
+        .find_subcommand("stop")
+        .and_then(|stop| stop.get_arguments().find(|arg| arg.get_id() == "timeout"))
+        .and_then(|timeout| timeout.get_default_values().first())
+        .map_or_else(String::new, |value| value.to_string_lossy().into_owned())
+}
+
+/// `stop --force node`
+fn stop_force(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    if targets.is_empty() {
+        return String::new();
+    }
+    format!(
+        "stop already forces: KILL follows after --timeout ({} s); KILL now is proc kill {targets}, sooner is --timeout 2",
+        stop_timeout()
+    )
+}
+
+/// `stop -9 node`
+fn stop_9(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    if targets.is_empty() {
+        return String::new();
+    }
+    format!("stop sends TERM, then KILL after --timeout; KILL now is proc kill {targets}")
+}
+
+/// `stop node -s TERM`: the signal flag is `-S`, and the word after `-s` is the signal
+fn stop_s(context: &Context) -> String {
+    let targets = words_around(context, 1);
+    let Some(signal) = context.args.first().filter(|arg| !arg.starts_with('-')) else {
+        return String::new();
+    };
+    if targets.is_empty() {
+        return String::new();
+    }
+    let signal = shell_word(signal);
+    format!("the signal flag is -S (--signal): proc stop {targets} -S {signal}")
+}
+
+/// `ps -ef`, `list -a`: every process is what the command lists
+fn lists_everything(context: &Context) -> String {
+    let like = if context.cmd == "ps" {
+        ", like ps -ef"
+    } else {
+        ""
+    };
+    format!("proc {} already lists every process{like}", context.cmd)
+}
+
+/// `ps -C node`
+fn ps_c(context: &Context) -> String {
+    let Some(name) = name_around(context).map(shell_word) else {
+        return String::new();
+    };
+    format!(
+        "processes named {name}, like ps -C: proc {} {name}",
+        context.cmd
+    )
+}
+
+/// `list -f`
+fn list_f(context: &Context) -> String {
+    format!(
+        "full command lines (ps -f): proc {} -v; matching them (pkill -f): --cmd",
+        context.cmd
+    )
+}
+
+/// `list --sort -cpu`
+fn sort_minus_cpu(context: &Context) -> String {
+    format!(
+        "--sort cpu already puts the biggest first: proc {} --sort cpu",
+        context.cmd
+    )
+}
+
+/// `list --sort rss`
+fn sort_rss(context: &Context) -> String {
+    format!(
+        "mem is the resident memory, ps's rss: proc {} --sort mem",
+        context.cmd
+    )
+}
+
+/// `list --top 5`, `list --head 5`
+fn first_rows(context: &Context) -> String {
+    match reading(context) {
+        Some(Reading::Number(n)) => format!(
+            "the first {n} rows: proc {} --limit {n} (-n {n})",
+            context.cmd
+        ),
+        _ => String::new(),
+    }
+}
+
+/// `list --tree`
+fn tree_flag(_context: &Context) -> String {
+    "the process tree: proc tree".to_string()
+}
+
+/// `top -o cpu`
+fn top_o_cpu(_context: &Context) -> String {
+    "sorted by CPU: proc watch --sort cpu".to_string()
+}
+
 /// A port number from 1 to 65535, as written (`3000`, no sign, no spaces)
 fn port_number(word: &str) -> Option<u16> {
     let plain = !word.is_empty() && word.bytes().all(|b| b.is_ascii_digit());
@@ -657,9 +1097,14 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 /// The tip for a line clap refused, from the table of guesses; `None` when the
 /// table has no row for it (the distance gate speaks then).
 ///
-/// Three lines have a row: an unknown verb (`lsof -i :3000`) or a lone bare
+/// Five lines have a row: an unknown verb (`lsof -i :3000`) or a lone bare
 /// word (`proc 3000`, `proc node`), a positional the command does not take
-/// (`ports 3000`), and a command's alias with no target (`i`). A claimed verb
+/// (`ports 3000`), a command's alias with no target (`i`), and a flag or a
+/// value clap refused (`kill --port 3000`, `ports -tlnp`, `list --sort rss`):
+/// the whole raw token is matched, and a row that owns the refused token but
+/// has no reading for the line answers `Some("")` too. A row for a flag the
+/// command accepts (`on -i`, `ports -n`) only reads the line around it: with
+/// no reading it answers `None`. A claimed verb
 /// whose row has no reading for the line, bare or with words it can't read,
 /// answers `Some("")`: the table claimed the word, so no distance tip follows
 /// (`who` is not a typo of `why`) and the caller prints no tip. The exception
@@ -667,8 +1112,18 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
     match kind {
         ErrorKind::InvalidSubcommand => verb_tip(args, unknown?),
-        ErrorKind::UnknownArgument => extra_tip(args, unknown?),
-        ErrorKind::MissingRequiredArgument => no_target_tip(args),
+        ErrorKind::UnknownArgument => {
+            let unknown = unknown?;
+            if unknown.starts_with('-') {
+                flag_tip(args, kind, Some(unknown))
+            } else {
+                extra_tip(args, unknown)
+            }
+        }
+        ErrorKind::InvalidValue => flag_tip(args, kind, unknown),
+        ErrorKind::MissingRequiredArgument => {
+            no_target_tip(args).or_else(|| flag_tip(args, kind, None))
+        }
         _ => None,
     }
 }
@@ -687,7 +1142,7 @@ fn verb_tip(args: &[String], verb: &str) -> Option<String> {
         .iter()
         .find(|guess| matches!(guess.typed, Typed::Verb(name) if name == verb));
     if let Some(row) = row {
-        let tip = (row.says)(&Context { args: after });
+        let tip = (row.says)(&Context::after(after));
         if !tip.is_empty() {
             return Some(tip);
         }
@@ -714,7 +1169,7 @@ fn verb_tip(args: &[String], verb: &str) -> Option<String> {
     if shape == Shape::Name && is_a_typo_of_a_command(verb) {
         return None;
     }
-    Some((row.says)(&Context { args: &args[at..] }))
+    Some((row.says)(&Context::after(&args[at..])))
 }
 
 /// Whether the word is a real typo of one of proc's commands (`kil`, `lisst`)
@@ -737,7 +1192,182 @@ fn extra_tip(args: &[String], word: &str) -> Option<String> {
     let row = GUESSES.iter().find(|guess| {
         matches!(guess.typed, Typed::Extra { cmd: name, shape: kind } if name == cmd && kind == shape)
     })?;
-    Some((row.says)(&Context { args: &args[at..] }))
+    Some((row.says)(&Context::after(&args[at..])))
+}
+
+/// A row of the table that was typed on the line, and the tokens of the line it
+/// covers
+struct Hit {
+    guess: &'static Guess,
+    /// Where its tokens start among the ones after the command
+    start: usize,
+    /// Where they end: one token for a flag, two for a flag and its value
+    end: usize,
+    /// The value of a `--flag=value` token
+    attached: Option<String>,
+    /// Whether the row owns the token clap refused. A row for a flag the command
+    /// accepts (`on -i`, `ports -n`) only reads the line around it, so with no
+    /// reading it leaves the line to the gate
+    claimed: bool,
+}
+
+/// The flag a token spells, without its `=value`
+fn flag_name(token: &str) -> &str {
+    token.split_once('=').map_or(token, |(flag, _)| flag)
+}
+
+/// Whether a raw token is the one clap refused as `unknown`: the flag itself, or
+/// a short flag written in a cluster (`-tlnp` is `-t`, `-cpu` is `-c`)
+fn spells(token: &str, unknown: &str) -> bool {
+    flag_name(token) == unknown
+        || (token.starts_with('-') && !token.starts_with("--") && token.get(..2) == Some(unknown))
+}
+
+/// The row for a flag typed after a command
+fn flag_row(cmd: &str, flag: &str) -> Option<&'static Guess> {
+    GUESSES.iter().find(|guess| {
+        matches!(guess.typed, Typed::Flag { cmd: name, flag: typed } if name == cmd && typed == flag)
+    })
+}
+
+/// The row for a value given to a flag
+fn value_row(cmd: &str, flag: &str, value: &str) -> Option<&'static Guess> {
+    GUESSES.iter().find(|guess| {
+        matches!(guess.typed, Typed::Value { cmd: name, flag: typed, value: given }
+            if name == cmd && typed == flag && given == value)
+    })
+}
+
+/// Whether the command accepts the flag, with whatever meaning it has there
+fn accepts(command: &clap::Command, flag: &str) -> bool {
+    command.get_arguments().any(|arg| match flag.strip_prefix("--") {
+        Some(long) => arg.get_long() == Some(long),
+        None => {
+            let mut letters = flag.chars().skip(1);
+            matches!((letters.next(), letters.next()), (Some(short), None) if arg.get_short() == Some(short))
+        }
+    })
+}
+
+/// The first flag of the line that the command accepts and the table reads
+/// differently (`on -i :3000` is `lsof -i :3000`, `ports -n` is `netstat -n`)
+fn accepted_hit(command: &clap::Command, tail: &[String]) -> Option<Hit> {
+    let cmd = command.get_name();
+    tail.iter().enumerate().find_map(|(at, token)| {
+        let flag = flag_name(token);
+        let guess = flag_row(cmd, flag).filter(|_| accepts(command, flag))?;
+        Some(Hit {
+            guess,
+            start: at,
+            end: at + 1,
+            attached: attached_value(token),
+            claimed: false,
+        })
+    })
+}
+
+/// The `value` of a `--flag=value` token
+fn attached_value(token: &str) -> Option<String> {
+    token.split_once('=').map(|(_, value)| value.to_string())
+}
+
+/// The row for what clap refused as an unknown argument: the whole raw token,
+/// then the flag clap read from it; a value it read as a flag (`--sort -cpu`)
+/// or refused after a flag it did not know (`-o cpu`); and last a flag the
+/// command accepts that the line reads differently
+fn unknown_hit(command: &clap::Command, tail: &[String], unknown: &str) -> Option<Hit> {
+    let cmd = command.get_name();
+    let at = tail.iter().position(|token| spells(token, unknown))?;
+    let token = flag_name(&tail[at]);
+    let direct = [token, unknown]
+        .into_iter()
+        .find_map(|flag| flag_row(cmd, flag));
+    if let Some(guess) = direct {
+        return Some(Hit {
+            guess,
+            start: at,
+            end: at + 1,
+            attached: attached_value(&tail[at]),
+            claimed: true,
+        });
+    }
+    let after_flag = at.checked_sub(1).and_then(|before| {
+        value_row(cmd, flag_name(&tail[before]), &tail[at]).map(|g| (g, before))
+    });
+    let before_value = tail
+        .get(at + 1)
+        .and_then(|next| value_row(cmd, token, next).map(|g| (g, at)));
+    if let Some((guess, start)) = after_flag.or(before_value) {
+        return Some(Hit {
+            guess,
+            start,
+            end: start + 2,
+            attached: None,
+            claimed: true,
+        });
+    }
+    accepted_hit(command, tail)
+}
+
+/// The row for a value clap refused (`list --sort rss`). With no value to name,
+/// a value that is missing: a flag the command accepts
+fn invalid_hit(command: &clap::Command, tail: &[String], value: Option<&str>) -> Option<Hit> {
+    let Some(value) = value else {
+        return accepted_hit(command, tail);
+    };
+    let cmd = command.get_name();
+    tail.iter().enumerate().find_map(|(at, token)| {
+        let flag = flag_name(token);
+        let (guess, end) = match attached_value(token) {
+            Some(given) => (
+                value_row(cmd, flag, &given).filter(|_| given == value)?,
+                at + 1,
+            ),
+            None => (
+                value_row(cmd, flag, tail.get(at + 1)?).filter(|_| tail[at + 1] == value)?,
+                at + 2,
+            ),
+        };
+        Some(Hit {
+            guess,
+            start: at,
+            end,
+            attached: None,
+            claimed: true,
+        })
+    })
+}
+
+/// The tip for a flag or a value clap refused: `kill --port 3000`,
+/// `ports -tlnp`, `list --sort rss`. A row's words come from the tokens around
+/// the flag, as typed; a row that owns the token but has no reading for the
+/// line answers `Some("")`
+fn flag_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
+    let at = args.iter().position(|arg| !arg.starts_with('-'))?;
+    let command = Cli::command();
+    let sub = command.find_subcommand(&args[at])?;
+    let tail = &args[at + 1..];
+    let hit = match kind {
+        ErrorKind::UnknownArgument => unknown_hit(sub, tail, unknown?),
+        ErrorKind::InvalidValue => invalid_hit(sub, tail, unknown),
+        _ => accepted_hit(sub, tail),
+    }?;
+    let given: Vec<String> = hit
+        .attached
+        .into_iter()
+        .chain(tail[hit.end..].iter().cloned())
+        .collect();
+    let cmd = if args[at] == "ps" {
+        "ps"
+    } else {
+        sub.get_name()
+    };
+    let tip = (hit.guess.says)(&Context {
+        args: &given,
+        before: &tail[..hit.start],
+        cmd,
+    });
+    (hit.claimed || !tip.is_empty()).then_some(tip)
 }
 
 /// A command's alias typed with no target: `proc i`
@@ -746,9 +1376,7 @@ fn no_target_tip(args: &[String]) -> Option<String> {
     let row = GUESSES
         .iter()
         .find(|guess| matches!(guess.typed, Typed::NoTarget { alias } if alias == args[at]))?;
-    Some((row.says)(&Context {
-        args: &args[at + 1..],
-    }))
+    Some((row.says)(&Context::after(&args[at + 1..])))
 }
 
 #[cfg(test)]
@@ -869,7 +1497,7 @@ mod tests {
     #[test]
     fn the_context_reads_what_was_typed_after_the_matched_token() {
         let args = names(&["-i", ":3000", "1234", "node", "--json"]);
-        let context = Context { args: &args };
+        let context = Context::after(&args);
         assert_eq!(context.port(), Some(3000));
         assert_eq!(context.pid(), Some(1234));
         assert_eq!(context.name(), Some("node"));
@@ -877,12 +1505,12 @@ mod tests {
         assert!(!context.has("--yes"));
 
         let args = names(&["tcp:8080", "99999999"]);
-        let context = Context { args: &args };
+        let context = Context::after(&args);
         assert_eq!(context.port(), Some(8080));
         assert_eq!(context.pid(), Some(99_999_999));
 
         let args = names(&["-x"]);
-        let context = Context { args: &args };
+        let context = Context::after(&args);
         assert_eq!(context.port(), None);
         assert_eq!(context.pid(), None);
         assert_eq!(context.name(), None);
@@ -895,7 +1523,7 @@ mod tests {
             .iter()
             .find(|guess| matches!(guess.typed, Typed::Verb(name) if name == verb))
             .expect("a row for the verb");
-        (row.says)(&Context { args: &args })
+        (row.says)(&Context::after(&args))
     }
 
     #[test]
@@ -1156,7 +1784,7 @@ mod tests {
             .iter()
             .find(|guess| matches!(guess.typed, Typed::Extra { .. }))
             .expect("a row for a positional");
-        assert_eq!((row.says)(&Context { args: &[] }), "");
+        assert_eq!((row.says)(&Context::after(&[])), "");
     }
 
     #[test]
@@ -1210,6 +1838,42 @@ mod tests {
         assert_eq!(
             says("port", &["53/udp"]),
             format!("port 53: proc on :53; every port: proc ports{tcp_only}")
+        );
+    }
+
+    #[test]
+    fn a_flag_row_owns_its_token_and_an_accepted_flag_only_reads_the_line() {
+        use ErrorKind::*;
+        // the token clap refused is the row's: no reading is `Some("")`, so the
+        // gate does not add a "did you mean"
+        assert_eq!(
+            line_tip(&["kill", "--port", "http"], UnknownArgument, Some("--port")),
+            Some(String::new())
+        );
+        // a flag the command accepts (`ports -n 5`) is proc's own: with no
+        // reading the line is left to the gate
+        assert_eq!(
+            line_tip(
+                &["ports", "-n", "5", "--jsn"],
+                UnknownArgument,
+                Some("--jsn")
+            ),
+            None
+        );
+        // the whole raw token, then the flag clap read from it
+        assert_eq!(
+            line_tip(&["ps", "-aux"], UnknownArgument, Some("-a")).as_deref(),
+            Some("proc ps already lists every process, like ps -ef")
+        );
+        // a word that is no command has no flags to read
+        assert_eq!(
+            line_tip(&["zzz", "--port", "1"], UnknownArgument, Some("--port")),
+            None
+        );
+        // a value clap refused is read with the flag before it
+        assert_eq!(
+            line_tip(&["list", "--sort", "bogus"], InvalidValue, Some("bogus")),
+            None
         );
     }
 

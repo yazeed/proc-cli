@@ -28,7 +28,7 @@
 //!
 //! ## Guesses
 //!
-//! [`core::guesses`] holds what proc says when a line is a typo or a spelling from another tool: [`core::guesses::typo_tip`] lets a "did you mean" name only a real typo of what was typed (`kil` gets `kill`; `stat` gets no tip rather than `stop`), [`core::guesses::plain_usage`] renders a command's own `Usage:` line, and [`core::guesses::GUESSES`] is the table of guesses, one row each. A guess changes what proc says, never what it does or which processes a target selects.
+//! [`core::guesses`] holds what proc says when a line is a typo or a spelling from another tool: [`core::guesses::typo_tip`] lets a "did you mean" name only a real typo of what was typed (`kil` gets `kill`; `stat` gets no tip rather than `stop`), [`core::guesses::plain_usage`] renders a command's own `Usage:` line, and [`core::guesses::GUESSES`] is the table of guesses, one row each: a command from another tool, a flag (`kill --port 3000`, `ps -ef`) or a value (`list --sort rss`). A guess changes what proc says, never what it does or which processes a target selects.
 //!
 //! ## Quick Start
 //!

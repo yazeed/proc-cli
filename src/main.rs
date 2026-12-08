@@ -166,8 +166,14 @@ fn run() -> u8 {
             // Usage errors are invalid input, same as runtime validation errors
             let exit_code = ExitCode::InvalidInput as i32;
 
-            // No target, but a filter: say that the filter does not select
-            let hint = missing_target_hint(&e, &msg);
+            // No target, but a filter: say that the filter does not select. A
+            // tip from the table already read the line (`on -i :3000` is
+            // `lsof -i :3000`), and takes the hint's place
+            let hint = if tip.is_some() {
+                None
+            } else {
+                missing_target_hint(&e, &msg)
+            };
 
             if wants_json() {
                 let mut error = parts.one_line();

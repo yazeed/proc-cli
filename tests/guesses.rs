@@ -48,6 +48,9 @@ struct Row {
     /// Rows that work: fragments of the `note:` line on stderr, which is absent
     /// under `--json`
     note: &'static [&'static str],
+    /// Whether clap's message carries a `Usage:` block, which proc swaps for the
+    /// command's own. A flag with no value (`ports -n`) has none to swap
+    usage: bool,
 }
 
 /// A parse error: exit 4, `invalid_input`, nothing said yet
@@ -60,6 +63,7 @@ const BASE: Row = Row {
     says: &[],
     never: &[],
     note: &[],
+    usage: true,
 };
 
 const ROWS: &[Row] = &[
@@ -498,6 +502,695 @@ const ROWS: &[Row] = &[
         never: &["'orphans'"],
         ..BASE
     },
+    // Flags and values borrowed from other tools. A. Free a port, kill what
+    // is on a port
+    Row {
+        n: 8,
+        args: &["kill", "--port", "3000", "--dry-run"],
+        says: &["a port is a target, written :3000: proc kill :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 8, // the `=` form
+        args: &["kill", "--port=3000", "--dry-run"],
+        says: &["a port is a target, written :3000: proc kill :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 8, // a port that is a real one on this machine
+        args: &["kill", "--port", "{port}", "--dry-run"],
+        says: &["a port is a target, written :{port}: proc kill :{port}"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 8, // a UDP spelling: proc sees TCP ports only
+        args: &["kill", "--port", "53/udp", "--dry-run"],
+        says: &["proc kill :53; proc sees TCP ports only"],
+        ..BASE
+    },
+    Row {
+        n: 8, // no value to read: no tip, and not clap's wrong one
+        args: &["kill", "--port", "--dry-run"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 8, // a value that is no port
+        args: &["kill", "--port", "http", "--dry-run"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 9,
+        args: &["kill", "-p", "3000", "--dry-run"],
+        says: &["proc takes the target itself: PID 3000 is 3000, port 3000 is :3000"],
+        never: &["'--pid'"],
+        ..BASE
+    },
+    Row {
+        n: 9, // a number above every port is a PID
+        args: &["kill", "-p", "99999", "--dry-run"],
+        says: &["a PID is a target, the number itself: proc kill 99999"],
+        ..BASE
+    },
+    Row {
+        n: 9, // a port spelling
+        args: &["kill", "-p", ":3000", "--dry-run"],
+        says: &["a port is a target, written :3000: proc kill :3000"],
+        ..BASE
+    },
+    Row {
+        n: 9, // a name has no reading here
+        args: &["kill", "-p", "node", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 10,
+        args: &["kill", "--pid", "1", "--dry-run"],
+        says: &["a PID is a target, the number itself: proc kill 1"],
+        never: &["'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 10, // a port is no PID
+        args: &["kill", "--pid", ":3000", "--dry-run"],
+        never: &["tip:", "Try:", "'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 14,
+        args: &["free", "-k", "3000/tcp", "--dry-run"],
+        says: &["free always kills what holds the port, like fuser -k: proc free :3000"],
+        ..BASE
+    },
+    Row {
+        n: 15,
+        args: &["free", "--port", "3000", "--dry-run"],
+        says: &["a port is a target, written :3000: proc free :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    // B. What is on a port, who holds it
+    Row {
+        n: 34,
+        args: &["on", "--port", "3000"],
+        says: &["a port is a target, written :3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    // `-i` is `--in`, a directory: a port-shaped value replaces the filter hint
+    Row {
+        n: 35,
+        args: &["on", "-i", ":3000"],
+        says: &["-i is --in, a directory; lsof -i :3000 is proc on :3000"],
+        never: &["filters the targets"],
+        ..BASE
+    },
+    Row {
+        n: 35, // another port spelling
+        args: &["on", "-i", "tcp:8080"],
+        says: &["-i is --in, a directory; lsof -i :8080 is proc on :8080"],
+        never: &["filters the targets"],
+        ..BASE
+    },
+    Row {
+        n: 35, // UDP: proc sees TCP ports only
+        args: &["on", "-i", "udp:53"],
+        says: &["lsof -i :53 is proc on :53; proc sees TCP ports only"],
+        never: &["filters the targets"],
+        ..BASE
+    },
+    Row {
+        n: 35, // a directory is a directory: the filter hint stays
+        args: &["on", "-i", "src"],
+        says: &["on needs at least one target; --in filters the targets, it doesn't select them"],
+        never: &["lsof"],
+        ..BASE
+    },
+    Row {
+        n: 36,
+        args: &["on", "-i", ":3000", "-t"],
+        says: &["-i is --in, a directory; lsof -t -i :3000 is proc on :3000 (the PIDs are in its --json)"],
+        never: &["filters the targets"],
+        ..BASE
+    },
+    Row {
+        n: 36, // `-t` first
+        args: &["on", "-t", "-i", ":3000"],
+        says: &["-i is --in, a directory; lsof -t -i :3000 is proc on :3000 (the PIDs are in its --json)"],
+        ..BASE
+    },
+    Row {
+        n: 36, // a directory with a flag proc has not: no tip
+        args: &["on", "-i", "src", "-t"],
+        never: &["tip:", "Try:", "lsof"],
+        ..BASE
+    },
+    Row {
+        n: 58,
+        args: &["ports", "--port", "3000"],
+        says: &["one port is a target: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 59,
+        args: &["ports", "-tlnp"],
+        says: &["proc ports already lists listening TCP ports, as numbers, with their process (ss -tlnp)"],
+        ..BASE
+    },
+    Row {
+        n: 61,
+        args: &["ports", "--listening"],
+        says: &["every port proc ports lists is a listening port: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 62,
+        args: &["ports", "--tcp"],
+        says: &["proc ports lists TCP ports only: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 63,
+        args: &["ports", "-a"],
+        says: &["every port proc ports lists is a listening port: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 64,
+        args: &["ports", "-n"],
+        says: &["-n is --limit here; ports are always shown as numbers: proc ports"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 64, // `-n` with its value is proc's own: a later typo still gets its tip
+        args: &["ports", "-n", "5", "--jsn"],
+        says: &["did you mean '--json'?"],
+        never: &["--limit here"],
+        ..BASE
+    },
+    Row {
+        n: 65,
+        args: &["list", "--port", "3000"],
+        says: &["list has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 66,
+        args: &["list", "--port", "5000"],
+        says: &["list has no port filter; what is on port 5000: proc on :5000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 68,
+        args: &["list", "--pid", "1"],
+        says: &["a PID is a target: proc info 1"],
+        never: &["'--cmd'", "--wide"],
+        ..BASE
+    },
+    Row {
+        n: 69,
+        args: &["list", "--listening"],
+        says: &["the listening ports: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 70,
+        args: &["by", "--port", "3000"],
+        says: &["by has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 70, // by: the other two spellings of rows 68 and 69
+        args: &["by", "--pid", "1"],
+        says: &["a PID is a target: proc info 1"],
+        never: &["'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 70,
+        args: &["by", "--listening"],
+        says: &["the listening ports: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 72,
+        args: &["ps", "--pid", "1"],
+        says: &["a PID is a target: proc info 1"],
+        never: &["'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 72,
+        args: &["ps", "--port", "3000"],
+        says: &["ps has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    // `--port` is distance 1 from `--sort`, which the gate keeps: the table
+    // answers first (preflight F8)
+    Row {
+        n: 65,
+        args: &["in", "--port", "3000"],
+        says: &["in has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 65,
+        args: &["for", "--port", "3000"],
+        says: &["for has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 65,
+        args: &["watch", "--port", "3000"],
+        says: &["watch has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 65,
+        args: &["top", "--port", "3000"],
+        says: &["watch has no port filter; what is on port 3000: proc on :3000"],
+        never: &["'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 65, // no value to read: no tip beats a wrong tip
+        args: &["watch", "--port"],
+        never: &["tip:", "Try:", "'--sort'", "did you mean"],
+        ..BASE
+    },
+    // C. Kill by name
+    Row {
+        n: 73,
+        args: &["kill", "--name", "node", "--dry-run"],
+        says: &["a name is a target: proc kill node (--by node only narrows other targets)"],
+        ..BASE
+    },
+    Row {
+        n: 74,
+        args: &["list", "--name", "node"],
+        says: &["a name is a target: proc list node"],
+        ..BASE
+    },
+    Row {
+        n: 75,
+        args: &["by", "--name", "node"],
+        says: &["a name is a target: proc by node"],
+        ..BASE
+    },
+    Row {
+        n: 75, // the `=` form
+        args: &["by", "--name=node"],
+        says: &["a name is a target: proc by node"],
+        ..BASE
+    },
+    Row {
+        n: 76, // unchanged: the filter does not select
+        args: &["kill", "--by", "node", "--dry-run"],
+        says: &["kill needs at least one target; --by filters the targets, it doesn't select them"],
+        ..BASE
+    },
+    Row {
+        n: 77,
+        args: &["kill", "--all", "node", "--dry-run"],
+        says: &["a name already matches every process named node: proc kill node --dry-run lists them"],
+        ..BASE
+    },
+    Row {
+        n: 78,
+        args: &["kill", "-f", "node", "--dry-run"],
+        says: &["matching the whole command line (pkill -f) is --cmd in proc: proc kill node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 78, // the name before the flag
+        args: &["kill", "node", "-f", "--dry-run"],
+        says: &["matching the whole command line (pkill -f) is --cmd in proc: proc kill node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 79,
+        args: &["kill", "-f", "node", "--cmd", "--dry-run"],
+        says: &["matching the whole command line (pkill -f) is --cmd, which you gave too: proc kill node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 80,
+        args: &["by", "-f", "node"],
+        says: &["matching the whole command line (pgrep -f) is --cmd in proc: proc by node --cmd"],
+        ..BASE
+    },
+    // D. Signals
+    Row {
+        n: 92,
+        args: &["kill", "-KILL", "node", "--dry-run"],
+        says: &["proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 93,
+        args: &["kill", "-s", "KILL", "node", "--dry-run"],
+        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        never: &["'--yes'"],
+        ..BASE
+    },
+    Row {
+        n: 94,
+        args: &["kill", "-s", "9", "node", "--dry-run"],
+        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        never: &["'--yes'"],
+        ..BASE
+    },
+    Row {
+        n: 94, // the target before the flag
+        args: &["kill", "node", "-s", "9", "--dry-run"],
+        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 94, // no target to name
+        args: &["kill", "-s", "9", "--dry-run"],
+        never: &["tip:", "Try:", "'--yes'"],
+        ..BASE
+    },
+    Row {
+        n: 101,
+        args: &["kill", "--force", "node", "--dry-run"],
+        says: &["proc kill always forces (KILL): proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 102,
+        args: &["stop", "--force", "node", "--dry-run"],
+        says: &["stop already forces: KILL follows after --timeout (10 s); KILL now is proc kill node, sooner is --timeout 2"],
+        ..BASE
+    },
+    Row {
+        n: 103,
+        args: &["stop", "-9", "node", "--dry-run"],
+        says: &["stop sends TERM, then KILL after --timeout; KILL now is proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 111,
+        args: &["stop", "node", "-s", "TERM", "--dry-run"],
+        says: &["the signal flag is -S (--signal): proc stop node -S TERM"],
+        never: &["'--yes'"],
+        ..BASE
+    },
+    Row {
+        n: 111, // no signal to carry over
+        args: &["stop", "node", "-s"],
+        never: &["tip:", "Try:", "'--yes'"],
+        ..BASE
+    },
+    // E. List, filter, monitor
+    Row {
+        n: 118,
+        args: &["ps", "-ef"],
+        says: &["proc ps already lists every process, like ps -ef"],
+        ..BASE
+    },
+    Row {
+        n: 119,
+        args: &["ps", "-e"],
+        says: &["proc ps already lists every process, like ps -ef"],
+        ..BASE
+    },
+    Row {
+        n: 120,
+        args: &["ps", "-A"],
+        says: &["proc ps already lists every process, like ps -ef"],
+        ..BASE
+    },
+    Row {
+        n: 121,
+        args: &["ps", "-ax"],
+        says: &["proc ps already lists every process, like ps -ef"],
+        ..BASE
+    },
+    Row {
+        n: 121, // a longer cluster reads by the first flag clap refused
+        args: &["ps", "-aux"],
+        says: &["proc ps already lists every process, like ps -ef"],
+        ..BASE
+    },
+    Row {
+        n: 122, // proc has no user filter: clap's own message
+        args: &["ps", "-u", "root"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 123,
+        args: &["ps", "-C", "node"],
+        says: &["processes named node, like ps -C: proc ps node"],
+        ..BASE
+    },
+    Row {
+        n: 124,
+        args: &["list", "-ef"],
+        says: &["proc list already lists every process"],
+        never: &["like ps"],
+        ..BASE
+    },
+    Row {
+        n: 125,
+        args: &["list", "-e"],
+        says: &["proc list already lists every process"],
+        never: &["like ps"],
+        ..BASE
+    },
+    Row {
+        n: 126,
+        args: &["list", "-a"],
+        says: &["proc list already lists every process"],
+        never: &["like ps"],
+        ..BASE
+    },
+    Row {
+        n: 127,
+        args: &["list", "--all"],
+        says: &["proc list already lists every process"],
+        never: &["like ps"],
+        ..BASE
+    },
+    Row {
+        n: 128,
+        args: &["list", "-f"],
+        says: &["full command lines (ps -f): proc list -v; matching them (pkill -f): --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 129,
+        args: &["list", "-u", "root"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 130,
+        args: &["list", "--user", "root"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 133, // clap reads `-cpu` as the flag `-c`
+        args: &["list", "--sort", "-cpu"],
+        says: &["--sort cpu already puts the biggest first: proc list --sort cpu"],
+        never: &["'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 134, // unchanged: a real typo
+        args: &["list", "--sort", "%cpu"],
+        says: &["did you mean 'cpu'?"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 135, // unchanged: a real typo
+        args: &["list", "--sort", "memory"],
+        says: &["did you mean 'mem'?"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 136,
+        args: &["list", "--sort", "rss"],
+        says: &["mem is the resident memory, ps's rss: proc list --sort mem"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 136, // the `=` form
+        args: &["list", "--sort=rss"],
+        says: &["mem is the resident memory, ps's rss: proc list --sort mem"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 137, // clap lists the values, no tip
+        args: &["list", "--sort", "time"],
+        says: &["possible values"],
+        never: &["tip:", "Try:"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 138,
+        args: &["list", "--sort", "uptime"],
+        says: &["possible values"],
+        never: &["tip:", "Try:"],
+        usage: false,
+        ..BASE
+    },
+    Row {
+        n: 139,
+        args: &["list", "--top", "5"],
+        says: &["the first 5 rows: proc list --limit 5 (-n 5)"],
+        ..BASE
+    },
+    Row {
+        n: 140,
+        args: &["list", "--head", "5"],
+        says: &["the first 5 rows: proc list --limit 5 (-n 5)"],
+        ..BASE
+    },
+    Row {
+        n: 140, // no number to carry over
+        args: &["list", "--head"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 143,
+        args: &["list", "--tree"],
+        says: &["the process tree: proc tree"],
+        ..BASE
+    },
+    Row {
+        n: 147,
+        args: &["info", "-p", "1"],
+        says: &["a PID is a target: proc info 1"],
+        ..BASE
+    },
+    Row {
+        n: 153,
+        args: &["top", "-p", "1"],
+        says: &["a PID is a target: proc watch 1"],
+        ..BASE
+    },
+    Row {
+        n: 154, // clap refuses `-o`, and the value after it is read with it
+        args: &["top", "-o", "cpu"],
+        says: &["sorted by CPU: proc watch --sort cpu"],
+        ..BASE
+    },
+    Row {
+        n: 154, // another sort is no row: no tip
+        args: &["top", "-o", "mem"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    // A row that owns the flag but has nothing to read says nothing, rather
+    // than a wrong tip: a flag with no value, or a word it cannot use
+    Row {
+        n: 8, // a flag the command does not have, before a flag the table reads
+        args: &["kill", "--zzzzzz", "--port", "3000", "--dry-run"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 14,
+        args: &["free", "-k", "node", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 58, // a port in the `:port` form
+        args: &["ports", "--port", ":3000"],
+        says: &["one port is a target: proc on :3000"],
+        ..BASE
+    },
+    Row {
+        n: 58,
+        args: &["ports", "--port", "http"],
+        never: &["tip:", "Try:", "'--sort'"],
+        ..BASE
+    },
+    Row {
+        n: 65, // a port in the `:port` form
+        args: &["list", "--port", ":3000"],
+        says: &["list has no port filter; what is on port 3000: proc on :3000"],
+        ..BASE
+    },
+    Row {
+        n: 73,
+        args: &["kill", "--name", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 77,
+        args: &["kill", "--all", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 78,
+        args: &["kill", "-f", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 92,
+        args: &["kill", "-KILL", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 101,
+        args: &["kill", "--force", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 102,
+        args: &["stop", "--force", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 103,
+        args: &["stop", "-9", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 111, // a signal and no target
+        args: &["stop", "-s", "TERM", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 123,
+        args: &["ps", "-C"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
 ];
 
 /// The keys a failing document may carry (R5): a hint stays in the `error`
@@ -665,7 +1358,11 @@ fn run_row(row: &Row) {
     let out = proc_cmd().args(&args).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(exit), "{shown}: {stderr}");
-    check_usage(row, &stderr);
+    if row.usage {
+        check_usage(row, &stderr);
+    } else {
+        assert!(!stderr.contains("Usage:"), "{shown}: {stderr}");
+    }
     for fragment in &says {
         assert!(
             stderr.contains(fragment),
@@ -737,11 +1434,28 @@ fn every_guess_gets_its_answer() {
 /// Whether a row exercises a table entry
 fn row_uses(typed: &Typed, row: &Row) -> bool {
     let first = row.args[0];
-    let mentions = |word: &str| row.args.iter().any(|arg| arg.contains(word));
+    // a flag is typed as it is, or with its value after an `=`
+    let spells = |word: &str| {
+        row.args
+            .iter()
+            .any(|arg| *arg == word || arg.starts_with(&format!("{word}=")))
+    };
+    // the command a row was typed after, by its own name (`top` is `watch`)
+    let command = Cli::command()
+        .find_subcommand(first)
+        .map(|command| command.get_name().to_string());
+    let after = |cmd: &str| command.as_deref() == Some(cmd);
     match typed {
         Typed::Verb(verb) => first == *verb,
-        Typed::Flag { cmd, flag } => first == *cmd && mentions(flag),
-        Typed::Value { cmd, flag, value } => first == *cmd && mentions(flag) && mentions(value),
+        Typed::Flag { cmd, flag } => after(cmd) && spells(flag),
+        Typed::Value { cmd, flag, value } => {
+            let joined = format!("{flag}={value}");
+            let apart = row
+                .args
+                .windows(2)
+                .any(|pair| pair[0] == *flag && pair[1] == *value);
+            after(cmd) && (apart || row.args.contains(&joined.as_str()))
+        }
         Typed::Extra { cmd, shape } => {
             first == *cmd && row.args[1..].iter().any(|arg| shape_of(arg) == *shape)
         }
