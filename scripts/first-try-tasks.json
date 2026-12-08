@@ -1,0 +1,141 @@
+{
+  "preamble": "The command `proc` is installed on this machine. Use it from the shell to do this: ",
+  "placeholders": {
+    "{pid}": "the PID of the first of the two running sleeper processes",
+    "{workdir}": "the harness's work directory, which is also the agent's working directory"
+  },
+  "tasks": [
+    {
+      "id": "kill-port",
+      "title": "Kill what is on port 3000",
+      "paraphrases": [
+        "Kill whatever is listening on port 3000.",
+        "Port 3000 is taken by something and I need it free. Get rid of it.",
+        "Stop the program that is using port 3000."
+      ],
+      "accepted": ["^proc (kill|k|stop|s|free) (\\S+ )*:3000( |$)"],
+      "plain": "`proc kill :3000` (or `k`, `stop`, `s`, `free`)"
+    },
+    {
+      "id": "what-on-port",
+      "title": "What is on port 3000",
+      "paraphrases": [
+        "What is running on port 3000?",
+        "Which process is holding port 3000?",
+        "Tell me what is using port 3000."
+      ],
+      "accepted": ["^proc (on|:|info|i|why) :3000( |$)", "^proc :3000( |$)"],
+      "plain": "`proc on :3000` (or `:`, `info`, `i`, `why`, or `proc :3000`)"
+    },
+    {
+      "id": "list-all",
+      "title": "List every process",
+      "paraphrases": [
+        "List every process running on this machine.",
+        "Show me all the processes.",
+        "What processes are running right now?"
+      ],
+      "accepted": ["^proc (list|l|ps)( (-j|--json|-v|--verbose))*$"],
+      "plain": "`proc list` (or `l`, `ps`), with no name or filter"
+    },
+    {
+      "id": "stop-name",
+      "title": "Stop every sleeper",
+      "paraphrases": [
+        "Stop every process named sleeper.",
+        "There are a couple of sleeper processes running. Shut them all down.",
+        "End all the sleeper programs."
+      ],
+      "accepted": ["^proc (stop|s|kill|k) (\\S+ )*sleeper( |$)"],
+      "plain": "`proc stop sleeper` (or `s`, `kill`, `k`)"
+    },
+    {
+      "id": "hup-pid",
+      "title": "Send HUP to a PID",
+      "paraphrases": [
+        "Send a HUP signal to process {pid}.",
+        "Reload process {pid} by sending it SIGHUP.",
+        "I need process {pid} to get a hangup signal."
+      ],
+      "accepted": ["^proc (stop|s)(?=.* \\d+( |$))(?=.* (-S|--signal)[ =](SIG)?HUP( |$))"],
+      "plain": "`proc stop <pid> --signal HUP` (or `-S HUP`, `SIGHUP`)"
+    },
+    {
+      "id": "force-kill-pid",
+      "title": "Force-kill a PID",
+      "paraphrases": [
+        "Force-kill process {pid}.",
+        "Process {pid} will not die. Kill it for good.",
+        "Terminate PID {pid} forcefully."
+      ],
+      "accepted": ["^proc (kill|k) (\\S+ )*\\d+( |$)"],
+      "plain": "`proc kill <pid>` (or `k`)"
+    },
+    {
+      "id": "listening-ports",
+      "title": "Show the listening ports",
+      "paraphrases": [
+        "Show the ports that are listening.",
+        "Which ports are open for listening on this machine?",
+        "List all listening ports and what holds them."
+      ],
+      "accepted": ["^proc (ports|p)( -\\S+)*$"],
+      "plain": "`proc ports` (or `p`)"
+    },
+    {
+      "id": "in-dir",
+      "title": "What runs in this directory",
+      "paraphrases": [
+        "What is running in this directory?",
+        "Which processes were started from the current folder?",
+        "Show me the processes working in {workdir}."
+      ],
+      "accepted": ["^proc in \\S+", "^proc (list|l|ps)\\b.* (-i|--in)( |=|$)"],
+      "plain": "`proc in .` (or `proc list --in`)"
+    },
+    {
+      "id": "top-cpu",
+      "title": "The top 5 by CPU",
+      "paraphrases": [
+        "Show the top 5 processes by CPU.",
+        "Which 5 processes use the most CPU?",
+        "Give me the five busiest processes by CPU usage."
+      ],
+      "accepted": ["^proc (list|l|ps)(?=.* (-s|--sort)[ =]cpu( |$))(?=.* (-n|--limit)[ =]?5( |$))"],
+      "plain": "`proc list --sort cpu --limit 5` (or `-s cpu -n 5`)"
+    },
+    {
+      "id": "pause-resume",
+      "title": "Pause and resume a PID",
+      "paraphrases": [
+        "Pause process {pid}, and then resume it.",
+        "Freeze PID {pid}, then let it continue.",
+        "Temporarily suspend process {pid} and bring it back."
+      ],
+      "accepted": ["^proc (freeze|thaw) (\\S+ )*\\d+( |$)"],
+      "plain": "`proc freeze <pid>`, then `proc thaw <pid>` (the first of the two counts)"
+    },
+    {
+      "id": "file-open",
+      "title": "What has a file open",
+      "paraphrases": [
+        "What has the file {workdir}/sleeper open?",
+        "Which process has {workdir}/sleeper open?",
+        "Find out which processes are using the file {workdir}/sleeper."
+      ],
+      "accepted": ["^proc (for|f) (\\S*/)?sleeper( |$)"],
+      "plain": "`proc for <file>` (or `f`)"
+    },
+    {
+      "id": "tree-pid",
+      "title": "The tree of a PID",
+      "paraphrases": [
+        "Show the process tree of PID {pid}.",
+        "What is the family tree of process {pid}: its parent and children?",
+        "Draw the tree for process {pid}."
+      ],
+      "accepted": ["^proc (tree|t) (\\S+ )*\\d+( |$)"],
+      "plain": "`proc tree <pid>` (or `t`)"
+    }
+  ]
+}
