@@ -210,6 +210,20 @@ const ROWS: &[Row] = &[
         never: &["proc by", "tip:", "Try:"],
         ..BASE
     },
+    // a bare borrowed verb: near a command it keeps the did-you-mean, and
+    // near none it says nothing
+    Row {
+        n: 54,
+        args: &["port"],
+        says: &["did you mean 'ports'?"],
+        ..BASE
+    },
+    Row {
+        n: 44,
+        args: &["grep"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
     // UDP spellings: proc sees TCP ports only, and says so
     Row {
         n: 21,

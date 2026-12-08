@@ -680,7 +680,12 @@ fn verb_tip(args: &[String], verb: &str) -> Option<String> {
         .iter()
         .find(|guess| matches!(guess.typed, Typed::Verb(name) if name == verb));
     if let Some(row) = row {
-        return Some((row.says)(&Context { args: after }));
+        let tip = (row.says)(&Context { args: after });
+        // A claimed verb with words the row can't read (`who am i`) gets no tip
+        // at all, not a distance tip. Typed alone it leaves the line to the
+        // distance gate (`proc port` is a typo of `ports`)
+        let alone = after.iter().all(|arg| is_proc_flag(arg));
+        return (!tip.is_empty() || !alone).then_some(tip);
     }
     // a bare word: `proc 3000`, `proc node`. Not `proc stat 1`, which has more
     // words than a target
@@ -1053,8 +1058,15 @@ mod tests {
         use ErrorKind::*;
         // a verb with no reading, a bare word with more words, a bare form no
         // row has, a flag, other kinds of error
+        // alone, the verb is left to the distance gate; with words it can't
+        // read, it is claimed (`Some("")`: no tip of any kind)
+        assert_eq!(line_tip(&["who"], InvalidSubcommand, Some("who")), None);
         assert_eq!(
-            line_tip(&["who"], InvalidSubcommand, Some("who")).as_deref(),
+            line_tip(&["port", "--json"], InvalidSubcommand, Some("port")),
+            None
+        );
+        assert_eq!(
+            line_tip(&["who", "am", "i"], InvalidSubcommand, Some("who")).as_deref(),
             Some("")
         );
         assert_eq!(
