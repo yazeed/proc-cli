@@ -568,16 +568,15 @@ fn cpu_and_memory_refuse_numbers_that_compare_with_nothing() {
 
 /// A tip names a spelling only when the line holds a real typo of it: `stat`
 /// is not a typo of `stop`, `-s` is not one of `--yes`. No tip beats a wrong
-/// tip
+/// tip. (`search node` and `proc node` have a tip now, from the table of
+/// guesses: their rows are in `guesses.rs`.)
 #[test]
 fn no_tip_beats_a_wrong_tip() {
     // each: args, and what must not appear in stderr or in the JSON `error`
     for (args, never) in [
         (&["stat", "1"][..], "'stop'"),
-        (&["node"], "'orphans'"),
         (&["list", "-s"], "'--yes'"),
         (&["list", "--prot", "1"], "'--sort'"),
-        (&["search", "node"], "'stop'"),
     ] {
         let out = proc_cmd().args(args).output().unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);

@@ -88,6 +88,10 @@ The directory given to `--in` or `in` doesn't exist and nothing runs in it. A di
 
 A command proc-cli doesn't have. The tip names the closest ones, and only when what you typed is a real typo of them: `kil` gets `kill`, while `stat` gets no tip rather than `stop`, which is a different command. The `Usage:` line under a usage error is the command's own, with no flag you didn't type. `proc --help` lists every command.
 
+#### `error: unrecognized subcommand 'lsof'` with `tip: what is on port 3000: proc on :3000`
+
+A command from another tool (`lsof`, `fuser`, `kill-port`, `pgrep`, `pkill`, `killall`, `netstat`, `ss`, `htop`, `pstree`, `procs`, `portview`, `what`, `who`, `find`, `grep`, `show`, `pause`, `resume` and a few more), a number or a name typed alone (`proc 3000`, `proc node`), a port given to `ports` (`proc ports 3000`), or `i` with no target. The tip is proc-cli's spelling of what you meant, written with your own port, PID or name: `lsof -i :3000` gets `proc on :3000`, `kill-port 3000` gets `proc free :3000`, `pgrep node` gets `proc by node`, `htop` gets `proc watch`. `killall` and `pkill` send TERM, so they get `proc stop`, with `proc kill` named as the one that sends KILL. When a number could be a PID or a port, the tip names both (`port 3000: proc on :3000; PID 3000: proc on 3000`) and takes neither: proc-cli never reads a plain number as a port. Nothing was run. A line the tip can't read (a signal such as `pkill -9 node`, a user filter such as `pgrep -u root node`) gets no tip, and a word that is a typo of a command (`lisst`) gets the "did you mean" above. In JSON the tip is the `Try:` line of `error`.
+
 #### `Not supported on this platform: …`
 
 The system can't do it: `freeze`, `thaw`, `orphans` and `stop --signal` on Windows, which has no signals and doesn't re-parent processes.
