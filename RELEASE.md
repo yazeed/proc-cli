@@ -2,6 +2,24 @@
 
 Follow these steps for every release. Do not skip steps.
 
+## When to release
+
+`scripts/release-due.sh` lists the `[Unreleased]` entries that change proc. Every entry that doesn't ends with "Nothing changed in proc" (or "Nothing changed in what proc does"): the website and blog posts publish from `main`, and CI, release tooling and docs never reach users, so they never call for a release on their own. Mark each entry when it is written.
+
+**A patch release (X.Y.Z+1), as soon as it is ready,** when a change fixes one of these in the released version:
+
+1. A security advisory that reaches users: in code or an image proc ships, on a path proc runs. An advisory against code only the tests run doesn't count (serde_json's RUSTSEC-2026-0649 and -0650, for one, reached only the tests: proc writes JSON and never parses it). For the Docker image, `docker scout cves registry://yazeed/proc:X.Y.Z` lists what the published image has
+2. A wrong answer or a wrong action: the wrong process, exit code or JSON
+3. A channel that can't install it
+
+**A minor release (X.Y+1.0)** when the work ROADMAP.md gives that version is done. Other finished changes, like a new filter, ship with it.
+
+**How long finished work waits** is set by the milestone's plan, not by a number of days. A change people would notice waits only while its milestone has a written plan with an estimated finish (the steps, how long each takes, what they wait on) and that date hasn't passed. With no such plan, or once its date passes, release what is finished as a minor release of its own, and move the roadmap's version numbers up one.
+
+**A major release (X+1.0.0)** only for the changes ROADMAP.md lists for it, which break a promise PHILOSOPHY.md makes for a whole major release.
+
+Releases cost others time: each one updates the submissions still waiting on a reviewer (winget, FreeBSD, pkgsrc, nixpkgs) and asks everyone to update. That is why finished work waits for its milestone, and why nothing ships on its own unless it is one of the three patch reasons.
+
 ## 1. Pre-Release Checks
 
 ```bash
@@ -136,6 +154,7 @@ Update and verify all docs are complete:
 - [ ] Every surface at once: for each entry in the release's CHANGELOG section, search all of the files above, `src/lib.rs` and the `--help` text for what the entry makes untrue (the old message, exit code or behaviour), and fix what is found. Check the search finds a known mention first
 - [ ] Verify `proc manpage` output includes new commands, and `proc manpage --dir` writes a page for each
 - [ ] Verify `proc completions` includes new commands
+- [ ] **Release post, for every minor and major release** (a patch's CHANGELOG entry is its record). Draft it now and publish it in step 7. Title "What's new in proc-cli X.Y" (a major: "proc-cli X"), opening with a link to the previous release post and the versions since it. One section per change a person would notice, each with output from the release build (generic names, as in every example), then what a script has to change (deprecations, anything renamed), then how to upgrade. Front matter as every post: `title`, `lede`, a `description` of at most 155 characters with no `--` (the site turns it into a dash), `date` set to the day it goes up. It is a post in `docs/_posts/`, so the docs tests read its examples
 
 ## 5. Commit & Tag
 
@@ -326,6 +345,14 @@ Also verify:
 - [ ] `proc manpage` — Includes new commands; `man proc-<command>` opens on the channels that install the pages
 - [ ] `proc completions bash` — Includes new commands
 - [ ] skills.sh is current: the check above prints `current` (the page at https://www.skills.sh/yazeed/proc-cli/proc-cli is cached for up to 5 minutes). If it's stale, run the install again the next day. If that doesn't help either, ask for a refresh with an issue on [vercel-labs/skills](https://github.com/vercel-labs/skills/issues), which runs skills.sh; many such requests there are unanswered. Agents installing the skill are unaffected either way: `skills add` reads the current SKILL.md from GitHub
+
+### Publish the release post
+
+Once every channel above checks out, so the post's install and upgrade commands work for everyone who reads it (minor and major releases):
+
+- [ ] Rerun the post's examples on the installed release and match its output to them
+- [ ] Commit it with a line under the new `## [Unreleased]`, "Blog post: [title](url)", ending with "Nothing changed in proc", and push; check the page is live and its links open
+- [ ] Link it from the GitHub release's notes (`gh release edit vX.Y.Z --notes-file`, the notes with a "What's new" link added at the top)
 
 ### Reply to what the release fixed
 
