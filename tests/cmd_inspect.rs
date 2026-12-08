@@ -1597,10 +1597,11 @@ fn an_unknown_command_is_a_usage_error() {
         stderr.starts_with("error: unrecognized subcommand 'lisst'"),
         "{stderr}"
     );
-    // clap's own "tip:" lines are dropped; its suggestion is proc's one tip
+    // clap's own "tip:" lines are dropped; its suggestion is proc's one tip,
+    // and `info` is no typo of `lisst`
     assert!(!stderr.contains("a similar"), "{stderr}");
     assert!(
-        stderr.ends_with("\n  tip: did you mean 'list' or 'info'?\n"),
+        stderr.ends_with("\n  tip: did you mean 'list'?\n"),
         "{stderr}"
     );
     // clap names the program after argv[0]'s file name: `proc.exe` on Windows
@@ -1617,7 +1618,7 @@ fn an_unknown_command_with_json_is_a_json_error_naming_the_input() {
     assert_eq!(json["exit_code"], 4);
     assert_eq!(
         json["error"],
-        "unrecognized subcommand 'lisst'\n  Try: did you mean 'list' or 'info'?"
+        "unrecognized subcommand 'lisst'\n  Try: did you mean 'list'?"
     );
     assert!(json.get("needs_confirmation").is_none(), "{json}");
 }

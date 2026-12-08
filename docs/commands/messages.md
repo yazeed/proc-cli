@@ -86,7 +86,7 @@ The directory given to `--in` or `in` doesn't exist and nothing runs in it. A di
 
 #### `error: unrecognized subcommand 'kil'` with `tip: did you mean 'kill'?`
 
-A command proc-cli doesn't have. The tip names the closest ones. `proc --help` lists them all.
+A command proc-cli doesn't have. The tip names the closest ones, and only when what you typed is a real typo of them: `kil` gets `kill`, while `stat` gets no tip rather than `stop`, which is a different command. The `Usage:` line under a usage error is the command's own, with no flag you didn't type. `proc --help` lists every command.
 
 #### `Not supported on this platform: …`
 

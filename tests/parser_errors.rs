@@ -565,3 +565,85 @@ fn cpu_and_memory_refuse_numbers_that_compare_with_nothing() {
         }
     }
 }
+
+/// A tip names a spelling only when the line holds a real typo of it: `stat`
+/// is not a typo of `stop`, `-s` is not one of `--yes`. No tip beats a wrong
+/// tip
+#[test]
+fn no_tip_beats_a_wrong_tip() {
+    // each: args, and what must not appear in stderr or in the JSON `error`
+    for (args, never) in [
+        (&["stat", "1"][..], "'stop'"),
+        (&["node"], "'orphans'"),
+        (&["list", "-s"], "'--yes'"),
+        (&["list", "--prot", "1"], "'--sort'"),
+        (&["search", "node"], "'stop'"),
+    ] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {stderr}");
+        assert!(!stderr.contains(never), "{args:?}: {stderr}");
+        assert!(!stderr.contains("tip:"), "{args:?}: {stderr}");
+
+        let mut json_args = args.to_vec();
+        json_args.push("--json");
+        let error = json_error(&json_args);
+        assert!(!error.contains(never), "{args:?}: {error:?}");
+        assert!(!error.contains("Try:"), "{args:?}: {error:?}");
+    }
+}
+
+/// clap writes the `Usage:` line around the flag its own tip picked (`kill
+/// --signal` printed `proc kill --in [<IN_DIR>] <TARGET>...`). The line is the
+/// command's own, with no flag the user did not type
+#[test]
+fn the_usage_line_is_the_subcommands_own() {
+    for (args, usage) in [
+        (
+            &["list", "--port", "3000"][..],
+            "Usage: proc list [OPTIONS] [NAME]...",
+        ),
+        (
+            &["kill", "--signal", "9", "1"],
+            "Usage: proc kill [OPTIONS] <TARGET>...",
+        ),
+        (
+            &["k", "--nope", "1"],
+            "Usage: proc kill [OPTIONS] <TARGET>...",
+        ),
+    ] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {stderr}");
+        assert!(stderr.contains(usage), "{args:?}: {stderr}");
+        assert_eq!(stderr.matches("Usage:").count(), 1, "{args:?}: {stderr}");
+        assert!(!stderr.contains("--sort <SORT>"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("--in ["), "{args:?}: {stderr}");
+        // the pointer to --help stays, after the usage
+        assert!(
+            stderr.contains("\n\nFor more information, try '--help'."),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+/// A top-level error has no subcommand to render: clap's own line stays
+#[test]
+fn a_top_level_error_keeps_clap_usage_line() {
+    let out = proc_cmd().args(["zzzzzz"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{stderr}");
+    assert!(stderr.contains("Usage: proc [COMMAND]"), "{stderr}");
+}
+
+/// A command that is given an unknown flag with no tip prints no tip line
+#[test]
+fn an_unknown_flag_with_no_close_name_prints_no_tip() {
+    // a flag that is no command's, and one before a word that is no command
+    for args in [&["kill", "--zzzzzz", "1"][..], &["--zzzzzz", "node"]] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {stderr}");
+        assert!(!stderr.contains("tip:"), "{args:?}: {stderr}");
+    }
+}

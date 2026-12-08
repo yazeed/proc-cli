@@ -26,6 +26,10 @@
 //! - **Shell Completions**: bash, zsh, fish, elvish, PowerShell via `proc completions`
 //! - **Man Pages**: `proc manpage` prints `proc.1`, and `proc manpage --dir <dir>` writes it and a page per command (`man proc-kill`)
 //!
+//! ## Guesses
+//!
+//! [`core::guesses`] holds what proc says when a line is a typo or a spelling from another tool: [`core::guesses::typo_tip`] lets a "did you mean" name only a real typo of what was typed (`kil` gets `kill`; `stat` gets no tip rather than `stop`), [`core::guesses::plain_usage`] renders a command's own `Usage:` line, and [`core::guesses::GUESSES`] is the table of guesses, one row each. A guess changes what proc says, never what it does or which processes a target selects.
+//!
 //! ## Quick Start
 //!
 //! ```bash

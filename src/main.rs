@@ -6,7 +6,7 @@ use clap::{CommandFactory, Parser};
 use clap_complete::generate;
 use colored::Colorize;
 use proc_cli::cli::{Cli, Commands};
-use proc_cli::core::{comma_notice, Process};
+use proc_cli::core::{comma_notice, parse_error_tip, plain_usage, typo_tip, Process};
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
 use proc_cli::ui::print_note;
@@ -58,71 +58,37 @@ fn print_orientation() {
     );
 }
 
-/// Extract the unknown argument from a clap error message
+/// The word clap refused, from its message: the unknown flag, subcommand or
+/// value. Only the message's first words count, so a value the user typed that
+/// reads like another error says nothing.
 fn extract_unknown_arg(msg: &str) -> Option<String> {
-    // Pattern: "unexpected argument 'X' found"
-    let start = msg.find("unexpected argument '")? + "unexpected argument '".len();
-    let end = msg[start..].find('\'')?;
-    Some(msg[start..start + end].to_string())
-}
-
-/// Simple edit distance for flag suggestion
-fn edit_distance(a: &str, b: &str) -> usize {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    let (m, n) = (a.len(), b.len());
-    let mut dp = vec![vec![0usize; n + 1]; m + 1];
-    for (i, row) in dp.iter_mut().enumerate().take(m + 1) {
-        row[0] = i;
-    }
-    for (j, val) in dp[0].iter_mut().enumerate().take(n + 1) {
-        *val = j;
-    }
-    for i in 1..=m {
-        for j in 1..=n {
-            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
-            dp[i][j] = (dp[i - 1][j] + 1)
-                .min(dp[i][j - 1] + 1)
-                .min(dp[i - 1][j - 1] + cost);
+    let body = msg.strip_prefix("error: ").unwrap_or(msg);
+    // clap's wording for each, and what follows the word
+    for (lead, end) in [
+        ("unexpected argument '", "'"),
+        ("unrecognized subcommand '", "'"),
+        ("invalid value '", "' for '"),
+    ] {
+        if let Some(rest) = body.strip_prefix(lead) {
+            return rest.find(end).map(|at| rest[..at].to_string());
         }
     }
-    dp[m][n]
+    None
 }
 
-/// Find the closest matching flag for a subcommand
-fn suggest_flag(unknown: &str, subcmd_name: &str) -> Option<String> {
+/// The flags of a subcommand the unknown one is a real typo of, closest first
+fn suggest_flag(unknown: &str, subcmd_name: &str) -> Vec<String> {
     let cmd = Cli::command();
-    let subcmd = cmd.find_subcommand(subcmd_name)?;
-    let unknown_clean = unknown.trim_start_matches('-');
-
-    let mut best: Option<String> = None;
-    let mut best_dist = usize::MAX;
-
-    for arg in subcmd.get_arguments() {
-        if let Some(long) = arg.get_long() {
-            // Check edit distance (skip very short flags and large length differences)
-            let len_diff = (unknown_clean.len() as isize - long.len() as isize).unsigned_abs();
-            if len_diff <= 2 && long.len() >= 3 {
-                let dist = edit_distance(unknown_clean, long);
-                if dist < best_dist {
-                    best_dist = dist;
-                    best = Some(format!("--{}", long));
-                }
-            }
-
-            // Also check if unknown is a substring of the flag (e.g., "cpu" → "min-cpu")
-            if long.contains(unknown_clean) && unknown_clean.len() >= 3 {
-                return Some(format!("--{}", long));
-            }
-        }
-    }
-
-    // Only suggest if edit distance is reasonable
-    let threshold = if unknown_clean.len() <= 4 { 2 } else { 3 };
-    if best_dist <= threshold {
-        best
-    } else {
-        None
-    }
+    let Some(subcmd) = cmd.find_subcommand(subcmd_name) else {
+        return Vec::new();
+    };
+    let flags: Vec<String> = subcmd
+        .get_arguments()
+        .filter(|arg| !arg.is_hide_set())
+        .filter_map(|arg| arg.get_long())
+        .map(|long| format!("--{long}"))
+        .collect();
+    typo_tip(unknown, &flags)
 }
 
 fn main() -> process::ExitCode {
@@ -167,24 +133,32 @@ fn run() -> u8 {
             let msg = e.to_string();
             let parts = split_clap(&msg);
 
-            // Try to suggest a similar flag
-            let mut suggestion = None;
-            if matches!(
-                e.kind(),
-                ErrorKind::UnknownArgument | ErrorKind::InvalidValue
-            ) {
-                let args = raw_args();
+            let args = raw_args();
+            let unknown = extract_unknown_arg(&msg);
+
+            // A flag that is a real typo of one the command has
+            let mut suggestion = Vec::new();
+            if e.kind() == ErrorKind::UnknownArgument {
                 let subcmd = args.iter().find(|a| !a.starts_with('-'));
-                let unknown = extract_unknown_arg(&msg);
-                if let (Some(subcmd), Some(unknown)) = (subcmd, unknown) {
-                    suggestion = suggest_flag(&unknown, subcmd);
+                if let (Some(subcmd), Some(unknown)) = (subcmd, &unknown) {
+                    suggestion = suggest_flag(unknown, subcmd);
                 }
             }
-            // a subcommand or value clap found close to the one typed
+            // a subcommand or value clap found close to the one typed, kept
+            // only if it is a real typo of it
             let similar = best_first(&parts.similar, e.kind() == ErrorKind::InvalidSubcommand);
-            if suggestion.is_none() && !similar.is_empty() {
-                suggestion = Some(similar.join("' or '"));
+            if suggestion.is_empty() {
+                suggestion = unknown
+                    .as_deref()
+                    .map_or_else(Vec::new, |word| typo_tip(word, &similar));
             }
+
+            // The tip: the table of guesses first, then a did-you-mean for a
+            // real typo
+            let tip = parse_error_tip(&args, e.kind(), unknown.as_deref()).or_else(|| {
+                (!suggestion.is_empty())
+                    .then(|| format!("did you mean '{}'?", suggestion.join("' or '")))
+            });
 
             // Usage errors are invalid input, same as runtime validation errors
             let exit_code = ExitCode::InvalidInput as i32;
@@ -194,8 +168,8 @@ fn run() -> u8 {
 
             if wants_json() {
                 let mut error = parts.one_line();
-                if let Some(ref suggestion) = suggestion {
-                    error.push_str(&format!("\n  Try: did you mean '{}'?", suggestion));
+                if let Some(ref tip) = tip {
+                    error.push_str(&format!("\n  Try: {tip}"));
                 }
                 if let Some(ref hint) = hint {
                     error.push_str(&format!("\n  {hint}"));
@@ -210,9 +184,10 @@ fn run() -> u8 {
                     None,
                 );
             } else {
-                err_println!("{}", parts.human());
-                if let Some(suggestion) = suggestion {
-                    err_println!("\n  tip: did you mean '{}'?", suggestion);
+                // the command's own Usage line; a top-level error has none
+                err_println!("{}", parts.human(plain_usage(&action_name()).as_deref()));
+                if let Some(tip) = tip {
+                    err_println!("\n  tip: {tip}");
                 }
                 if let Some(hint) = hint {
                     err_println!("\n  tip: {hint}");
@@ -560,11 +535,23 @@ impl ClapMessage<'_> {
         lines.join(" ")
     }
 
-    /// clap's rendering without its tips
-    fn human(&self) -> String {
+    /// clap's rendering without its tips. With `usage`, the command's own
+    /// `Usage:` line takes the place of clap's, which clap writes around the
+    /// flag its own tip picked.
+    fn human(&self, usage: Option<&str>) -> String {
+        let rest = match usage {
+            // clap's usage block is the lines up to the blank one before its
+            // `--help` pointer
+            Some(usage) if self.rest.first().is_some_and(|l| l.starts_with("Usage:")) => {
+                let end = self.rest.iter().position(|l| l.is_empty());
+                let pointer = &self.rest[end.unwrap_or(self.rest.len())..];
+                [vec![usage], pointer.to_vec()].concat().join("\n")
+            }
+            _ => self.rest.join("\n"),
+        };
         // the message, then the usage block after a blank line (clap gives
         // every error one, so it is only left out if it is ever missing)
-        [self.message.join("\n"), self.rest.join("\n")]
+        [self.message.join("\n"), rest]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()

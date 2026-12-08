@@ -6,6 +6,7 @@
 pub mod apply;
 pub mod connections;
 pub mod filters;
+pub mod guesses;
 pub mod name_match;
 pub mod port;
 pub mod process;
@@ -18,6 +19,10 @@ pub use filters::{
     apply_filters, guard_targets, matches_by_filter, matches_in_filter, require_in_dir,
     require_in_dir_live, resolve_in_dir, ruled_out_by, sort_ports, sort_processes, Guards,
     PortSortKey, SortKey, StatusFilter,
+};
+pub use guesses::{
+    edit_distance, parse_error_tip, plain_usage, shape_of, typo_tip, Answer, Context, Guess, Shape,
+    Typed, GUESSES,
 };
 pub use name_match::{classify, matches_name, Hit, NameMatch, Names};
 pub use port::{parse_port, Exposure, PortInfo, Protocol, Unseen, UnseenPort};
