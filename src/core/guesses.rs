@@ -659,10 +659,11 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 ///
 /// Three lines have a row: an unknown verb (`lsof -i :3000`) or a lone bare
 /// word (`proc 3000`, `proc node`), a positional the command does not take
-/// (`ports 3000`), and a command's alias with no target (`i`). A row that has
-/// no reading for what was typed answers `Some("")`: the table claimed the
-/// word, so no distance tip follows (`who am i` is not a typo of `why`), and
-/// the caller prints no tip.
+/// (`ports 3000`), and a command's alias with no target (`i`). A claimed verb
+/// whose row has no reading for the line, bare or with words it can't read,
+/// answers `Some("")`: the table claimed the word, so no distance tip follows
+/// (`who` is not a typo of `why`) and the caller prints no tip. The exception
+/// is the typos the spec keeps ([`KEPT_TYPOS`]): bare `port` answers `None`.
 pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
     match kind {
         ErrorKind::InvalidSubcommand => verb_tip(args, unknown?),
@@ -671,6 +672,12 @@ pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) 
         _ => None,
     }
 }
+
+/// Claimed verbs that are also a real typo of a command and keep the "did you
+/// mean" when typed alone: the spec's "Kept" list (design section 4: `port` is
+/// `ports`, `pstree` is `tree`). `pstree` always has a row tip, so only `port`
+/// reaches the gate today
+const KEPT_TYPOS: &[&str] = &["port", "pstree"];
 
 /// An unknown verb, or a bare word that is none
 fn verb_tip(args: &[String], verb: &str) -> Option<String> {
@@ -681,11 +688,18 @@ fn verb_tip(args: &[String], verb: &str) -> Option<String> {
         .find(|guess| matches!(guess.typed, Typed::Verb(name) if name == verb));
     if let Some(row) = row {
         let tip = (row.says)(&Context { args: after });
-        // A claimed verb with words the row can't read (`who am i`) gets no tip
-        // at all, not a distance tip. Typed alone it leaves the line to the
-        // distance gate (`proc port` is a typo of `ports`)
+        if !tip.is_empty() {
+            return Some(tip);
+        }
+        // The table claimed the verb and has no reading for the line: no tip,
+        // and no distance tip either (`who am i`, bare `who`, bare `pkill`).
+        // Only the typos the spec keeps fall through to the gate, typed alone
         let alone = after.iter().all(|arg| is_proc_flag(arg));
-        return (!tip.is_empty() || !alone).then_some(tip);
+        return if alone && KEPT_TYPOS.contains(&verb) {
+            None
+        } else {
+            Some(tip)
+        };
     }
     // a bare word: `proc 3000`, `proc node`. Not `proc stat 1`, which has more
     // words than a target
@@ -1058,9 +1072,16 @@ mod tests {
         use ErrorKind::*;
         // a verb with no reading, a bare word with more words, a bare form no
         // row has, a flag, other kinds of error
-        // alone, the verb is left to the distance gate; with words it can't
-        // read, it is claimed (`Some("")`: no tip of any kind)
-        assert_eq!(line_tip(&["who"], InvalidSubcommand, Some("who")), None);
+        // a claimed verb with nothing to read is claimed too (`Some("")`: no tip
+        // of any kind), except the typos the spec keeps, which go to the gate
+        assert_eq!(
+            line_tip(&["who"], InvalidSubcommand, Some("who")).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            line_tip(&["pkill"], InvalidSubcommand, Some("pkill")).as_deref(),
+            Some("")
+        );
         assert_eq!(
             line_tip(&["port", "--json"], InvalidSubcommand, Some("port")),
             None

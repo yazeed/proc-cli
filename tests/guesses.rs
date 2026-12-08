@@ -193,35 +193,60 @@ const ROWS: &[Row] = &[
     },
     // a path or a phrase is no name: no tip beats a wrong tip
     Row {
-        n: 41,
+        n: 41, // `find` with a path
         args: &["find", ".", "-name", "foo"],
         never: &["proc by", "tip:", "Try:"],
         ..BASE
     },
     Row {
-        n: 41,
+        n: 41, // `find` with a path
         args: &["find", "/var/log"],
         never: &["proc by", "tip:", "Try:"],
         ..BASE
     },
     Row {
-        n: 38,
+        n: 38, // `who` with a phrase
         args: &["who", "am", "i"],
         never: &["proc by", "tip:", "Try:"],
         ..BASE
     },
-    // a bare borrowed verb: near a command it keeps the did-you-mean, and
-    // near none it says nothing
+    // a bare claimed verb has nothing to read: no tip of any kind, not the
+    // distance tip (`who` is not `why`, `pkill` is not `kill`). The typos the
+    // spec keeps still get theirs. `n` is the row the bare form belongs to
     Row {
-        n: 54,
+        n: 38, // bare `who`
+        args: &["who"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 28, // bare `pkill`
+        args: &["pkill"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 22, // bare `kill-port`
+        args: &["kill-port"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 44, // bare `grep`
+        args: &["grep"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 54, // bare `port`: a kept typo of ports
         args: &["port"],
         says: &["did you mean 'ports'?"],
         ..BASE
     },
     Row {
-        n: 44,
-        args: &["grep"],
-        never: &["tip:", "Try:"],
+        n: 164, // bare `pstree`: its row says tree
+        args: &["pstree"],
+        says: &["the process tree: proc tree"],
         ..BASE
     },
     // UDP spellings: proc sees TCP ports only, and says so
