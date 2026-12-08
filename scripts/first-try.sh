@@ -25,8 +25,9 @@
 #   FIRST_TRY_TASKS        task ids to run, default all
 #   FIRST_TRY_PARAPHRASES  paraphrase numbers to run, default "1 2 3"
 #   FIRST_TRY_SKIP_DONE=1  skip runs whose results/<run>.json exists; without it
-#                          a finished run is an error (a second run would append
-#                          to the log and double its commands)
+#                          a finished run is an error. A run that failed or
+#                          timed out has no result, so it is run again under a
+#                          new attempt id; the report counts its last attempt
 #   FIRST_TRY_AGENT        a command to run instead of claude, called as
 #                          `$FIRST_TRY_AGENT <model> <prompt>`, for a stub
 #   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped; the listener ends by
@@ -183,6 +184,8 @@ for model in ${MODELS//,/ }; do
     prompt=${text//\{pid\}/$SLEEPER_PID}
     prompt=${prompt//\{workdir\}/$WORK}
     export FIRST_TRY_RUN="$run"
+    # every try at a run gets its own id; the report counts only the last one
+    export FIRST_TRY_ATTEMPT="$(date +%s)-$$-$RANDOM"
     echo "first-try: run $run"
     start=$SECONDS
     if [ -n "${FIRST_TRY_AGENT:-}" ]; then

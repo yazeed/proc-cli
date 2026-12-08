@@ -110,7 +110,8 @@ def wrap(args):
     sys.stdout.flush()
     sys.stderr.write(err)
     sys.stderr.flush()
-    record = {"run": run, "args": list(args), "exit": code, "tip": first_tip(err, out)}
+    attempt = os.environ.get("FIRST_TRY_ATTEMPT", "")
+    record = {"run": run, "attempt": attempt, "args": list(args), "exit": code, "tip": first_tip(err, out)}
     with open(log, "a") as f:
         f.write(json.dumps(record) + "\n")
     return code
@@ -125,6 +126,23 @@ def load_log(path):
         if line.strip():
             entries.append(json.loads(line))
     return entries
+
+
+def last_attempt(entries):
+    """The entries of the last attempt at a run, and how many earlier attempts were dropped.
+
+    A run that failed or timed out is run again under a new attempt id; its
+    commands stay in the log but the measures count the last attempt only.
+    """
+    order = []
+    for e in entries:
+        a = e.get("attempt", "")
+        if a not in order:
+            order.append(a)
+    if not order:
+        return [], 0
+    last = order[-1]
+    return [e for e in entries if e.get("attempt", "") == last], len(order) - 1
 
 
 def load_tasks(path=TASKS):
@@ -242,16 +260,18 @@ def main(argv):
                 "run", "model", "task", "paraphrase", "invocations", "attempts_to_first_correct",
                 "read_help", "followed_wrong_tips", "input_tokens", "output_tokens",
                 "cache_read_tokens", "cache_creation_tokens", "cost_usd", "duration_ms", "turns",
+                "dropped_attempts",
             ]
         )
     )
     per_task = {}
     totals = [0] * 7
     seen_usage = [False] * 7
-    total_calls = total_followed = 0
+    total_calls = total_followed = total_dropped = 0
     for run in sorted(runs):
         model, task, para = split_run(run, tasks)
-        es = by_run.get(run, [])
+        es, dropped = last_attempt(by_run.get(run, []))
+        total_dropped += dropped
         accepted = tasks[task]["accepted"] if task else []
         att = attempts(es, accepted) if task else None
         fol = followed_wrong_tips(es, accepted) if task else 0
@@ -268,6 +288,7 @@ def main(argv):
                 [run, model, task or "?", para, str(len(es)), "none" if att is None else str(att),
                  str(helped), str(fol)]
                 + [fmt(v, cost=(i == 4)) for i, v in enumerate(usage)]
+                + [str(dropped)]
             )
         )
         if task:
@@ -276,8 +297,11 @@ def main(argv):
         "\t".join(
             ["TOTAL", "", "", "", str(total_calls), "", "", str(total_followed)]
             + [fmt(t if seen_usage[i] else None, cost=(i == 4)) for i, t in enumerate(totals)]
+            + [str(total_dropped)]
         )
     )
+    if total_dropped:
+        print(f"# dropped {total_dropped} earlier attempt(s): a failed or timed-out run was run again; only its last attempt is counted")
 
     print()
     print("# per task (median counts a run with no correct command as worse than any)")
@@ -300,7 +324,7 @@ def main(argv):
     print("# refused commands (candidate rows for the guess table)")
     print("\t".join(["count", "command", "exit", "tip"]))
     refused = {}
-    for e in entries:
+    for e in (x for run in by_run for x in last_attempt(by_run[run])[0]):
         if e["exit"] != 0:
             key = (cmd_text(e), e["exit"], e.get("tip") or "")
             refused[key] = refused.get(key, 0) + 1

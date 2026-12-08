@@ -239,13 +239,58 @@ class Report(unittest.TestCase):
         self.assertEqual(r1[5], "2")  # attempts_to_first_correct
         self.assertEqual(r1[6], "False")  # read_help
         self.assertEqual(r1[7], "0")  # followed_wrong_tips
-        self.assertEqual(r1[8:], ["10", "20", "300", "40", "0.5000", "1500", "3"])
+        self.assertEqual(r1[8:15], ["10", "20", "300", "40", "0.5000", "1500", "3"])
+        self.assertEqual(r1[15], "0")  # dropped_attempts
         r2 = rows["haiku-kill-port-2"]
         self.assertEqual(r2[5], "none")
         self.assertEqual(r2[6], "True")
         self.assertIn("TOTAL", text)
         self.assertIn("kill-port", text.split("# per task")[1])
         self.assertIn("# refused", text)
+
+
+class Attempts_(unittest.TestCase):
+    def test_only_the_last_attempt_of_a_rerun_run_counts(self):
+        def e(att, args, code, tip=None):
+            return {"run": "haiku-kill-port-1", "attempt": att, "args": args, "exit": code, "tip": tip}
+
+        log = [
+            e("a1", ["kill", ":3000"], 0),  # a dead attempt that had found it at once
+            e("a1", ["kill", "--help"], 0),
+            e("a2", ["kill", "3000"], 2, "Try: proc ports"),
+            e("a2", ["ports"], 0),
+            e("a2", ["kill", ":3000"], 0),
+        ]
+        kept, dropped = ftr.last_attempt(log)
+        self.assertEqual(dropped, 1)
+        self.assertEqual(len(kept), 3)
+        self.assertEqual(ftr.attempts(kept, KILL_PORT), 3)
+        self.assertFalse(ftr.read_help(kept))
+        self.assertEqual(ftr.last_attempt([]), ([], 0))
+
+    def test_lines_without_an_attempt_id_are_one_attempt(self):
+        log = [entry("a", ["list"], 0), entry("a", ["ports"], 0)]
+        self.assertEqual(ftr.last_attempt(log), (log, 0))
+
+    def test_the_report_counts_the_last_attempt_and_says_what_it_dropped(self):
+        rows = [
+            {"run": "haiku-kill-port-1", "attempt": "a1", "args": ["kill", ":3000"], "exit": 0, "tip": None},
+            {"run": "haiku-kill-port-1", "attempt": "a2", "args": ["kill", "3000"], "exit": 2, "tip": None},
+            {"run": "haiku-kill-port-1", "attempt": "a2", "args": ["kill", ":3000"], "exit": 0, "tip": None},
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            lp = Path(d) / "log.jsonl"
+            lp.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            tp = Path(d) / "tasks.json"
+            tp.write_text(json.dumps({"preamble": "", "tasks": [
+                {"id": "kill-port", "accepted": KILL_PORT, "paraphrases": ["x"], "title": "t", "plain": "p"}]}))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                ftr.main([str(lp), str(tp)])
+        text = out.getvalue()
+        row = [l.split("\t") for l in text.splitlines() if l.startswith("haiku-")][0]
+        self.assertEqual((row[4], row[5], row[15]), ("2", "2", "1"))
+        self.assertIn("# dropped 1 earlier attempt", text)
 
 
 if __name__ == "__main__":
