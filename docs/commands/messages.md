@@ -108,6 +108,10 @@ These don't stop the command.
 
 Some of the targets matched nothing; proc-cli carried on with the others. If every target is missing, it is the exit 2 error above instead.
 
+#### `3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000`
+
+A line under `⚠ Not found:` for a target that is a number or a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`, `3000-3005`). To proc-cli a number is a PID and a port is written `:3000`, so `3000` matched no process, and the line says what the port reading would be and who holds that port: `proc on :3000` shows it. When nothing listens there it says so (`port 3000 would be :3000, and nothing listens on it either`), and for a port in use by a process proc-cli can't see it says that instead. The line only describes; the target is still a PID, and nothing was stopped.
+
 #### `⚠ Left out: zsh (PID 81340), which runs this proc`
 
 A command that changes processes matched the shell, terminal or agent that runs `proc`, and skipped it, so `proc kill zsh` can't end the shell you typed it in. The other matches are handled.

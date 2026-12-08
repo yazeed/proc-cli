@@ -274,6 +274,7 @@ impl WatchCommand {
                 &resolved.unseen,
                 &resolved.left_out,
                 &resolved.command_line,
+                &[],
             ));
         }
         let guards = Guards::new(&self.in_dir, &self.by_name, None);

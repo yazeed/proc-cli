@@ -109,6 +109,7 @@ impl KillCommand {
                 &resolved.unseen,
                 &resolved.left_out,
                 &resolved.command_line,
+                &[],
             ));
         }
 

@@ -7,7 +7,10 @@
 //! `Usage:` line of a command ([`plain_usage`]).
 
 use crate::cli::Cli;
+use crate::core::escape_control;
+use crate::core::port::{holders_in, PortInfo, Unseen, UnseenPort};
 use crate::core::target::shell_word;
+use crate::error::{ProcError, Result};
 use clap::error::ErrorKind;
 use clap::CommandFactory;
 
@@ -1023,6 +1026,215 @@ pub fn shape_of(word: &str) -> Shape {
     }
 }
 
+/// The port a word spells as another tool would: `3000` (no `:`), `3000/tcp`,
+/// `3000/udp`, `tcp:3000`, `localhost:3000`, `127.0.0.1:3000`, `[::1]:3000`.
+/// `:3000`, which proc reads as the port it is, spells nothing else, and a
+/// number outside 1 to 65535 or a range names no port
+pub fn port_spelling(word: &str) -> Option<u16> {
+    if word.starts_with(':') {
+        return None;
+    }
+    port_number(word).or_else(|| port_of(word))
+}
+
+/// What the table of listening ports says about one port
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holders {
+    /// Who listens on it: each holder's name and PID, PID ascending
+    Held(Vec<(String, u32)>),
+    /// Nobody does, as far as proc can tell
+    Empty,
+    /// Something may, and proc can't see it (another user's process, or a
+    /// system that hides other users' sockets)
+    Unseen(UnseenPort),
+    /// The table could not be read
+    Unreadable,
+}
+
+/// Where a [`PortReading`] gets the table of listening ports from
+type Loader = Box<dyn FnOnce() -> Result<Vec<PortInfo>>>;
+
+/// The table of listening ports, for the hints of one command: read when a
+/// hint first needs it, and at most once however many targets ask. A reading
+/// that failed is not tried again, so a hint then has the spelling alone.
+pub struct PortReading {
+    /// What reads the table, until it is used
+    load: Option<Loader>,
+    /// The table, once read; `None` when it could not be
+    table: Option<Vec<PortInfo>>,
+    /// Why a port with no holder may be in use all the same
+    unseen: fn(u16) -> Option<Unseen>,
+    /// How many times the table was read
+    reads: usize,
+}
+
+impl PortReading {
+    fn from(load: Loader, unseen: fn(u16) -> Option<Unseen>) -> Self {
+        PortReading {
+            load: Some(load),
+            table: None,
+            unseen,
+            reads: 0,
+        }
+    }
+
+    /// A reading of this machine's table, made when a hint first asks for it
+    pub fn lazy() -> Self {
+        Self::from(Box::new(PortInfo::get_all_listening), PortInfo::unseen)
+    }
+
+    /// A reading of a table a command read already (`SocketReading::ports`),
+    /// so its hints cost no second read
+    pub fn of(listening: Vec<PortInfo>) -> Self {
+        Self::with(listening, PortInfo::unseen)
+    }
+
+    /// [`PortReading::of`], with the answer to "is the port in use by a
+    /// process proc can't see" given, so a test does not ask the machine
+    pub(crate) fn with(listening: Vec<PortInfo>, unseen: fn(u16) -> Option<Unseen>) -> Self {
+        Self::from(Box::new(move || Ok(listening)), unseen)
+    }
+
+    /// A reading whose table can't be read, for a test
+    pub fn failing() -> Self {
+        Self::from(
+            Box::new(|| Err(ProcError::SystemError("no port table".to_string()))),
+            |_| None,
+        )
+    }
+
+    /// What the table says about `port`: who holds it, that nobody does, that
+    /// proc can't see its holder (see [`crate::core::port::visible_holders`]),
+    /// or that the table could not be read
+    pub fn holders(&mut self, port: u16) -> Holders {
+        if let Some(load) = self.load.take() {
+            self.reads += 1;
+            self.table = load().ok();
+        }
+        let Some(table) = &self.table else {
+            return Holders::Unreadable;
+        };
+        let found = holders_in(table.clone(), port);
+        if found.is_empty() {
+            return match (self.unseen)(port) {
+                Some(why) => Holders::Unseen(UnseenPort { port, why }),
+                None => Holders::Empty,
+            };
+        }
+        let mut held: Vec<(String, u32)> = found
+            .into_iter()
+            .map(|holder| (holder.process_name, holder.pid))
+            .collect();
+        held.sort_by_key(|(_, pid)| *pid);
+        Holders::Held(held)
+    }
+
+    /// How many times the table was read: none, or one
+    #[cfg(test)]
+    pub(crate) fn reads(&self) -> usize {
+        self.reads
+    }
+}
+
+/// What the table says about a port a target spelled, said after the typed
+/// word: `port 3000 is :3000, held by node (PID 4242): proc on :3000`.
+/// `everywhere` says the spelling named a host, which no `:3000` has
+fn port_facts(port: u16, everywhere: bool, holders: Holders) -> String {
+    let address = if everywhere { ", on every address" } else { "" };
+    match holders {
+        Holders::Held(held) => {
+            let held: Vec<String> = held
+                .iter()
+                .map(|(name, pid)| format!("{} (PID {pid})", escape_control(name)))
+                .collect();
+            format!(
+                "port {port} is :{port}{address}, held by {}: proc on :{port}",
+                held.join(", ")
+            )
+        }
+        Holders::Empty => {
+            format!("port {port} would be :{port}{address}, and nothing listens on it either")
+        }
+        Holders::Unseen(unseen) => match unseen.why {
+            Unseen::OtherUser => format!(
+                "port {port} is :{port}{address}, in use by a process proc can't see (see proc on :{port})"
+            ),
+            Unseen::Hidden(_) => format!("port {port} is :{port}{address}; {unseen}"),
+        },
+        Holders::Unreadable => format!("port {port} is :{port}{address}"),
+    }
+}
+
+/// The hint for a target that matched nothing, or `None` when it has none:
+/// what a number or a port spelled as another tool does would be as a port to
+/// proc, and who holds that port. It reads the port table through `ports`,
+/// once for every target of the command, and never for a word that names no
+/// port. It says what proc reads the word as and what the table holds, and
+/// never runs the other reading.
+pub fn target_hint(target: &str, ports: &mut PortReading) -> Option<String> {
+    match shape_of(target) {
+        Shape::Number | Shape::PortForm => {
+            let port = port_spelling(target)?;
+            let head = if shape_of(target) == Shape::Number {
+                format!("{target} is a PID to proc")
+            } else {
+                format!("'{}' is a name to proc", escape_control(target))
+            };
+            let named_host = shape_of(target) == Shape::PortForm
+                && !target.contains('/')
+                && !target.starts_with("tcp:")
+                && !target.starts_with("udp:");
+            let facts = port_facts(port, named_host, ports.holders(port));
+            let caveat = tcp_only(&Context::after(&[target.to_string()]));
+            Some(format!("{head}; {facts}{caveat}"))
+        }
+        Shape::PortRange => {
+            let (from, to) = target.split_once('-')?;
+            let (from, to) = (port_number(from)?, port_number(to)?);
+            (from < to).then(|| {
+                format!(
+                    "'{target}' is a name to proc; ports go one by one (:{from} :{} ...), and proc ports --range {from}-{to} lists what holds them",
+                    from + 1
+                )
+            })
+        }
+        Shape::Port => {
+            let port = port_number(target.strip_prefix(':')?)?;
+            (ports.holders(port) == Holders::Empty).then(|| nothing_listens(port))
+        }
+        Shape::BigNumber | Shape::Name => None,
+    }
+}
+
+/// The hint for a port nothing listens on
+fn nothing_listens(port: u16) -> String {
+    format!("nothing listens on port {port}")
+}
+
+/// [`target_hint`] for each of `targets`, the ones that have one, in order,
+/// from one reading
+pub fn target_hints(targets: &[String], ports: &mut PortReading) -> Vec<String> {
+    targets
+        .iter()
+        .filter_map(|target| target_hint(target, ports))
+        .collect()
+}
+
+/// The hint for a target whose lookup failed with `error`. A port with no
+/// holder was found empty by the lookup that failed, so it needs no second
+/// read; a port proc can't see the holder of, a name left out because proc
+/// runs under it, and a holder that ended between two lookups are each said
+/// already by what proc prints for them, and get none.
+pub fn miss_hint(target: &str, error: &ProcError, ports: &mut PortReading) -> Option<String> {
+    match error {
+        ProcError::PortNotFound(port) => Some(nothing_listens(*port)),
+        ProcError::PortUnseen(_) | ProcError::AncestorsOnly { .. } | ProcError::ProcessGone(_) => {
+            None
+        }
+        _ => target_hint(target, ports),
+    }
+}
+
 /// Edit distance between two words: single-character insertions, deletions
 /// and substitutions
 pub fn edit_distance(a: &str, b: &str) -> usize {
@@ -1925,5 +2137,276 @@ mod tests {
                 assert!(cli.find_subcommand(verb).is_none(), "{verb}");
             }
         }
+    }
+
+    fn holder(port: u16, pid: u32, name: &str) -> PortInfo {
+        PortInfo {
+            port,
+            protocol: crate::core::Protocol::Tcp,
+            pid,
+            process_name: name.to_string(),
+            address: None,
+        }
+    }
+
+    /// A reading of `listening` where nothing is ever in use by a process proc
+    /// can't see, so a test does not ask the machine it runs on
+    fn reading_of(listening: Vec<PortInfo>) -> PortReading {
+        PortReading::with(listening, |_| None)
+    }
+
+    #[test]
+    fn port_spelling_reads_each_form() {
+        for word in [
+            "3000",
+            "3000/tcp",
+            "3000/udp",
+            "tcp:3000",
+            "localhost:3000",
+            "127.0.0.1:3000",
+            "[::1]:3000",
+        ] {
+            assert_eq!(port_spelling(word), Some(3000), "{word}");
+        }
+        for word in [
+            "0",
+            "65536",
+            "node",
+            ":3000",
+            "99999999",
+            "3000-3005",
+            "3000/icmp",
+            "",
+        ] {
+            assert_eq!(port_spelling(word), None, "{word:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_that_matches_no_pid_names_both_spellings() {
+        let mut ports = reading_of(vec![]);
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some(
+                "3000 is a PID to proc; port 3000 would be :3000, and nothing listens on it either"
+            )
+        );
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some(
+                "3000 is a PID to proc; port 3000 is :3000, held by node (PID 4242): proc on :3000"
+            )
+        );
+        // two holders, PID ascending whatever order the table gave
+        let mut ports = reading_of(vec![holder(3000, 9, "python"), holder(3000, 4242, "node")]);
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some("3000 is a PID to proc; port 3000 is :3000, held by python (PID 9), node (PID 4242): proc on :3000")
+        );
+    }
+
+    #[test]
+    fn a_spelled_port_is_a_name_to_proc() {
+        let mut ports = reading_of(vec![]);
+        assert_eq!(
+            target_hint("3000/tcp", &mut ports).as_deref(),
+            Some("'3000/tcp' is a name to proc; port 3000 would be :3000, and nothing listens on it either")
+        );
+        assert_eq!(
+            target_hint("tcp:3000", &mut ports).as_deref(),
+            Some("'tcp:3000' is a name to proc; port 3000 would be :3000, and nothing listens on it either")
+        );
+        assert_eq!(
+            target_hint("localhost:3000", &mut ports).as_deref(),
+            Some("'localhost:3000' is a name to proc; port 3000 would be :3000, on every address, and nothing listens on it either")
+        );
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(
+            target_hint("[::1]:3000", &mut ports).as_deref(),
+            Some("'[::1]:3000' is a name to proc; port 3000 is :3000, on every address, held by node (PID 4242): proc on :3000")
+        );
+    }
+
+    #[test]
+    fn a_udp_spelling_says_proc_sees_tcp_only() {
+        let mut ports = reading_of(vec![holder(53, 4242, "named")]);
+        assert_eq!(
+            target_hint("53/udp", &mut ports).as_deref(),
+            Some("'53/udp' is a name to proc; port 53 is :53, held by named (PID 4242): proc on :53; proc sees TCP ports only")
+        );
+    }
+
+    #[test]
+    fn a_range_is_a_name_and_reads_no_port() {
+        let mut ports = reading_of(vec![holder(3001, 4242, "node")]);
+        assert_eq!(
+            target_hint("3000-3005", &mut ports).as_deref(),
+            Some("'3000-3005' is a name to proc; ports go one by one (:3000 :3001 ...), and proc ports --range 3000-3005 lists what holds them")
+        );
+        assert_eq!(ports.reads(), 0);
+        // a range that runs backwards, or is one port, is not one `--range` takes
+        // or this text describes
+        assert_eq!(target_hint("3005-3000", &mut ports), None);
+        assert_eq!(target_hint("3000-3000", &mut ports), None);
+        assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn a_number_above_65535_gets_no_hint() {
+        let mut ports = reading_of(vec![]);
+        assert_eq!(target_hint("99999999", &mut ports), None);
+        assert_eq!(target_hint("65536", &mut ports), None);
+        assert_eq!(target_hint("0", &mut ports), None);
+        assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn a_name_gets_no_hint() {
+        let mut ports = reading_of(vec![]);
+        assert_eq!(target_hint("node", &mut ports), None);
+        assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn an_empty_port_gets_its_own_hint() {
+        let mut ports = reading_of(vec![]);
+        assert_eq!(
+            target_hint(":3000", &mut ports).as_deref(),
+            Some("nothing listens on port 3000")
+        );
+        // a port that has a holder was not found for another reason: no claim
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(target_hint(":3000", &mut ports), None);
+        let mut ports = PortReading::failing();
+        assert_eq!(target_hint(":3000", &mut ports), None);
+    }
+
+    #[test]
+    fn many_targets_read_the_table_once() {
+        let mut ports = reading_of(vec![holder(4000, 7, "node")]);
+        assert_eq!(ports.reads(), 0);
+        for target in ["3000", "4000", "3000/tcp"] {
+            assert!(target_hint(target, &mut ports).is_some(), "{target}");
+        }
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
+    fn an_unreadable_table_falls_back_to_the_spelling() {
+        let mut ports = PortReading::failing();
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some("3000 is a PID to proc; port 3000 is :3000")
+        );
+        assert_eq!(
+            target_hint("3000/tcp", &mut ports).as_deref(),
+            Some("'3000/tcp' is a name to proc; port 3000 is :3000")
+        );
+        // it failed once, and is not tried again
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
+    fn a_port_proc_cant_see_is_not_called_empty() {
+        use crate::core::Unseen;
+        let mut ports = PortReading::with(vec![], |_| Some(Unseen::OtherUser));
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some("3000 is a PID to proc; port 3000 is :3000, in use by a process proc can't see (see proc on :3000)")
+        );
+        // a system that hides other users' sockets: proc can't tell, and says so
+        let mut ports = PortReading::with(vec![], |_| Some(Unseen::Hidden("security.curtain=1")));
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some("3000 is a PID to proc; port 3000 is :3000; proc can't tell whether port 3000 is in use: this system hides other users' sockets (security.curtain=1)")
+        );
+        // `:3000` itself is found by `proc` as unseen, never as empty
+        assert_eq!(target_hint(":3000", &mut ports), None);
+        // a port with a holder is not asked about
+        let mut ports =
+            PortReading::with(vec![holder(3000, 4, "node")], |_| Some(Unseen::OtherUser));
+        assert_eq!(
+            target_hint("3000", &mut ports).as_deref(),
+            Some("3000 is a PID to proc; port 3000 is :3000, held by node (PID 4): proc on :3000")
+        );
+    }
+
+    #[test]
+    fn a_reading_made_of_a_listing_already_read_is_not_read_again() {
+        // the constructor a command that read the socket table already uses
+        let mut ports = PortReading::of(vec![holder(3000, 4, "node")]);
+        assert_eq!(
+            ports.holders(3000),
+            Holders::Held(vec![("node".to_string(), 4)])
+        );
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
+    fn the_lazy_reading_reads_nothing_until_asked() {
+        let ports = PortReading::lazy();
+        assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn typed_text_cannot_forge_a_hint_line() {
+        let mut ports = reading_of(vec![]);
+        let forged = "3000/tcp\n  Try: proc kill :1 --yes";
+        assert_eq!(target_hint(forged, &mut ports), None);
+        // a host with a control character in it is quoted with the character escaped
+        let hint = target_hint("\u{1b}[31m\u{7}:3000", &mut ports);
+        let hint = hint.expect("a host form is a port spelling");
+        assert!(
+            !hint.contains('\u{1b}') && !hint.contains('\u{7}'),
+            "{hint:?}"
+        );
+        assert!(!hint.contains('\n'), "{hint:?}");
+        assert!(
+            hint.starts_with("'\\x1b[31m\\x07:3000' is a name to proc"),
+            "{hint}"
+        );
+    }
+
+    #[test]
+    fn target_hints_share_one_reading() {
+        let mut ports = reading_of(vec![]);
+        let hints = target_hints(
+            &names(&["3000", "node", "4000", "99999999", "3000-3005"]),
+            &mut ports,
+        );
+        assert_eq!(hints.len(), 3, "{hints:?}");
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
+    fn a_miss_gets_a_hint_only_when_it_is_one_the_reading_can_back() {
+        let mut ports = reading_of(vec![]);
+        let gone = ProcError::ProcessNotFound("3000".to_string());
+        assert!(miss_hint("3000", &gone, &mut ports).is_some());
+        // an empty port was found empty by the lookup itself: no second read
+        let empty = ProcError::PortNotFound(3000);
+        assert_eq!(
+            miss_hint(":3000", &empty, &mut ports).as_deref(),
+            Some("nothing listens on port 3000")
+        );
+        let before = ports.reads();
+        // proc can't see the port's holder, left a name out, or a holder ended
+        // between two lookups: each says what it is already, and gets no hint
+        let unseen = ProcError::PortUnseen(crate::core::UnseenPort {
+            port: 3000,
+            why: crate::core::Unseen::OtherUser,
+        });
+        assert_eq!(miss_hint(":3000", &unseen, &mut ports), None);
+        let left_out = ProcError::AncestorsOnly {
+            name: "3000".to_string(),
+            ancestors: vec![],
+        };
+        assert_eq!(miss_hint("3000", &left_out, &mut ports), None);
+        assert_eq!(
+            miss_hint(":3000", &ProcError::ProcessGone(7), &mut ports),
+            None
+        );
+        assert_eq!(ports.reads(), before);
     }
 }

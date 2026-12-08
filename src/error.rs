@@ -12,6 +12,21 @@ pub enum ProcError {
     #[error("No process found matching '{0}'\n  Try: proc list to list all processes")]
     ProcessNotFound(String),
 
+    /// Targets matched nothing, and some of them are a number or a port spelled
+    /// as another tool does (`3000`, `3000/tcp`), which proc says it reads
+    /// differently: one hint line for each. The reason and exit code are those of
+    /// [`ProcError::ProcessNotFound`]
+    #[error("{}", targets_not_found(targets, hints, *ports_only))]
+    TargetsNotFound {
+        /// The targets as typed, joined by spaces
+        targets: String,
+        /// One line for each target that has a hint
+        hints: Vec<String>,
+        /// Whether every target is a port, a number or a spelling of a port, so
+        /// that listing the ports is what to try
+        ports_only: bool,
+    },
+
     /// Every target matched nothing. The message, reason and exit code are
     /// `error`'s; `not_found` lists the targets as typed (a comma list split),
     /// which the JSON error carries as `not_found`
@@ -216,12 +231,37 @@ pub fn command_line_lines(names: &[(String, usize)]) -> String {
     lines.join("\n")
 }
 
+/// Each hint on a line of its own under the line it follows
+fn hint_lines(hints: &[String]) -> String {
+    hints.iter().map(|hint| format!("\n  {hint}")).collect()
+}
+
+/// The message for targets that matched nothing, some with a hint: the targets,
+/// each hint on its own line, then what to try: the ports when every target
+/// is one, else the processes
+fn targets_not_found(targets: &str, hints: &[String], ports_only: bool) -> String {
+    let list = if ports_only {
+        "proc ports to list the ports in use"
+    } else {
+        "proc list to list all processes"
+    };
+    format!(
+        "No process found matching '{targets}'{}\n  Try: {list}",
+        hint_lines(hints)
+    )
+}
+
 /// The message when every target matched nothing: the targets' error, or,
 /// when names among them are in command lines, the error with those lines
 fn none_found(error: &ProcError, command_line: &[(String, usize)]) -> String {
     match error {
         ProcError::ProcessNotFound(targets) if !command_line.is_empty() => format!(
             "No process found matching '{targets}'\n{}",
+            command_line_lines(command_line)
+        ),
+        ProcError::TargetsNotFound { targets, hints, .. } if !command_line.is_empty() => format!(
+            "No process found matching '{targets}'{}\n{}",
+            hint_lines(hints),
             command_line_lines(command_line)
         ),
         _ => error.to_string(),
@@ -269,6 +309,7 @@ impl ProcError {
     pub fn reason(&self) -> Option<&'static str> {
         match self {
             ProcError::ProcessNotFound(_)
+            | ProcError::TargetsNotFound { .. }
             | ProcError::PortNotFound(_)
             | ProcError::ProcessGone(_) => Some(REASON_NOT_FOUND),
             ProcError::NameNotFound { .. } => Some(REASON_COMMAND_LINE_ONLY),
@@ -383,6 +424,7 @@ impl From<&ProcError> for ExitCode {
     fn from(err: &ProcError) -> Self {
         match err {
             ProcError::ProcessNotFound(_)
+            | ProcError::TargetsNotFound { .. }
             | ProcError::NameNotFound { .. }
             | ProcError::FilteredOut { .. }
             | ProcError::AncestorsOnly { .. }
@@ -473,6 +515,16 @@ mod tests {
             (
                 ProcError::PortNotFound(3000),
                 "No process listening on port 3000\n  Try: proc ports",
+                2,
+                Some("not_found"),
+            ),
+            (
+                ProcError::TargetsNotFound {
+                    targets: "3000".to_string(),
+                    hints: vec!["3000 is a PID to proc; port 3000 would be :3000".to_string()],
+                    ports_only: true,
+                },
+                "No process found matching '3000'\n  3000 is a PID to proc; port 3000 would be :3000\n  Try: proc ports to list the ports in use",
                 2,
                 Some("not_found"),
             ),
@@ -649,6 +701,58 @@ mod tests {
         );
         // the JSON reason is still the targets' own
         assert_eq!(none.reason(), Some(REASON_NOT_FOUND));
+    }
+
+    #[test]
+    fn targets_not_found_display() {
+        let hint =
+            "3000 is a PID to proc; port 3000 would be :3000, and nothing listens on it either";
+        let ports = ProcError::TargetsNotFound {
+            targets: "3000 4000".to_string(),
+            hints: vec![hint.to_string(), "4000 is a PID to proc".to_string()],
+            ports_only: true,
+        };
+        assert_eq!(
+            ports.to_string(),
+            format!("No process found matching '3000 4000'\n  {hint}\n  4000 is a PID to proc\n  Try: proc ports to list the ports in use")
+        );
+        // a name among the targets: today's `Try:`
+        let mixed = ProcError::TargetsNotFound {
+            targets: "3000 ghost".to_string(),
+            hints: vec![hint.to_string()],
+            ports_only: false,
+        };
+        assert_eq!(
+            mixed.to_string(),
+            format!("No process found matching '3000 ghost'\n  {hint}\n  Try: proc list to list all processes")
+        );
+        assert_eq!(ports.reason(), Some(REASON_NOT_FOUND));
+        assert_eq!(ExitCode::from(&ports), ExitCode::NotFound);
+        assert_eq!(ports.not_found(), None);
+
+        // inside `NoneFound`: the hint lines, then the --cmd lines with their
+        // own `Try:`, and no second one
+        let none = ProcError::NoneFound {
+            error: Box::new(mixed),
+            not_found: vec!["3000".to_string(), "serve".to_string()],
+            command_line: vec![("serve".to_string(), 2)],
+        };
+        assert_eq!(
+            none.to_string(),
+            format!("No process found matching '3000 ghost'\n  {hint}\n  2 processes have 'serve' in their command line (add --cmd to match those)\n  Try: proc by serve --cmd to see them")
+        );
+        assert_eq!(none.reason(), Some(REASON_NOT_FOUND));
+        assert_eq!(ExitCode::from(&none), ExitCode::NotFound);
+        // without a command line, the error as it is
+        let alone = ProcError::NoneFound {
+            error: Box::new(ports),
+            not_found: vec!["3000".to_string(), "4000".to_string()],
+            command_line: vec![],
+        };
+        assert!(alone
+            .to_string()
+            .ends_with("\n  Try: proc ports to list the ports in use"));
+        assert_eq!(alone.reason(), Some(REASON_NOT_FOUND));
     }
 
     #[test]

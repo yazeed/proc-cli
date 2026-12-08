@@ -191,6 +191,7 @@ impl OnCommand {
                 &unseen,
                 &left_out,
                 &command_line,
+                &[],
             ));
         }
         let left_out = Resolved {

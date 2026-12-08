@@ -220,7 +220,7 @@ impl WhyCommand {
             // said once, every target and the names in command lines, as
             // every other command says it
             if only_not_found {
-                return Err(nothing_resolved(&self.target, &[], &[], &command_line));
+                return Err(nothing_resolved(&self.target, &[], &[], &command_line, &[]));
             }
             // Humans already saw a warning per target
             return Err(ProcError::reported(
