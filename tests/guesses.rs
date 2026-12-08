@@ -717,6 +717,12 @@ const ROWS: &[Row] = &[
         ..BASE
     },
     Row {
+        n: 68, // a name is no PID: no tip
+        args: &["list", "--pid", "node"],
+        never: &["tip:", "Try:", "'--cmd'"],
+        ..BASE
+    },
+    Row {
         n: 69,
         args: &["list", "--listening"],
         says: &["the listening ports: proc ports"],

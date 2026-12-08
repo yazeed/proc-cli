@@ -1877,6 +1877,46 @@ mod tests {
         );
     }
 
+    /// The constructors are `const fn`, so building `GUESSES` runs them at compile
+    /// time: call each at runtime so their lines are covered
+    #[test]
+    fn the_constructors_set_what_they_say() {
+        fn says(_: &Context) -> String {
+            "tip".to_string()
+        }
+        let row = teaches(Typed::Verb("x"), "x", says);
+        assert_eq!(row.answer, Answer::Teaches);
+        assert_eq!(row.from, "x");
+        assert_eq!(row.typed, Typed::Verb("x"));
+        let row = flag("kill", "--port", "from", says);
+        assert_eq!(row.answer, Answer::Teaches);
+        assert_eq!(
+            row.typed,
+            Typed::Flag {
+                cmd: "kill",
+                flag: "--port"
+            }
+        );
+        let row = value("list", "--sort", "rss", "from", says);
+        assert_eq!(
+            row.typed,
+            Typed::Value {
+                cmd: "list",
+                flag: "--sort",
+                value: "rss"
+            }
+        );
+        assert_eq!((row.says)(&Context::after(&[])), "tip");
+    }
+
+    #[test]
+    fn a_pid_flag_with_no_number_has_no_pid() {
+        let args = names(&["node"]);
+        assert_eq!(pid_after(&Context::after(&args)), None);
+        let args = names(&["12"]);
+        assert_eq!(pid_after(&Context::after(&args)), Some(12));
+    }
+
     #[test]
     fn no_verb_of_the_table_is_a_command() {
         let cli = Cli::command();
