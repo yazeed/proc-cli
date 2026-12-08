@@ -155,10 +155,14 @@ fn run() -> u8 {
 
             // The tip: the table of guesses first, then a did-you-mean for a
             // real typo
-            let tip = parse_error_tip(&args, e.kind(), unknown.as_deref()).or_else(|| {
-                (!suggestion.is_empty())
-                    .then(|| format!("did you mean '{}'?", suggestion.join("' or '")))
-            });
+            // (a word the table claims but can't read, `who am i`, is `Some("")`:
+            // no tip, and no distance tip either)
+            let tip = parse_error_tip(&args, e.kind(), unknown.as_deref())
+                .or_else(|| {
+                    (!suggestion.is_empty())
+                        .then(|| format!("did you mean '{}'?", suggestion.join("' or '")))
+                })
+                .filter(|tip| !tip.is_empty());
 
             // Usage errors are invalid input, same as runtime validation errors
             let exit_code = ExitCode::InvalidInput as i32;

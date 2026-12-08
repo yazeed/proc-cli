@@ -203,22 +203,55 @@ enum Reading<'a> {
     Name(&'a str),
 }
 
-/// The first word of the line that names a port, a number or a name; a flag is
-/// not one, unless it carries the port itself (`-i:3000`)
+/// What the line's one target word points at: a port, a number or a name. A
+/// flag is no word, unless it carries the port itself (`-i:3000`). Two words
+/// (`who am i`), a path (`find /var/log`, `find .`) and a range name nothing a
+/// lookup can spell, so they get no reading: no tip beats a wrong tip
 fn reading<'a>(context: &Context<'a>) -> Option<Reading<'a>> {
-    context.args.iter().find_map(|arg| {
-        if let Some(port) = port_of(arg) {
-            return Some(Reading::Port(port));
+    let words: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !arg.starts_with('-'))
+        .collect();
+    let word = match words.as_slice() {
+        [] => {
+            return context
+                .args
+                .iter()
+                .find_map(|arg| port_of(arg))
+                .map(Reading::Port)
         }
-        if arg.starts_with('-') {
-            return None;
-        }
-        match shape_of(arg) {
-            Shape::Number | Shape::BigNumber => arg.parse().ok().map(Reading::Number),
-            Shape::Name => Some(Reading::Name(arg)),
-            Shape::Port | Shape::PortForm | Shape::PortRange => None,
-        }
-    })
+        [word] => word.as_str(),
+        _ => return None,
+    };
+    if let Some(port) = port_of(word) {
+        return Some(Reading::Port(port));
+    }
+    match shape_of(word) {
+        Shape::Number | Shape::BigNumber => word.parse().ok().map(Reading::Number),
+        Shape::Name if !is_a_path(word) => Some(Reading::Name(word)),
+        _ => None,
+    }
+}
+
+/// Whether a word is a path: `.`, `./app`, `/var/log`, `..\\app`. A path is
+/// `proc in` or `proc for`, never a name
+fn is_a_path(word: &str) -> bool {
+    word.starts_with('.') || word.contains('/') || word.contains('\\')
+}
+
+/// The caveat for a port spelled as UDP (`53/udp`, `udp:53`, `-i udp:53`,
+/// `--method=udp`): proc sees TCP ports only, so its answer is not about it
+fn tcp_only(context: &Context) -> &'static str {
+    let udp = context.args.iter().any(|arg| {
+        let arg = arg.to_ascii_lowercase();
+        arg == "udp" || arg.ends_with("=udp") || arg.ends_with("/udp") || arg.contains("udp:")
+    });
+    if udp {
+        "; proc sees TCP ports only"
+    } else {
+        ""
+    }
 }
 
 /// Whether the line has a flag other than the ones given and proc's own
@@ -263,7 +296,12 @@ fn ports_typed(context: &Context) -> Vec<u16> {
 /// `who 3000`, `find node`, `proc 3000`: what the first word points at
 fn lookup(context: &Context) -> String {
     match reading(context) {
-        Some(Reading::Port(port)) => format!("what is on port {port}: proc on :{port}"),
+        Some(Reading::Port(port)) => {
+            format!(
+                "what is on port {port}: proc on :{port}{}",
+                tcp_only(context)
+            )
+        }
         Some(Reading::Number(n)) if n <= 65535 => {
             format!("port {n}: proc on :{n}; PID {n}: proc on {n}")
         }
@@ -280,7 +318,10 @@ fn lookup(context: &Context) -> String {
 fn about(context: &Context) -> String {
     match reading(context) {
         Some(Reading::Port(port)) => {
-            format!("everything about what holds port {port}: proc info :{port}")
+            format!(
+                "everything about what holds port {port}: proc info :{port}{}",
+                tcp_only(context)
+            )
         }
         Some(Reading::Number(n)) => format!("everything about PID {n}: proc info {n}"),
         Some(Reading::Name(name)) => {
@@ -296,10 +337,11 @@ fn fuser(context: &Context) -> String {
     let Some(port) = context.port() else {
         return String::new();
     };
+    let tcp_only = tcp_only(context);
     if context.has("-k") {
-        format!("what holds port {port}, killed and checked free: proc free :{port}")
+        format!("what holds port {port}, killed and checked free: proc free :{port}{tcp_only}")
     } else {
-        format!("what holds port {port}: proc on :{port}")
+        format!("what holds port {port}: proc on :{port}{tcp_only}")
     }
 }
 
@@ -312,14 +354,10 @@ fn kill_port(context: &Context) -> String {
         [port] => format!("what holds port {port}"),
         _ => "what holds each port".to_string(),
     };
-    let udp = if context.has("udp") {
-        "; proc sees TCP ports only"
-    } else {
-        ""
-    };
     format!(
-        "{what}, killed and checked free: proc free {}{udp}",
-        free.join(" ")
+        "{what}, killed and checked free: proc free {}{}",
+        free.join(" "),
+        tcp_only(context)
     )
 }
 
@@ -399,7 +437,10 @@ fn lsof(context: &Context) -> String {
     } else {
         ""
     };
-    format!("what is on port {port}: proc on :{port}{pids}")
+    format!(
+        "what is on port {port}: proc on :{port}{pids}{}",
+        tcp_only(context)
+    )
 }
 
 /// `netstat -tlnp`, `ss -tlnp`
@@ -411,7 +452,10 @@ fn listening(_context: &Context) -> String {
 fn port(context: &Context) -> String {
     match reading(context) {
         Some(Reading::Port(port)) => {
-            format!("port {port}: proc on :{port}; every port: proc ports")
+            format!(
+                "port {port}: proc on :{port}; every port: proc ports{}",
+                tcp_only(context)
+            )
         }
         Some(Reading::Number(n)) if n <= 65535 => {
             format!("port {n}: proc on :{n}; every port: proc ports")
@@ -616,15 +660,16 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 /// Three lines have a row: an unknown verb (`lsof -i :3000`) or a lone bare
 /// word (`proc 3000`, `proc node`), a positional the command does not take
 /// (`ports 3000`), and a command's alias with no target (`i`). A row that has
-/// no reading for what was typed says nothing, and the line gets no tip.
+/// no reading for what was typed answers `Some("")`: the table claimed the
+/// word, so no distance tip follows (`who am i` is not a typo of `why`), and
+/// the caller prints no tip.
 pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
-    let tip = match kind {
+    match kind {
         ErrorKind::InvalidSubcommand => verb_tip(args, unknown?),
         ErrorKind::UnknownArgument => extra_tip(args, unknown?),
         ErrorKind::MissingRequiredArgument => no_target_tip(args),
         _ => None,
-    };
-    tip.filter(|tip| !tip.is_empty())
+    }
 }
 
 /// An unknown verb, or a bare word that is none
@@ -1008,7 +1053,10 @@ mod tests {
         use ErrorKind::*;
         // a verb with no reading, a bare word with more words, a bare form no
         // row has, a flag, other kinds of error
-        assert_eq!(line_tip(&["who"], InvalidSubcommand, Some("who")), None);
+        assert_eq!(
+            line_tip(&["who"], InvalidSubcommand, Some("who")).as_deref(),
+            Some("")
+        );
         assert_eq!(
             line_tip(&["stat", "1"], InvalidSubcommand, Some("stat")),
             None
@@ -1076,6 +1124,60 @@ mod tests {
             .find(|guess| matches!(guess.typed, Typed::Extra { .. }))
             .expect("a row for a positional");
         assert_eq!((row.says)(&Context { args: &[] }), "");
+    }
+
+    #[test]
+    fn a_path_or_a_phrase_is_no_name_to_look_up() {
+        // `find . -name foo`, `find /var/log`, `who am i`: R4, no tip
+        assert_eq!(says("find", &[".", "-name", "foo"]), "");
+        assert_eq!(says("find", &["/tmp"]), "");
+        assert_eq!(says("find", &["./app"]), "");
+        assert_eq!(says("find", &["..\\app"]), "");
+        assert_eq!(says("who", &["am", "i"]), "");
+        assert_eq!(says("find", &["node", "-name", "x"]), "");
+        assert_eq!(says("show", &["/tmp"]), "");
+        // one word is still a name
+        assert_eq!(
+            says("find", &["node"]),
+            "processes named node: proc by node"
+        );
+    }
+
+    #[test]
+    fn a_udp_port_gets_the_tcp_caveat() {
+        let tcp_only = "; proc sees TCP ports only";
+        assert_eq!(
+            says("fuser", &["53/udp"]),
+            format!("what holds port 53: proc on :53{tcp_only}")
+        );
+        assert_eq!(
+            says("fuser", &["-k", "53/udp"]),
+            format!("what holds port 53, killed and checked free: proc free :53{tcp_only}")
+        );
+        assert_eq!(
+            says("lsof", &["-i", "udp:53"]),
+            format!("what is on port 53: proc on :53{tcp_only}")
+        );
+        assert_eq!(
+            says("lsof", &["-t", "-iUDP:53"]),
+            format!("what is on port 53: proc on :53 (the PIDs are in its --json){tcp_only}")
+        );
+        assert_eq!(
+            says("kill-port", &["3000", "--method=udp"]),
+            format!("what holds port 3000, killed and checked free: proc free :3000{tcp_only}")
+        );
+        assert_eq!(
+            says("who", &["53/udp"]),
+            format!("what is on port 53: proc on :53{tcp_only}")
+        );
+        assert_eq!(
+            says("show", &["udp:53"]),
+            format!("everything about what holds port 53: proc info :53{tcp_only}")
+        );
+        assert_eq!(
+            says("port", &["53/udp"]),
+            format!("port 53: proc on :53; every port: proc ports{tcp_only}")
+        );
     }
 
     #[test]

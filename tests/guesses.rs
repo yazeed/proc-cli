@@ -191,6 +191,44 @@ const ROWS: &[Row] = &[
         never: &["'in'", "'info'", "'for'"],
         ..BASE
     },
+    // a path or a phrase is no name: no tip beats a wrong tip
+    Row {
+        n: 41,
+        args: &["find", ".", "-name", "foo"],
+        never: &["proc by", "tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 41,
+        args: &["find", "/var/log"],
+        never: &["proc by", "tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 38,
+        args: &["who", "am", "i"],
+        never: &["proc by", "tip:", "Try:"],
+        ..BASE
+    },
+    // UDP spellings: proc sees TCP ports only, and says so
+    Row {
+        n: 21,
+        args: &["fuser", "53/udp"],
+        says: &["what holds port 53: proc on :53; proc sees TCP ports only"],
+        ..BASE
+    },
+    Row {
+        n: 47,
+        args: &["lsof", "-i", "udp:53"],
+        says: &["what is on port 53: proc on :53; proc sees TCP ports only"],
+        ..BASE
+    },
+    Row {
+        n: 24,
+        args: &["kill-port", "3000", "--method=udp"],
+        says: &["proc free :3000; proc sees TCP ports only"],
+        ..BASE
+    },
     Row {
         n: 43,
         args: &["search", "node"],
