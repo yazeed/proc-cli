@@ -12,7 +12,7 @@ permalink: /commands
 
 | Command | Aliases | What it does |
 |---------|---------|--------------|
-{% for cmd in group.commands %}| [{{ cmd.name }}]({{ cmd.name }}) | {% for alias in cmd.aliases %}`{{ alias }}`{% unless forloop.last %}, {% endunless %}{% endfor %} | {{ cmd.summary }} |
+{% for cmd in group.commands %}| [{{ cmd.name }}](/commands/{{ cmd.name }}) | {% for alias in cmd.aliases %}`{{ alias }}`{% unless forloop.last %}, {% endunless %}{% endfor %} | {{ cmd.summary }} |
 {% endfor %}
 {% endfor %}
 ## Targets
