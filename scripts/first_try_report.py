@@ -53,6 +53,13 @@ KILL_FLAG_VERBS = {"orphans": "orphans", "o": "orphans", "stuck": "stuck", "x": 
 # processes. A placeholder guard against a hung run, not a measured limit.
 DEFAULT_CMD_TIMEOUT = 20
 
+# Printed on stderr after the output of a call the wrapper made a dry run, so
+# an agent can tell the harness did it and not blame proc or its own command.
+DRY_RUN_NOTE = (
+    "first-try harness: this ran as a dry run on purpose, so no process was touched; "
+    "outside the harness this command would have acted."
+)
+
 DOC_START = "<!-- first-try:tasks:start (written by scripts/first_try_report.py doc --write) -->"
 DOC_END = "<!-- first-try:tasks:end -->"
 
@@ -94,9 +101,10 @@ def wrap(args):
     log = os.environ["FIRST_TRY_LOG"]
     run = os.environ.get("FIRST_TRY_RUN", "unknown")
     timeout = float(os.environ.get("FIRST_TRY_CMD_TIMEOUT", DEFAULT_CMD_TIMEOUT))
+    real_args = safe_args(args)
     try:
         done = subprocess.run(
-            [real] + safe_args(args), capture_output=True, text=True, errors="replace", timeout=timeout
+            [real] + real_args, capture_output=True, text=True, errors="replace", timeout=timeout
         )
         out, err, code = done.stdout, done.stderr, done.returncode
         if code < 0:
@@ -109,6 +117,8 @@ def wrap(args):
     sys.stdout.write(out)
     sys.stdout.flush()
     sys.stderr.write(err)
+    if real_args != list(args):
+        sys.stderr.write(DRY_RUN_NOTE + "\n")
     sys.stderr.flush()
     attempt = os.environ.get("FIRST_TRY_ATTEMPT", "")
     record = {"run": run, "attempt": attempt, "args": list(args), "exit": code, "tip": first_tip(err, out)}

@@ -7,7 +7,7 @@ import re
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -142,6 +142,43 @@ class Safety(unittest.TestCase):
             self.assertEqual(rec["args"], ["kill", ":3000", "--yes"])
             self.assertEqual(rec["run"], "x-t-1")
             self.assertEqual(rec["exit"], 0)
+
+
+class DryRunNote(unittest.TestCase):
+    def run_wrap(self, args):
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "real"
+            fake.write_text('#!/bin/sh\necho "out $@"\necho "err" >&2\nexit 3\n')
+            fake.chmod(0o755)
+            env = {"FIRST_TRY_REAL": str(fake), "FIRST_TRY_LOG": str(Path(d) / "log.jsonl"), "FIRST_TRY_RUN": "x-t-1"}
+            old = {k: os.environ.get(k) for k in env}
+            os.environ.update(env)
+            out, err = io.StringIO(), io.StringIO()
+            try:
+                with redirect_stdout(out), redirect_stderr(err):
+                    code = ftr.wrap(args)
+            finally:
+                for k, v in old.items():
+                    if v is None:
+                        del os.environ[k]
+                    else:
+                        os.environ[k] = v
+            rec = json.loads((Path(d) / "log.jsonl").read_text())
+        return code, out.getvalue(), err.getvalue(), rec
+
+    def test_an_added_dry_run_is_announced_after_the_output(self):
+        code, out, err, rec = self.run_wrap(["kill", ":3000", "--yes"])
+        self.assertEqual(code, 3)  # the binary's exit code is kept
+        self.assertTrue(err.startswith("err\n"))
+        self.assertEqual(err.splitlines()[-1], ftr.DRY_RUN_NOTE)
+        self.assertIn("dry run on purpose", ftr.DRY_RUN_NOTE)
+        self.assertEqual(rec["args"], ["kill", ":3000", "--yes"])
+        self.assertNotIn("first-try harness", json.dumps(rec))
+
+    def test_a_typed_dry_run_or_a_read_only_call_gets_no_note(self):
+        for args in (["kill", ":3000", "--dry-run"], ["list"], ["kill", "--help"]):
+            code, out, err, rec = self.run_wrap(args)
+            self.assertEqual(err, "err\n", args)
 
 
 class Tasks(unittest.TestCase):
