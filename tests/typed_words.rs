@@ -82,6 +82,8 @@ fn a_dir_that_does_not_exist_is_escaped() {
     shows_the_word_escaped(&["list", "--in", &dir], 4);
     shows_the_word_escaped(&["kill", "nosuchname99", "--in", &dir, "--dry-run"], 4);
     shows_the_word_escaped(&["tree", "--in", &dir], 4);
+    // Windows has no orphans command to reach the check
+    #[cfg(unix)]
     shows_the_word_escaped(&["orphans", "--in", &dir], 4);
 }
 
