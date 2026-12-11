@@ -152,7 +152,15 @@ fn list_measures_cpu_once_for_all_processes() {
     let (json, code, took) = run_json_timed(&["list", "--json"], 60);
     assert_eq!(code, Some(0), "{json}");
     let count = json["count"].as_u64().unwrap();
-    assert!(took < 2.0, "list of {count} processes took {took:.1}s");
+    // A window per process takes at least 0.2 s each, so half of that per
+    // process still tells the two apart with room for a slow machine (a Nix
+    // build on CI's macOS took 3.6 s for 577 processes). The 2 s floor keeps
+    // the bar for a machine with only a few processes
+    let limit = (0.1 * count as f64).max(2.0);
+    assert!(
+        took < limit,
+        "list of {count} processes took {took:.1}s (limit {limit:.1}s)"
+    );
 }
 
 #[test]
