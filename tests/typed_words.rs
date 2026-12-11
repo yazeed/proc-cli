@@ -159,6 +159,14 @@ fn a_newline_in_a_typed_value_cannot_start_a_line_of_its_own() {
         "{stderr:?}"
     );
     let _ = stdout;
+    // the same value written into the flag, `--status=…`
+    let (_, stderr, code) = run(&["list", "--status=a\n\nUsage: fake"]);
+    assert_eq!(code, 4);
+    assert!(
+        !stderr.lines().any(|line| line == "Usage: fake"),
+        "{stderr:?}"
+    );
+    assert!(stderr.contains("a\\n\\nUsage: fake"), "{stderr:?}");
     let (stdout, _, code) = run(&["list", "--status", typed, "--json"]);
     assert_eq!(code, 4);
     let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
