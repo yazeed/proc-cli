@@ -377,16 +377,29 @@ fn a_relative_path_in_a_deleted_current_directory_says_so() {
         );
         std::fs::create_dir_all(&gone).unwrap();
         let out = Command::new("sh").args(["-c", &script]).output().unwrap();
+        // every message names the arguments, the exit status and stderr, so a
+        // run that ends with nothing on stdout says which one it was and why
         let text = String::from_utf8_lossy(&out.stdout);
-        let json: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
-        assert_eq!(out.status.code(), Some(4), "{args:?}: {json}");
-        assert_eq!(json["reason"], "invalid_input", "{args:?}: {json}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let status = out.status;
+        let json: Value = serde_json::from_str(&text).unwrap_or_else(|e| {
+            panic!("{e}: args {args:?}, status {status:?}, stdout {text:?}, stderr {stderr:?}")
+        });
+        assert_eq!(
+            out.status.code(),
+            Some(4),
+            "args {args:?}, status {status:?}, stdout {text:?}, stderr {stderr:?}"
+        );
+        assert_eq!(
+            json["reason"], "invalid_input",
+            "args {args:?}, status {status:?}, stdout {text:?}, stderr {stderr:?}"
+        );
         assert!(
             json["error"]
                 .as_str()
                 .unwrap()
                 .contains("current directory no longer exists"),
-            "{args:?}: {json}"
+            "args {args:?}, status {status:?}, stdout {text:?}, stderr {stderr:?}"
         );
     }
 }

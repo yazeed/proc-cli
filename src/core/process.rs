@@ -1193,7 +1193,14 @@ pub(crate) fn proc_ancestors() -> &'static std::collections::HashSet<u32> {
             sysinfo_locked(|| {
                 sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[current]), true)
             });
-            match sys.process(current).and_then(|p| p.parent()) {
+            // the parent is read too, to compare its start time (a stale link
+            // is no ancestor)
+            if let Some(parent) = sys.process(current).and_then(|p| p.parent()) {
+                sysinfo_locked(|| {
+                    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[parent]), true)
+                });
+            }
+            match sys.process(current).and_then(|p| live_parent(&sys, p)) {
                 Some(parent) if parent.as_u32() != me && ancestors.insert(parent.as_u32()) => {
                     current = parent;
                 }
@@ -1256,7 +1263,7 @@ pub(crate) fn self_and_ancestors(sys: &System) -> std::collections::HashSet<Pid>
     pids.insert(self_pid);
     let mut current = self_pid;
     for _ in 0..10 {
-        if let Some(parent) = sys.process(current).and_then(|p| p.parent()) {
+        if let Some(parent) = sys.process(current).and_then(|p| live_parent(sys, p)) {
             pids.insert(parent);
             current = parent;
         } else {
@@ -2093,6 +2100,8 @@ impl Process {
             user: proc
                 .user_id()
                 .map(|uid| escape_control(&user_name(uid)).into_owned()),
+            // as the OS gave it: this record has no process table to compare the
+            // parent's start time with, so `fill_family` drops a stale link
             parent_pid: proc.parent().map(|p| p.as_u32()),
             // sysinfo reports 0 when it can't read the start time (on macOS, any
             // other user's process), which would make the uptime about 56 years
@@ -2134,10 +2143,34 @@ fn open_files_read(count: Option<usize>) -> Option<u64> {
         .map(|count| count as u64)
 }
 
+/// Whether a process's parent link points at an unrelated process: the parent
+/// is still running and started strictly later than the child, so the PID is
+/// not the child's real parent's (that one exited and the PID was reused).
+/// Windows does not re-parent a process whose parent exited, so there its
+/// parent PID can name a newer process; Unix re-parents orphans to PID 1. A
+/// start time of 0 is unknown (sysinfo reports 0 when it can't read it), and
+/// an unknown time on either side keeps the link, as does the same second.
+pub(crate) fn parent_link_is_stale(parent_start: u64, child_start: u64) -> bool {
+    parent_start > 0 && child_start > 0 && parent_start > child_start
+}
+
+/// The parent of `proc` in the table `sys`, unless the link is stale (see
+/// [`parent_link_is_stale`]). A parent that is not in `sys` keeps the link: its
+/// start time can't be compared.
+fn live_parent(sys: &System, proc: &sysinfo::Process) -> Option<Pid> {
+    let parent = proc.parent()?;
+    let stale = sys
+        .process(parent)
+        .is_some_and(|p| parent_link_is_stale(p.start_time(), proc.start_time()));
+    (!stale).then_some(parent)
+}
+
 /// Fill `parent_name` and `child_count` of `processes` from the full process
 /// table `sys`, which holds their parents and children whether or not the list
 /// being built kept them. Counts the table once, so the cost is one pass over
-/// it however long `processes` is. Linux threads are no children.
+/// it however long `processes` is. Linux threads are no children. A parent
+/// link that is stale ([`parent_link_is_stale`]) is dropped from the records
+/// (`parent_pid` becomes `None`), from the counts, and from `parent_name`.
 pub(crate) fn fill_family(processes: &mut [Process], sys: &System) {
     let mut children: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     // proc itself is the child of whatever ran it, but it is no part of what
@@ -2148,12 +2181,17 @@ pub(crate) fn fill_family(processes: &mut [Process], sys: &System) {
         .values()
         .filter(|p| !is_thread(p) && p.pid().as_u32() != own)
     {
-        if let Some(parent) = proc.parent() {
+        if let Some(parent) = live_parent(sys, proc) {
             *children.entry(parent.as_u32()).or_insert(0) += 1;
         }
     }
     for process in processes {
         process.child_count = Some(children.get(&process.pid).copied().unwrap_or(0));
+        let child_start = process.start_time.unwrap_or(0);
+        process.parent_pid = process.parent_pid.filter(|&parent| {
+            !sys.process(Pid::from_u32(parent))
+                .is_some_and(|p| parent_link_is_stale(p.start_time(), child_start))
+        });
         process.parent_name = process
             .parent_pid
             .and_then(|parent| sys.process(Pid::from_u32(parent)))
@@ -3138,6 +3176,58 @@ mod tests {
             .filter(|p| !is_thread(p) && p.parent() == Some(parent) && p.pid() != own)
             .count();
         assert_eq!(record[0].child_count, Some(others as u32), "{record:?}");
+    }
+
+    #[test]
+    fn a_parent_link_is_stale_only_when_the_parent_started_later() {
+        // (parent start, child start, stale?)
+        for (parent, child, stale) in [
+            (200, 100, true),  // the parent is newer: its PID was reused
+            (100, 100, false), // the same second keeps the link
+            (100, 200, false), // the usual order
+            (0, 100, false),   // the parent's start time is unknown
+            (200, 0, false),   // the child's start time is unknown
+            (0, 0, false),     // neither is known
+        ] {
+            assert_eq!(
+                parent_link_is_stale(parent, child),
+                stale,
+                "parent {parent}, child {child}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parent_that_started_after_its_child_is_no_parent() {
+        // Windows does not re-parent a process whose parent exited, so a PID that
+        // was reused makes the child look like a child of an unrelated newer
+        // process. The record here is that case: this process, said to have
+        // started at second 1, with a parent that is a process still running.
+        let sys = refreshed_system();
+        let me = Pid::from_u32(std::process::id());
+        let mut stale = [Process::from_sysinfo(me, sys.process(me).unwrap())];
+        let started = stale[0].start_time.expect("a start time for this process");
+        assert!(started > 1, "{started}");
+        stale[0].start_time = Some(1);
+        stale[0].parent_pid = Some(me.as_u32());
+        fill_family(&mut stale, &sys);
+        assert_eq!(stale[0].parent_pid, None, "{:?}", stale[0]);
+        assert_eq!(stale[0].parent_name, None, "{:?}", stale[0]);
+
+        // the same link with the child started after its parent stays
+        let mut real = [Process::from_sysinfo(me, sys.process(me).unwrap())];
+        real[0].start_time = Some(started + 1);
+        real[0].parent_pid = Some(me.as_u32());
+        fill_family(&mut real, &sys);
+        assert_eq!(real[0].parent_pid, Some(me.as_u32()), "{:?}", real[0]);
+        assert!(real[0].parent_name.is_some(), "{:?}", real[0]);
+
+        // and with no start time to compare, as for another user's process on macOS
+        let mut unknown = [Process::from_sysinfo(me, sys.process(me).unwrap())];
+        unknown[0].start_time = None;
+        unknown[0].parent_pid = Some(me.as_u32());
+        fill_family(&mut unknown, &sys);
+        assert_eq!(unknown[0].parent_pid, Some(me.as_u32()), "{:?}", unknown[0]);
     }
 
     #[test]
