@@ -277,11 +277,11 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 |---|---|---|
 | `proc fuser` | `fuser -k 3000/tcp` | tip: what holds port 3000, killed and checked free: `proc free :3000` |
 | `proc kill-port` | `kill-port 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000` |
-| `proc killall` | `killall node` | tip: every process named node, sent TERM like killall: `proc stop node` (`proc kill node` sends KILL) |
-| `proc pkill` | `pkill -f node` | tip: every process named node, sent TERM like pkill: `proc stop node` (`proc kill node` sends KILL) |
-| `proc what` | `what :3000` | tip: what is on port 3000: `proc on :3000` |
-| `proc who` | `who 3000` | tip: what is on port 3000: `proc on :3000` |
-| `proc whois` | `whois :3000` | tip: what is on port 3000: `proc on :3000` |
+| `proc killall` | `killall node` | tip: every process named node, sent TERM like killall: `proc stop node` (`proc kill node` sends KILL). The signal typed is read: `-9` is `proc kill node`, `-STOP` is `proc freeze node`, `-CONT` is `proc thaw node`, any other (`-HUP`): no tip |
+| `proc pkill` | `pkill -f node` | tip: `pkill node`: every process named node, sent TERM like pkill: `proc stop node` (`proc kill node` sends KILL); `pkill -f node`: node anywhere in the command line: `proc stop node --cmd` (`proc kill node --cmd` sends KILL). The signal typed is read as for `killall` |
+| `proc what` | `what :3000` | tip: a port (`what :3000`): what is on port 3000: `proc on :3000`; a bare number (`what 3000`) names both readings: port 3000 is `proc on :3000`, PID 3000 is `proc on 3000` |
+| `proc who` | `who 3000` | tip: a bare number (`who 3000`) names both readings: port 3000 is `proc on :3000`, PID 3000 is `proc on 3000`; a port (`who :3000`): what is on port 3000: `proc on :3000` |
+| `proc whois` | `whois :3000` | tip: a port (`whois :3000`): what is on port 3000: `proc on :3000`; a bare number (`whois 3000`) names both readings, as for `who` |
 | `proc find` | `find node` | tip: processes named node: `proc by node` |
 | `proc search` | `search node` | tip: processes named node: `proc by node` |
 | `proc grep` | `ps \| grep node` | tip: node anywhere in the name or command line: `proc by node --cmd` |
@@ -293,15 +293,15 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | `proc port` | `port 3000` | tip: port 3000: `proc on :3000`; every port: `proc ports` |
 | `proc ports 3000` | `ports 3000` | tip: `proc ports` lists every port; one port is `proc on :3000` |
 | `proc ports :3000` | `ports :3000` | tip: `proc ports` lists every port; one port is `proc on :3000` |
-| `proc pgrep` | `pgrep -f node` | tip: processes named node: `proc by node`; part of a name or command line, like pgrep: `proc by node --cmd` |
+| `proc pgrep` | `pgrep -f node` | tip: `pgrep node`: processes named node: `proc by node`; part of a name or command line, like pgrep: `proc by node --cmd`; `pgrep -f node`: node anywhere in the command line, like pgrep -f: `proc by node --cmd` |
 | `proc pause` | `pause node` | tip: pausing is freeze: `proc freeze node` (`proc thaw node` resumes) |
 | `proc resume` | `resume node` | tip: resuming is thaw: `proc thaw node` |
 | `proc i` | `i` | tip: i is info, which needs a target: `proc info node`; processes in a directory are `proc in .` |
-| `proc htop` | `htop -p 1` | tip: a live view: `proc watch` (or `proc top`) |
+| `proc htop` | `htop -p 1` | tip: bare `htop`: a live view: `proc watch` (or `proc top`); `htop -p 1`: PID 1, live: `proc watch 1` |
 | `proc pstree` | `pstree` | tip: the process tree: `proc tree` |
-| `proc procs` | `procs node` | tip: every process: `proc list` |
-| `proc portview` | `portview 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000` |
-| `proc taskkill` | `taskkill /PID 1234 /F` | tip: reads only `/PID`, `/IM`, `/F` and `/T`, in any case. With `/F` it is `proc kill 1234` (proc-cli asks first; `--yes` skips the question); without, `proc stop 1234`; with `/T` it says only that process is named and children are `proc tree 1234`. Any other switch, a wildcard or no target: no tip |
+| `proc procs` | `procs node` | tip: `procs node`: processes named node: `proc by node` (part of a name: `--cmd`); bare `procs`: every process: `proc list` |
+| `proc portview` | `portview 3000` | tip: `portview 3000` names both readings: port 3000 is `proc on :3000`, PID 3000 is `proc on 3000`; `portview kill 3000`: what holds port 3000, killed and checked free: `proc free :3000` |
+| `proc taskkill` | `taskkill /PID 1234 /F` | tip: reads only `/PID`, `/IM`, `/F` and `/T`, in any case. With `/F` it is `proc kill 1234` (proc-cli asks first; `--yes` skips the question); without, `proc stop 1234`; with `/T` the tip is `proc kill 1234 kills PID 1234 only, not its children; to see them: proc tree 1234` (`proc stop` without `/F`). Any other switch, a wildcard or no target: no tip |
 | `proc tasklist` | `tasklist` | tip: every process: `proc list`. Reads only `/FO`: `/FO CSV` is `proc list --json` (JSON, not CSV), `/FO TABLE` and `/FO LIST` are `proc list`; any other switch: no tip |
 | `proc stop-process` | `Stop-Process -Name node -Force` | tip: Stop-Process is KILL, like `proc kill node` (proc-cli asks first; `--yes` skips the question). Reads `-Name`, `-Id`, a bare number, `-Force`, `-Confirm` and `-PassThru`; any other parameter, a bare name, a comma list or a wildcard: no tip |
 | `proc get-process` | `Get-Process -Name node` | tip: what it lists, never an acting verb: `proc list`, `proc by node`, `proc info 1234`. Reads `-Name`, `-Id`, a bare name and `-IncludeUserName`; any other parameter, a wildcard or two readings: no tip |
@@ -340,7 +340,7 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | `proc kill -f` | `pkill -f node` | tip: matching the whole command line (pkill -f) is `--cmd` in proc-cli: `proc kill node --cmd` |
 | `proc by -f` | `pgrep -f node` | tip: matching the whole command line (pgrep -f) is `--cmd` in proc-cli: `proc by node --cmd` |
 | `proc kill -KILL` | `kill -KILL 1` | tip: `proc kill` always sends KILL: `proc kill node` |
-| `proc kill -s` | `kill -s KILL 1` | tip: `--signal` takes only KILL, and `proc kill` always sends KILL: `proc kill node` |
+| `proc kill -s` | `kill -s KILL 1` | tip: the signal is read: KILL or 9: `--signal` takes only KILL, and `proc kill` always sends KILL: `proc kill node`; TERM or 15: `proc kill` always sends KILL, TERM is `proc stop node` (or `proc kill node --graceful`); STOP: `proc freeze node`; CONT: `proc thaw node`; any other (`HUP`): no tip |
 | `proc kill -STOP` | `kill -STOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes) |
 | `proc kill -SIGSTOP` | `kill -SIGSTOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes) |
 | `proc kill -CONT` | `kill -CONT 1` | tip: resuming is thaw: `proc thaw 1234` |
@@ -352,10 +352,10 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | `proc kill -9` | `kill -9 1` | works: runs as `proc kill`, which always sends KILL; the note on stderr says `-9` changes nothing |
 | `proc kill --signal` | `kill --signal KILL 1` | works: signal 9 is KILL, which `proc kill` always sends; the note on stderr says so |
 | `proc stop --signal` | `kill -s 9 1` | works: `proc stop` sends the signal a number names, from 1, 2, 3, 6, 9 and 15; the note on stderr says how proc-cli writes it (`--signal KILL`) |
-| `proc list -ef` | `ps -ef` | tip: `proc ps` already lists every process |
-| `proc list -e` | `ps -e` | tip: `proc ps` already lists every process |
-| `proc list -A` | `ps -A` | tip: `proc ps` already lists every process |
-| `proc list -ax` | `ps -ax` | tip: `proc ps` already lists every process |
+| `proc list -ef` | `ps -ef` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
+| `proc list -e` | `ps -e` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
+| `proc list -A` | `ps -A` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
+| `proc list -ax` | `ps -ax` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
 | `proc list -a` | `ps -a` | tip: `proc list` already lists every process |
 | `proc list --all` | `ps --all` | tip: `proc list` already lists every process |
 | `proc list -C` | `ps -C node` | tip: processes named node, like ps -C: `proc ps node` |

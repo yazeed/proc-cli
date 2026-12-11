@@ -3002,7 +3002,8 @@ const TAKEN_AND_READ: &[(&str, &str)] = &[("on", "-i"), ("ports", "-n")];
 /// of the command a row is typed after, the test fails until the row moves to
 /// its new answer. A verb is compared ignoring ASCII case, as `verb_tip` reads
 /// it; a flag exactly, except a PowerShell parameter (`-Name`, `-Id`), as
-/// `flag_row` reads it
+/// `flag_row` reads it. `Value` entries (`list --sort rss`) are not covered: a
+/// value that becomes valid does not fail this test
 #[test]
 fn a_new_name_does_not_take_a_guessed_spelling() {
     let cli = Cli::command();
