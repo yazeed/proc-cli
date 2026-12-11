@@ -1400,16 +1400,21 @@ pub fn target_hints(targets: &[String], ports: &mut PortReading) -> Vec<String> 
 /// The note for a number that has two live readings: `typed`, a bare number
 /// from 1 to 65535, found `process` as the PID it is, and another process
 /// holds the port of that number. `5000 is PID 5000 (node); port 5000 is
-/// :5000, held by ControlCenter (PID 671): proc on :5000`. proc acts on the
-/// PID, as always; the note says what the port is, and never runs that
-/// reading. `None` when the number is no port, found another PID, or its port
+/// :5000, held by ControlCenter (PID 671): proc on :5000`, naming only the
+/// holders other than the process. proc acts on the PID, as always; the note
+/// says what the port is, and never runs that reading. `None` when the number is no port, found another PID, or its port
 /// has no holder but the process (or none proc can see), and when the table
 /// can't be read: the note is never an error.
 pub fn both_readings(typed: &str, process: &Process, ports: &mut PortReading) -> Option<String> {
     let port = port_number(typed).filter(|port| u32::from(*port) == process.pid)?;
-    let held = ports.held(port)?;
-    held.iter().any(|(_, pid)| *pid != process.pid).then(|| {
-        let facts = port_facts(port, false, Holders::Held(held));
+    // the note is about the other holders: the process itself is the PID reading
+    let others: Vec<(String, u32)> = ports
+        .held(port)?
+        .into_iter()
+        .filter(|(_, pid)| *pid != process.pid)
+        .collect();
+    (!others.is_empty()).then(|| {
+        let facts = port_facts(port, false, Holders::Held(others));
         let name = escape_control(&process.name);
         format!("{typed} is PID {} ({name}); {facts}", process.pid)
     })
@@ -2774,15 +2779,16 @@ mod tests {
             Some("5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000")
         );
         assert_eq!(ports.reads(), 1);
-        // the process itself holds the port too: the port reading finds the
-        // other holder as well, so the note names every holder
+        // the process itself holds the port too: the note is about the other
+        // holders, so it names only them
         let mut ports = reading_of(vec![
             holder(5000, 671, "ControlCenter"),
             holder(5000, 5000, "node"),
+            holder(5000, 7000, "nginx"),
         ]);
         assert_eq!(
             both_readings("5000", &node, &mut ports).as_deref(),
-            Some("5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671), node (PID 5000): proc on :5000")
+            Some("5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671), nginx (PID 7000): proc on :5000")
         );
     }
 

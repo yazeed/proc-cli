@@ -179,6 +179,11 @@ impl UnstickCommand {
             );
         if !self.json && !asked_below {
             self.show_processes(&stuck);
+            // the dry run's note goes under its table; a run that acts
+            // without asking (--yes) has none
+            if self.dry_run {
+                printer.print_reading_notes(&stuck);
+            }
         }
 
         // Dry run
@@ -218,7 +223,6 @@ impl UnstickCommand {
                     out_println!("  Without --force: will only attempt recovery");
                 }
                 out_println!();
-                printer.print_reading_notes(&stuck);
             }
             return Ok(());
         }
@@ -229,6 +233,7 @@ impl UnstickCommand {
 
             let show = || {
                 self.show_processes(&stuck);
+                printer.print_reading_notes(&stuck);
                 if self.force {
                     out_println!(
                         "\n{} With --force: processes will be terminated if recovery fails.\n",
@@ -240,7 +245,6 @@ impl UnstickCommand {
                         "ℹ".blue().bold()
                     );
                 }
-                printer.print_reading_notes(&stuck);
             };
             if !prompt::ask("unstick", &stuck, Some(&not_found), &question, show)? {
                 printer.warning("Cancelled");

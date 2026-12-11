@@ -166,8 +166,9 @@ impl Printer {
     /// run and the list the `[y/N]` question shows), when one of `targets` is
     /// a number that found its PID while another process holds the port of
     /// that number (see [`crate::core::both_readings`]). `ports` is read only
-    /// when such a preview is shown to a person: never under `--yes` or
-    /// `--json`, and never for a name or a port
+    /// when such a preview is shown to a person: never when proc acts without
+    /// asking (`--yes`; a dry run still previews), never under `--json`, and
+    /// never for a name or a port
     pub fn with_both_readings(mut self, targets: &[String], ports: PortReading) -> Self {
         self.both_readings = Some((targets.to_vec(), RefCell::new(ports)));
         self
