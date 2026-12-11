@@ -183,13 +183,21 @@ impl ListCommand {
 
         // Build context string for output (e.g., "in /path/to/dir"); a list
         // that is empty says which executable path it looked under
-        let in_context = in_dir_filter
-            .as_ref()
-            .map(|p| format!("in {}", p.display()));
+        let in_context = in_dir_filter.as_ref().map(|p| {
+            format!(
+                "in {}",
+                crate::core::escape_control(&p.display().to_string())
+            )
+        });
         let under_context = path_filter
             .as_ref()
             .filter(|_| processes.is_empty())
-            .map(|p| format!("with an executable under {}", p.display()));
+            .map(|p| {
+                format!(
+                    "with an executable under {}",
+                    crate::core::escape_control(&p.display().to_string())
+                )
+            });
         let context = match (in_context, under_context) {
             (Some(inside), Some(under)) => Some(format!("{inside} {under}")),
             (inside, under) => inside.or(under),

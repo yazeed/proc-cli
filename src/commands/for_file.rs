@@ -188,9 +188,12 @@ impl ForCommand {
         };
 
         // Canonicalize (resolve symlinks, normalize)
-        let canonical = absolute
-            .canonicalize()
-            .map_err(|_| ProcError::InvalidInput(format!("File not found: {}", path)))?;
+        let canonical = absolute.canonicalize().map_err(|_| {
+            ProcError::InvalidInput(format!(
+                "File not found: {}",
+                crate::core::escape_control(path)
+            ))
+        })?;
 
         // Windows returns `\\?\D:\...`, but process exe paths are `D:\...`
         #[cfg(windows)]

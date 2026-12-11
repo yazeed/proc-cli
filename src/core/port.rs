@@ -961,9 +961,12 @@ pub(crate) fn split_listen_address(local: &str) -> Option<(String, u16)> {
 /// Parse a port from various formats (":3000", "3000", etc.)
 pub fn parse_port(input: &str) -> Result<u16> {
     let cleaned = input.trim().trim_start_matches(':');
-    cleaned
-        .parse()
-        .map_err(|_| ProcError::InvalidInput(format!("Invalid port: '{}'", input)))
+    cleaned.parse().map_err(|_| {
+        ProcError::InvalidInput(format!(
+            "Invalid port: '{}'",
+            crate::core::escape_control(input)
+        ))
+    })
 }
 
 #[cfg(test)]

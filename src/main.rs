@@ -106,7 +106,8 @@ fn run() -> u8 {
     // clap's own message for it does not name the argument
     if let Some(arg) = first_non_utf8_arg() {
         return invalid_argument(&format!(
-            "argument '{arg}' is not valid UTF-8; proc takes its arguments as UTF-8"
+            "argument '{}' is not valid UTF-8; proc takes its arguments as UTF-8",
+            proc_cli::core::escape_control(&arg)
         ));
     }
 
@@ -115,7 +116,8 @@ fn run() -> u8 {
     // and `for ""` too, `list ""` as a name no process has
     if let Some(what) = first_empty_arg() {
         return invalid_argument(&format!(
-            "{what} can't be empty: an empty value names no process, port, file or directory"
+            "{} can't be empty: an empty value names no process, port, file or directory",
+            proc_cli::core::escape_control(&what)
         ));
     }
 
@@ -273,7 +275,7 @@ fn run() -> u8 {
         Commands::Manpage { dir: Some(dir) } => write_man_pages(&dir).map_err(|e| {
             ProcError::SystemError(format!(
                 "can't write the man pages to {}: {e}",
-                dir.display()
+                proc_cli::core::escape_control(&dir.display().to_string())
             ))
         }),
     };
@@ -578,11 +580,14 @@ impl ClapMessage<'_> {
     /// The message as one line for the JSON `error`: its lines joined with a
     /// space, without the `error: ` prefix
     fn one_line(&self) -> String {
-        let lines: Vec<&str> = self
+        // clap drops an ESC from a value it echoes but passes the others
+        // (`\r`, a C1 control): written out, as every typed word is
+        let lines: Vec<std::borrow::Cow<'_, str>> = self
             .message
             .iter()
             .map(|line| line.trim())
             .map(|line| line.strip_prefix("error: ").unwrap_or(line))
+            .map(proc_cli::core::escape_control)
             .collect();
         lines.join(" ")
     }
@@ -603,7 +608,13 @@ impl ClapMessage<'_> {
         };
         // the message, then the usage block after a blank line (clap gives
         // every error one, so it is only left out if it is ever missing)
-        [self.message.join("\n"), rest]
+        // each message line holds what the person typed (see `one_line`)
+        let message: Vec<std::borrow::Cow<'_, str>> = self
+            .message
+            .iter()
+            .map(|line| proc_cli::core::escape_control(line))
+            .collect();
+        [message.join("\n"), rest]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()

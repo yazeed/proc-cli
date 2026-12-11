@@ -183,7 +183,10 @@ impl InfoCommand {
             }
             let message = match &nothing {
                 ProcError::PortUnseen(_) | ProcError::AncestorsOnly { .. } => nothing.to_string(),
-                _ => format!("No process found matching '{}'", self.targets.join(" ")),
+                _ => format!(
+                    "No process found matching '{}'",
+                    crate::core::escape_control(&self.targets.join(" "))
+                ),
             };
             return Err(ProcError::reported(ExitCode::from(&nothing), message));
         }

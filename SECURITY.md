@@ -62,7 +62,7 @@ proc-cli is designed with security in mind:
 
 6. **Memory Safety**: Written in Rust, which provides memory safety guarantees.
 
-7. **Process data cannot control your terminal**: control characters in process names, command lines and paths are shown as visible escapes. Signals check that the PID still belongs to the same process before they are sent.
+7. **Process data and what you type cannot control your terminal**: control characters in process names, command lines and paths, and in the targets, names, paths and values you type, are shown as visible escapes (the JSON keeps what you typed as data). Signals check that the PID still belongs to the same process before they are sent.
 
 ### Dependencies
 

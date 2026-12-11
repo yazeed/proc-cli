@@ -277,12 +277,14 @@ pub struct Resolved {
 impl Resolved {
     /// The warning for the targets that matched nothing, if there were any
     pub fn warning(&self) -> Option<String> {
-        let missing: Vec<&str> = self
+        // as typed, with control characters written out (`not_found` itself
+        // stays the typed words, for the JSON)
+        let missing: Vec<std::borrow::Cow<'_, str>> = self
             .not_found
             .iter()
             .filter(|target| !self.unseen.iter().any(|(unseen, _)| unseen == *target))
             .filter(|target| !self.left_out.iter().any(|(left, _)| left == *target))
-            .map(String::as_str)
+            .map(|target| escape_control(target))
             .collect();
         let mut lines = Vec::new();
         if !missing.is_empty() {
@@ -628,6 +630,20 @@ mod tests {
 
     /// A control character is written out, never echoed: the word is quoted
     /// with it escaped, so a line a script passed in cannot move the cursor
+    #[test]
+    fn the_warning_writes_a_typed_word_out_and_not_found_keeps_it() {
+        let resolved = Resolved {
+            not_found: vec!["a\u{1b}[31mb".to_string()],
+            command_line: vec![("a\u{1b}[31mb".to_string(), 2)],
+            ..Resolved::default()
+        };
+        let warning = resolved.warning().unwrap();
+        assert!(!warning.contains('\u{1b}'), "{warning:?}");
+        assert!(warning.starts_with(r"Not found: a\x1b[31mb"), "{warning:?}");
+        assert!(warning.contains(r"'a\x1b[31mb' in their command line"));
+        assert_eq!(resolved.not_found, vec!["a\u{1b}[31mb"]);
+    }
+
     #[test]
     fn shell_words_never_hold_a_control_character() {
         assert_eq!(shell_word("a\u{1b}[31mb"), r"'a\x1b[31mb'");

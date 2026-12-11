@@ -133,9 +133,13 @@ impl ByCommand {
         }
 
         // Build context string for output
-        let mut context_parts = vec![format!("by '{}'", self.name)];
+        // what was typed, with control characters written out
+        let mut context_parts = vec![format!("by '{}'", crate::core::escape_control(&self.name))];
         if let Some(ref dir) = in_dir_filter {
-            context_parts.push(format!("in {}", dir.display()));
+            context_parts.push(format!(
+                "in {}",
+                crate::core::escape_control(&dir.display().to_string())
+            ));
         }
         let context = Some(context_parts.join(" "));
 

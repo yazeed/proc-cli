@@ -492,7 +492,7 @@ fn fstat_filesystem_pids(dir: &std::path::Path) -> Result<Vec<u32>> {
         return Err(ProcError::NotSupported(format!(
             "on this system proc can look below a mount point only, and {} is not one: \
              {OPEN_FILE_PROGRAM} names the filesystem a file is on, not its path",
-            dir.display()
+            escape_control(&dir.display().to_string())
         )));
     }
     let mut command = Command::new(OPEN_FILE_PROGRAM);
@@ -2306,7 +2306,7 @@ pub fn parse_signal_name(name: &str) -> Result<nix::sys::signal::Signal> {
         "USR2" => Ok(Signal::SIGUSR2),
         _ => Err(ProcError::InvalidInput(format!(
             "Unknown signal: '{}'. Valid signals: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1, USR2",
-            name
+            escape_control(name)
         ))),
     }
 }

@@ -368,7 +368,10 @@ impl Printer {
             let what = if missing.is_empty() {
                 "No processes found".to_string()
             } else {
-                let quoted: Vec<String> = missing.iter().map(|n| format!("'{n}'")).collect();
+                let quoted: Vec<String> = missing
+                    .iter()
+                    .map(|n| format!("'{}'", crate::core::escape_control(n)))
+                    .collect();
                 format!("No processes named {}", quoted.join(", "))
             };
             let mut msg = match context {
@@ -383,7 +386,11 @@ impl Printer {
         }
 
         if !missing.is_empty() {
-            self.write_warning(out, &format!("Not found: {}", missing.join(", ")))?;
+            let typed: Vec<_> = missing
+                .iter()
+                .map(|n| crate::core::escape_control(n))
+                .collect();
+            self.write_warning(out, &format!("Not found: {}", typed.join(", ")))?;
         }
         let context_str = context.map(|c| format!(" {}", c)).unwrap_or_default();
         writeln!(

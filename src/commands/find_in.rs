@@ -131,7 +131,7 @@ impl InCommand {
         if processes.is_empty() && !dir_filter.is_dir() {
             return Err(ProcError::InvalidInput(format!(
                 "Directory not found: {}",
-                self.path
+                crate::core::escape_control(&self.path)
             )));
         }
 
@@ -147,9 +147,13 @@ impl InCommand {
         }
 
         // Build context string for output
-        let mut context_parts = vec![format!("in {}", dir_filter.display())];
+        // what was typed, with control characters written out
+        let mut context_parts = vec![format!(
+            "in {}",
+            crate::core::escape_control(&dir_filter.display().to_string())
+        )];
         if let Some(ref name) = self.by_name {
-            context_parts.push(format!("by '{}'", name));
+            context_parts.push(format!("by '{}'", crate::core::escape_control(name)));
         }
         let context = Some(context_parts.join(" "));
 

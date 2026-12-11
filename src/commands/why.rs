@@ -316,7 +316,7 @@ impl WhyCommand {
                 out_println!(
                     "{} Ancestry for '{}':",
                     "✓".green().bold(),
-                    target.target.cyan()
+                    crate::core::escape_control(&target.target).cyan()
                 );
             }
             out_println!();
@@ -435,7 +435,10 @@ fn found_processes(
     match resolve(target) {
         Ok(lookup) if lookup.processes.is_empty() => Err((
             ProcError::ProcessNotFound(target.to_string()),
-            format!("No process found for '{}'", target),
+            format!(
+                "No process found for '{}'",
+                crate::core::escape_control(target)
+            ),
         )),
         Ok(lookup) => Ok(lookup),
         Err(e) => {

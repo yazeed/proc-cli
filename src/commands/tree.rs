@@ -327,7 +327,8 @@ impl TreeCommand {
                 // in `list`
                 let target = self.target.as_ref().unwrap();
                 printer.warning(&format!(
-                    "No processes for '{target}' match the specified filters"
+                    "No processes for '{}' match the specified filters",
+                    crate::core::escape_control(target)
                 ));
                 return Ok(());
             }
@@ -335,7 +336,7 @@ impl TreeCommand {
             out_println!(
                 "{} Process tree for '{}':\n",
                 "✓".green().bold(),
-                self.target.as_ref().unwrap().cyan()
+                crate::core::escape_control(self.target.as_ref().unwrap()).cyan()
             );
 
             for proc in &filtered {
@@ -567,7 +568,11 @@ impl TreeCommand {
                 left_out,
             });
         } else {
-            out_println!("{} Ancestry for '{}':\n", "✓".green().bold(), target.cyan());
+            out_println!(
+                "{} Ancestry for '{}':\n",
+                "✓".green().bold(),
+                crate::core::escape_control(target).cyan()
+            );
 
             for proc in &target_processes {
                 self.print_ancestry(proc, pid_map);

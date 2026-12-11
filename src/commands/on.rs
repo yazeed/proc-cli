@@ -130,7 +130,12 @@ impl OnCommand {
                 TargetType::Name(ref name) => {
                     if let Err(e) = self.show_ports_for_name(name) {
                         let e = with_hint(e, target, &mut ports);
-                        out_println!("{} '{}': {}", "⚠".yellow(), name, e);
+                        out_println!(
+                            "{} '{}': {}",
+                            "⚠".yellow(),
+                            crate::core::escape_control(name),
+                            e
+                        );
                         not_found.push(target.clone());
                     }
                 }
@@ -141,7 +146,10 @@ impl OnCommand {
             // Each target already printed its own warning
             return Err(ProcError::reported(
                 ExitCode::NotFound,
-                format!("No process found matching '{}'", self.target.join(" ")),
+                format!(
+                    "No process found matching '{}'",
+                    crate::core::escape_control(&self.target.join(" "))
+                ),
             ));
         }
 
@@ -560,7 +568,7 @@ impl OnCommand {
             "✓".green().bold(),
             processes(results.len()),
             how,
-            name.white().bold()
+            crate::core::escape_control(name).white().bold()
         )?;
         writeln!(out)?;
         for (process, ports) in results {

@@ -8,8 +8,13 @@ use thiserror::Error;
 /// Main error type for proc operations
 #[derive(Error, Debug)]
 pub enum ProcError {
-    /// No process found matching the given target
-    #[error("No process found matching '{0}'\n  Try: proc list to list all processes")]
+    /// No process found matching the given target. The target is kept as
+    /// typed; the message writes its control characters out (`\x1b`), as it
+    /// does for every typed word
+    #[error(
+        "No process found matching '{}'\n  Try: proc list to list all processes",
+        crate::core::escape_control(.0)
+    )]
     ProcessNotFound(String),
 
     /// Targets matched nothing, and some of them are a number or a port spelled
@@ -43,7 +48,7 @@ pub enum ProcError {
 
     /// No process has this name, but some have it in their command line, which
     /// `--cmd` would match
-    #[error("No process found matching '{name}'\n{}", command_line_lines(&[(.name.clone(), *.in_command_line)]))]
+    #[error("No process found matching '{}'\n{}", crate::core::escape_control(.name), command_line_lines(&[(.name.clone(), *.in_command_line)]))]
     NameNotFound {
         /// The name that was looked for
         name: String,
@@ -66,7 +71,8 @@ pub enum ProcError {
     /// out everything it matched. The target sits in the quotes and the guards
     /// that ruled it out follow them.
     #[error(
-        "No process found matching '{target}' (ruled out by {})\n  Try: proc list to list all processes",
+        "No process found matching '{}' (ruled out by {})\n  Try: proc list to list all processes",
+        crate::core::escape_control(.target),
         guard_list(.ruled_out_by)
     )]
     FilteredOut {
@@ -194,7 +200,7 @@ pub const REASON_NOT_SUPPORTED: &str = "not_supported";
 fn guard_list(guards: &[(String, String)]) -> String {
     let named: Vec<String> = guards
         .iter()
-        .map(|(flag, value)| format!("{flag} {value}"))
+        .map(|(flag, value)| format!("{flag} {}", crate::core::escape_control(value)))
         .collect();
     named.join(" and ")
 }
@@ -222,7 +228,10 @@ pub fn command_line_hint(name: &str, count: usize) -> String {
     } else {
         ("processes", "have", "their")
     };
-    format!("{count} {who} {has} '{name}' in {its} command line (add --cmd to match those)")
+    format!(
+        "{count} {who} {has} '{}' in {its} command line (add --cmd to match those)",
+        crate::core::escape_control(name)
+    )
 }
 
 /// The lines under "No process found" for names that are only in command
@@ -233,7 +242,10 @@ pub fn command_line_lines(names: &[(String, usize)]) -> String {
         .iter()
         .map(|(name, count)| format!("  {}", command_line_hint(name, *count)))
         .collect();
-    let typed: Vec<&str> = names.iter().map(|(name, _)| name.as_str()).collect();
+    let typed: Vec<std::borrow::Cow<'_, str>> = names
+        .iter()
+        .map(|(name, _)| crate::core::escape_control(name))
+        .collect();
     let command = if typed.len() == 1 { "by" } else { "list" };
     lines.push(format!(
         "  Try: proc {command} {} --cmd to see them",
@@ -257,7 +269,8 @@ fn targets_not_found(targets: &str, hints: &[String], ports_only: bool) -> Strin
         "proc list to list all processes"
     };
     format!(
-        "No process found matching '{targets}'{}\n  Try: {list}",
+        "No process found matching '{}'{}\n  Try: {list}",
+        crate::core::escape_control(targets),
         hint_lines(hints)
     )
 }
@@ -267,11 +280,13 @@ fn targets_not_found(targets: &str, hints: &[String], ports_only: bool) -> Strin
 fn none_found(error: &ProcError, command_line: &[(String, usize)]) -> String {
     match error {
         ProcError::ProcessNotFound(targets) if !command_line.is_empty() => format!(
-            "No process found matching '{targets}'\n{}",
+            "No process found matching '{}'\n{}",
+            crate::core::escape_control(targets),
             command_line_lines(command_line)
         ),
         ProcError::TargetsNotFound { targets, hints, .. } if !command_line.is_empty() => format!(
-            "No process found matching '{targets}'{}\n{}",
+            "No process found matching '{}'{}\n{}",
+            crate::core::escape_control(targets),
             hint_lines(hints),
             command_line_lines(command_line)
         ),
@@ -871,6 +886,78 @@ mod tests {
             "{err:?}"
         );
         assert_eq!(exit_code(err), 4);
+    }
+
+    /// A typed word with a colour sequence in it, and the way every message
+    /// writes it
+    const TYPED: &str = "a\u{1b}[31mb";
+    const WRITTEN: &str = "a\\x1b[31mb";
+
+    #[test]
+    fn a_typed_word_is_written_out_in_every_not_found_message() {
+        let messages = [
+            ProcError::ProcessNotFound(TYPED.to_string()).to_string(),
+            ProcError::NameNotFound {
+                name: TYPED.to_string(),
+                in_command_line: 2,
+            }
+            .to_string(),
+            ProcError::FilteredOut {
+                target: TYPED.to_string(),
+                ruled_out_by: vec![("--by".to_string(), TYPED.to_string())],
+            }
+            .to_string(),
+            ProcError::TargetsNotFound {
+                targets: TYPED.to_string(),
+                hints: vec!["a hint".to_string()],
+                ports_only: false,
+            }
+            .to_string(),
+            ProcError::NoneFound {
+                error: Box::new(ProcError::ProcessNotFound(TYPED.to_string())),
+                not_found: vec![TYPED.to_string()],
+                command_line: vec![(TYPED.to_string(), 3)],
+            }
+            .to_string(),
+            ProcError::NoneFound {
+                error: Box::new(ProcError::TargetsNotFound {
+                    targets: TYPED.to_string(),
+                    hints: vec!["a hint".to_string()],
+                    ports_only: false,
+                }),
+                not_found: vec![TYPED.to_string()],
+                command_line: vec![(TYPED.to_string(), 3)],
+            }
+            .to_string(),
+            ProcError::WithHint {
+                error: Box::new(ProcError::ProcessNotFound(TYPED.to_string())),
+                hint: "a hint".to_string(),
+            }
+            .to_string(),
+            command_line_lines(&[(TYPED.to_string(), 1), (TYPED.to_string(), 2)]),
+        ];
+        for message in messages {
+            assert!(!message.contains('\u{1b}'), "{message:?}");
+            assert!(message.contains(WRITTEN), "{message:?}");
+        }
+    }
+
+    #[test]
+    fn the_typed_word_stays_as_data_beside_its_escaped_message() {
+        let error = ProcError::NoneFound {
+            error: Box::new(ProcError::ProcessNotFound(TYPED.to_string())),
+            not_found: vec![TYPED.to_string()],
+            command_line: Vec::new(),
+        };
+        assert_eq!(error.not_found(), Some(&[TYPED.to_string()][..]));
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "No process found matching '{WRITTEN}'\n  Try: proc list to list all processes"
+            )
+        );
+        assert_eq!(error.reason(), Some(REASON_NOT_FOUND));
+        assert_eq!(ExitCode::from(&error), ExitCode::NotFound);
     }
 
     #[test]

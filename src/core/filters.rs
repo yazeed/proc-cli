@@ -3,8 +3,8 @@
 //! Provides common filter resolution logic to avoid duplication.
 
 use crate::core::{
-    flatten_targets, matches_name, parse_target, NameMatch, PortInfo, Process, ProcessStatus,
-    TargetType,
+    escape_control, flatten_targets, matches_name, parse_target, NameMatch, PortInfo, Process,
+    ProcessStatus, TargetType,
 };
 use crate::error::{ProcError, Result};
 use clap::ValueEnum;
@@ -333,6 +333,8 @@ pub fn require_in_dir(
 ) -> Result<()> {
     match (in_dir, dir) {
         (Some(typed), Some(dir)) if !found_any && !dir.is_dir() => {
+            // the path as typed, with control characters written out
+            let typed = escape_control(typed);
             Err(ProcError::InvalidInput(if dir.exists() {
                 format!("Not a directory: {typed}")
             } else {
@@ -363,7 +365,7 @@ pub fn current_dir_for(path: &Path) -> Result<PathBuf> {
     std::env::current_dir().map_err(|err| {
         ProcError::InvalidInput(format!(
             "Cannot resolve '{}': the current directory no longer exists or can't be read ({err})",
-            path.display()
+            escape_control(&path.display().to_string())
         ))
     })
 }
