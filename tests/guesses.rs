@@ -2525,21 +2525,16 @@ struct Both {
 }
 
 impl Both {
-    /// The first of the first `stand_in::TRIES` candidates whose port is free
-    /// for the listener and that is still running, or `None`
-    fn start(candidates: &[stand_in::Candidate]) -> Option<Both> {
-        candidates
-            .iter()
-            .take(stand_in::TRIES)
-            .find_map(|candidate| {
-                let pid = candidate.pid;
-                if !stand_in::port_is_free(pid) {
-                    return None;
-                }
-                let b = Owned::start_on(pid)?;
-                let name = stand_in::name_of(pid)?;
-                Some(Both { pid, name, b })
-            })
+    /// `candidate` as the stand-in, with the listener on its port; `None` when
+    /// the port is taken or the candidate has ended
+    fn start(candidate: &stand_in::Candidate) -> Option<Both> {
+        let pid = candidate.pid;
+        if !stand_in::port_is_free(pid) {
+            return None;
+        }
+        let b = Owned::start_on(pid)?;
+        let name = stand_in::name_of(pid)?;
+        Some(Both { pid, name, b })
     }
 
     /// The note for the PID: what proc does with it, and what the port is,
@@ -2569,69 +2564,94 @@ fn notes(stderr: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The borrowed process ended during the check, so the test passes it over
+#[derive(Debug)]
+struct Gone;
+
+/// `proc <args>` naming the borrowed process `pid`, or `Gone` when it found
+/// nothing because that process has ended (exit 2, and `proc info` agrees). Any
+/// other result, a failure included, is the test's to judge
+fn run_borrowed(pid: u32, args: &[&str]) -> Result<(Option<i32>, String, String), Gone> {
+    let result = run(args);
+    if result.0 == Some(2) && stand_in::gone(pid) {
+        return Err(Gone);
+    }
+    Ok(result)
+}
+
 /// Rows 183 and 184: a number that is a live PID and a port another process
 /// holds. proc reads it as the PID, as always; `on` and the preview of a
-/// command that changes processes say what the port is, people only
+/// command that changes processes say what the port is, people only. A
+/// stand-in that ends mid-check is passed over for the next; where none lasts
+/// (none from 1024 to 65535, or all end, as in a build sandbox where every
+/// process is young), a partial check: a number with one reading gets no note
 #[test]
 fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
-    let candidates = stand_in::candidates();
-    let Some(both) = Both::start(&candidates) else {
-        // A partial check, where no process but the test's own has a PID that
-        // is a port (none from 1024 to 65535): a number with one reading gets
-        // no note. Candidates that all failed are not that case
-        assert!(
-            candidates.is_empty(),
-            "none of the first {} candidates could stand for the number: {candidates:?}",
-            stand_in::TRIES
-        );
-        proc_cli::err_println!("both readings: partial check, no PID from 1024 to 65535");
-        let own = Owned::start();
-        let pid = own.child.id().to_string();
-        for args in [vec!["on", &pid], vec!["kill", &pid, "--dry-run"]] {
-            let (code, _, stderr) = run(&args);
-            assert_eq!(code, Some(0), "{stderr}");
-            assert!(notes(&stderr).is_empty(), "{stderr}");
+    for candidate in stand_in::candidates().iter().take(stand_in::TRIES) {
+        let Some(both) = Both::start(candidate) else {
+            continue;
+        };
+        let (pid, name, b) = (both.pid, both.name.clone(), both.b.child.id());
+        match full_check(both) {
+            Ok(()) => {
+                proc_cli::err_println!(
+                    "both readings: full check, PID {pid} ({name}) and port :{pid} held by PID {b}"
+                );
+                return;
+            }
+            Err(Gone) => {
+                proc_cli::err_println!("both readings: PID {pid} ({name}) ended, passed over");
+            }
         }
-        return;
-    };
+    }
+    proc_cli::err_println!("both readings: partial check, no lasting PID from 1024 to 65535");
+    let own = Owned::start();
+    let pid = own.child.id().to_string();
+    for args in [vec!["on", &pid], vec!["kill", &pid, "--dry-run"]] {
+        let (code, _, stderr) = run(&args);
+        assert_eq!(code, Some(0), "{stderr}");
+        assert!(notes(&stderr).is_empty(), "{stderr}");
+    }
+}
+
+/// The checks of rows 183 and 184 on `both`; `Gone` when the borrowed process
+/// ends on the way
+fn full_check(both: Both) -> Result<(), Gone> {
     let a = both.pid.to_string();
     let note = both.note();
-    proc_cli::err_println!(
-        "both readings: full check, PID {a} ({}) and port :{a} held by PID {}",
-        both.name,
-        both.b.child.id()
-    );
+    let pid = both.pid;
+    let run = move |args: &[&str]| run_borrowed(pid, args);
 
     // row 183: `on` shows the PID's card, and the note
-    let (code, stdout, stderr) = run(&["on", &a]);
+    let (code, stdout, stderr) = run(&["on", &a])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains(&format!("(PID {a})")), "{stdout}");
     assert!(!stdout.contains("note:"), "{stdout}");
     assert_eq!(notes(&stderr), [note.as_str()], "{stderr}");
-    let (code, stdout, stderr) = run(&["on", &a, "--json"]);
+    let (code, stdout, stderr) = run(&["on", &a, "--json"])?;
     assert_eq!(code, Some(0), "{stderr}");
     let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
     assert_eq!(json["process"]["pid"], both.pid, "{json}");
     assert!(notes(&stderr).is_empty(), "{stderr}");
     // several targets: each card, and no note
     let port = format!(":{a}");
-    let (code, stdout, stderr) = run(&["on", &a, &port]);
+    let (code, stdout, stderr) = run(&["on", &a, &port])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains(&format!("(PID {a})")), "{stdout}");
     assert!(notes(&stderr).is_empty(), "{stderr}");
 
     // row 184: the dry run previews the PID, and says the other reading; with
     // --yes too, since a dry run asks nothing and shows the preview all the same
-    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run"]);
+    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run"])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains("Dry run: would kill 1 process"), "{stdout}");
     assert_eq!(notes(&stderr), [note.as_str()], "{stderr}");
-    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run", "--yes"]);
+    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run", "--yes"])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains("Dry run: would kill 1 process"), "{stdout}");
     assert_eq!(notes(&stderr), [note.as_str()], "{stderr}");
     for verb in ["stop", "freeze", "thaw", "unstick"] {
-        let (code, _, stderr) = run(&[verb, &a, "--dry-run"]);
+        let (code, _, stderr) = run(&[verb, &a, "--dry-run"])?;
         // freeze and thaw are not supported on Windows: no preview there
         let unsupported = cfg!(windows) && matches!(verb, "freeze" | "thaw");
         let expected = if unsupported {
@@ -2641,7 +2661,7 @@ fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
         };
         assert_eq!(notes(&stderr), expected, "{verb} {code:?}: {stderr}");
     }
-    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run", "--json"]);
+    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run", "--json"])?;
     assert_eq!(code, Some(0), "{stderr}");
     let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
     assert_eq!(json["processes"][0]["pid"], both.pid, "{json}");
@@ -2650,10 +2670,10 @@ fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
     // the listener by name, and the port itself: one reading each
     let name = stand_in::name_of(both.b.child.id()).expect("the listener runs");
     let dir = both.b.dir.path().to_string_lossy().into_owned();
-    let (code, _, stderr) = run(&["kill", &name, "--in", &dir, "--dry-run"]);
+    let (code, _, stderr) = run(&["kill", &name, "--in", &dir, "--dry-run"])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(notes(&stderr).is_empty(), "{stderr}");
-    let (code, stdout, stderr) = run(&["kill", &port, "--dry-run"]);
+    let (code, stdout, stderr) = run(&["kill", &port, "--dry-run"])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(
         stdout.contains(&format!("{}", both.b.child.id())),
@@ -2663,9 +2683,37 @@ fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
 
     // once nobody else holds the port, the number has one reading again
     drop(both.b);
-    let (code, _, stderr) = run(&["kill", &a, "--dry-run"]);
+    let (code, _, stderr) = run(&["kill", &a, "--dry-run"])?;
     assert_eq!(code, Some(0), "{stderr}");
     assert!(notes(&stderr).is_empty(), "{stderr}");
+    Ok(())
+}
+
+/// A stand-in that ends during the check is passed over, never a failure; a
+/// command that fails while the stand-in still runs is the test's to report
+#[test]
+fn a_borrowed_process_that_ends_is_passed_over() {
+    // a process of the test's own, ended before the check's first step
+    let ending = Owned::start();
+    let pid = ending.child.id();
+    let name = stand_in::name_of(pid).expect("it runs");
+    let both = Both {
+        pid,
+        name,
+        b: Owned::start(),
+    };
+    drop(ending);
+    assert!(matches!(full_check(both), Err(Gone)));
+    // not found while it runs (a guard rules it out): no Gone
+    let running = Owned::start();
+    let pid = running.child.id();
+    let typed = pid.to_string();
+    let found = run_borrowed(pid, &["on", &typed, "--by", "no-such-name"]);
+    assert!(matches!(found, Ok((Some(2), _, _))), "{found:?}");
+    // a process the test started is never borrowed (this says something when
+    // its PID is from 1024 to 65535, where it would otherwise be a candidate)
+    let candidates = stand_in::candidates();
+    assert!(candidates.iter().all(|c| c.pid != pid), "{candidates:?}");
 }
 
 /// Row 184 under `--yes`: no preview, so no note, and the number is the PID

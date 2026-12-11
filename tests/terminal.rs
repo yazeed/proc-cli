@@ -956,61 +956,39 @@ fn the_prompt_shows_the_whole_command_line() {
     assert!(!run.output.contains('…'), "{}", run.output);
 }
 
-/// A process the test did not start whose PID is a port number (see
-/// `stand_in`), owned by another user, with its name, and a listener the test
-/// owns on that port. The test answers no; were the answer read as yes, the
-/// system would still refuse to signal another user's process. `None` when no
-/// candidate works, and when the test runs as root, who may signal any process
+/// The candidates (see `stand_in`) owned by another user: the test answers
+/// no, and were the answer read as yes, the system would still refuse to
+/// signal another user's process. None when the test runs as root, who may
+/// signal any process
 #[cfg(unix)]
-fn other_users_stand_in() -> Option<(u32, String, Owned)> {
+fn other_users_candidates() -> Vec<stand_in::Candidate> {
     let me = nix::unistd::getuid();
     if me.is_root() {
-        return None;
+        return Vec::new();
     }
     stand_in::candidates()
         .into_iter()
         .filter(|candidate| candidate.uid.is_some_and(|uid| uid != me.as_raw()))
-        .take(stand_in::TRIES)
-        .find_map(|candidate| {
-            let pid = candidate.pid;
-            if !stand_in::port_is_free(pid) {
-                return None;
-            }
-            let b = Owned::try_listener(&["--port", &pid.to_string()]).ok()?;
-            Some((pid, stand_in::name_of(pid)?, b))
-        })
+        .collect()
 }
 
 /// On Windows `ps` gives no owner, so no process is known to be another user's
 #[cfg(windows)]
-fn other_users_stand_in() -> Option<(u32, String, Owned)> {
-    None
+fn other_users_candidates() -> Vec<stand_in::Candidate> {
+    Vec::new()
 }
 
-/// Row 184 at the question: when the PID typed is also a port another process
-/// holds, the note comes after the list and before the question, and the
-/// answer is about the PID alone. Where no other user's process can stand for
-/// the number (none found, running as root, Windows), a partial check: the
-/// question about a process of the test's own, with no note
-#[test]
-fn the_prompt_says_when_the_pid_is_another_process_s_port() {
-    let Some((pid, name, b)) = other_users_stand_in() else {
-        proc_cli::err_println!("prompt: partial check, no other user's process stands in");
-        let mut a = Owned::listener();
-        let run = answers_n(&["kill", &a.pid()], "Kill 1 process?", "Cancelled");
-        assert_ok(&run);
-        assert!(a.alive(), "answering n left it running");
-        let output = &run.output;
-        let list = output.find("process to kill:");
-        let question = output.find("Kill 1 process?");
-        assert!(list.is_some() && list < question, "{output}");
-        assert!(!output.contains("note:"), "{output}");
-        return;
-    };
-    proc_cli::err_println!(
-        "prompt: full check, PID {pid} ({name}), listener {}",
-        b.pid()
-    );
+/// The question about `candidate`'s PID, with a listener the test owns on that
+/// port, answered no: its name when checked, or why it was passed over (its
+/// port is taken, or it ended, which `proc info` confirms)
+fn prompt_check(candidate: &stand_in::Candidate) -> Result<String, &'static str> {
+    let pid = candidate.pid;
+    if !stand_in::port_is_free(pid) {
+        return Err("its port is taken");
+    }
+    let b = Owned::try_listener(&["--port", &pid.to_string()])
+        .map_err(|_| "its port can't be bound")?;
+    let name = stand_in::name_of(pid).ok_or("it ended")?;
     let held_by = stand_in::name_of(b.child.id()).expect("the listener runs");
     // on a terminal `note:` and the count in the headline are coloured, so the
     // words around them are looked for
@@ -1018,12 +996,21 @@ fn the_prompt_says_when_the_pid_is_another_process_s_port() {
         "{pid} is PID {pid} ({name}); port {pid} is :{pid}, held by {held_by} (PID {}): proc on :{pid}",
         b.pid()
     );
-    let run = answers_n(&["kill", &pid.to_string()], "Kill 1 process?", "Cancelled");
+    let script = [
+        Step::Expect("Kill 1 process?"),
+        Step::Send("n"),
+        Step::Expect("Cancelled"),
+    ];
+    let run = match try_run_in_pty(&["kill", &pid.to_string()], &script) {
+        Ok(run) => run,
+        Err(_) if stand_in::gone(pid) => return Err("it ended"),
+        Err(why) => panic!("{why}"),
+    };
+    // another user's process, which proc can't signal: gone, it ended itself
+    if stand_in::gone(pid) {
+        return Err("it ended");
+    }
     assert_ok(&run);
-    assert!(
-        stand_in::name_of(pid).is_some(),
-        "answering n left it running"
-    );
     let output = &run.output;
     let list = output.find("process to kill:");
     let said = output.find(&note);
@@ -1031,6 +1018,36 @@ fn the_prompt_says_when_the_pid_is_another_process_s_port() {
     assert!(list.is_some() && list < said && said < question, "{output}");
     let line = output.lines().find(|line| line.contains(&note));
     assert!(line.is_some_and(|line| line.contains("note:")), "{output}");
+    Ok(name)
+}
+
+/// Row 184 at the question: when the PID typed is also a port another process
+/// holds, the note comes after the list and before the question, and the
+/// answer is about the PID alone. A stand-in that ends mid-check is passed
+/// over; where none lasts (none found, all end, running as root, Windows), a
+/// partial check: the question about a process of the test's own, no note
+#[test]
+fn the_prompt_says_when_the_pid_is_another_process_s_port() {
+    for candidate in other_users_candidates().iter().take(stand_in::TRIES) {
+        let pid = candidate.pid;
+        match prompt_check(candidate) {
+            Ok(name) => {
+                proc_cli::err_println!("prompt: full check, PID {pid} ({name})");
+                return;
+            }
+            Err(why) => proc_cli::err_println!("prompt: PID {pid} passed over, {why}"),
+        }
+    }
+    proc_cli::err_println!("prompt: partial check, no lasting process of another user");
+    let mut a = Owned::listener();
+    let run = answers_n(&["kill", &a.pid()], "Kill 1 process?", "Cancelled");
+    assert_ok(&run);
+    assert!(a.alive(), "answering n left it running");
+    let output = &run.output;
+    let list = output.find("process to kill:");
+    let question = output.find("Kill 1 process?");
+    assert!(list.is_some() && list < question, "{output}");
+    assert!(!output.contains("note:"), "{output}");
 }
 
 #[test]

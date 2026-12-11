@@ -10,14 +10,16 @@
 #![allow(dead_code)]
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::process::Command;
 
-/// How many candidates a test tries before it gives up. A candidate fails when
-/// its port is taken (36 of the 65,535 ports had a listener on the Mac this was
-/// written on, on 2026-12-10: about one in 1,800) or when it ends between the
-/// listing and the test (the candidates come oldest first, running for hours or
-/// days). Five failures in a row are then not chance but something to report,
-/// such as binds being refused
+/// How many candidates a test tries before it falls back to its partial check.
+/// A candidate is passed over when its port is taken (36 of the 65,535 ports
+/// had a listener on the Mac this was written on, on 2026-12-10: about one in
+/// 1,800) or when it ends during the test. The candidates come oldest first,
+/// running for hours or days on a desktop; in a build sandbox (the Nix job)
+/// every process is young, and five that all end mid-test say the machine has
+/// no lasting stand-in, which the partial check is for
 pub const TRIES: usize = 5;
 
 /// A process that may stand for the number
@@ -41,17 +43,27 @@ fn proc_json(args: &[&str]) -> (Option<i32>, Value) {
 }
 
 /// The live processes whose PID is from 1024 to 65535 (ports below 1024 only
-/// root may bind on Linux and the BSDs), other than the test itself and the
-/// processes proc runs under, oldest first
+/// root may bind on Linux and the BSDs), other than the test itself, the
+/// processes it started (other tests' listeners, which end with their test)
+/// and the processes proc runs under, oldest first
 pub fn candidates() -> Vec<Candidate> {
     let (_, list) = proc_json(&["list"]);
     let owners = owners_and_ages();
     let own = std::process::id();
-    let mut found: Vec<(Option<u64>, Candidate)> = list["processes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|p| p["runs_proc"] != Value::Bool(true))
+    let processes = list["processes"].as_array().cloned().unwrap_or_default();
+    let parents: HashMap<u64, u64> = processes
+        .iter()
+        .filter_map(|p| Some((p["pid"].as_u64()?, p["parent_pid"].as_u64()?)))
+        .collect();
+    // up the parents to the test; a chain longer than any process tree is a loop
+    let started_by_test = |p: &Value| {
+        std::iter::successors(p["parent_pid"].as_u64(), |pid| parents.get(pid).copied())
+            .take(64)
+            .any(|pid| pid == u64::from(own))
+    };
+    let mut found: Vec<(Option<u64>, Candidate)> = processes
+        .iter()
+        .filter(|p| p["runs_proc"] != Value::Bool(true) && !started_by_test(p))
         .filter_map(|p| {
             let pid = u32::try_from(p["pid"].as_u64()?).ok()?;
             let (uid, age) = owners
@@ -103,6 +115,14 @@ pub fn name_of(pid: u32) -> Option<String> {
     (info["found_count"] == 1)
         .then(|| info["processes"][0]["name"].as_str().map(str::to_string))
         .flatten()
+}
+
+/// Whether `pid` has ended: `proc info` finds no such process (exit 2,
+/// `not_found`). A test whose step failed asks this before it blames proc: a
+/// borrowed process may end at any time, and the test then passes it over
+pub fn gone(pid: u32) -> bool {
+    let (code, info) = proc_json(&["info", &pid.to_string()]);
+    code == Some(2) && info["reason"] == "not_found"
 }
 
 /// Whether nothing listens on `port`, as proc sees it (`on` exits 2)
