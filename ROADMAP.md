@@ -40,12 +40,6 @@ Decided with the convention for guesses; 2.6.0 prints a notice on each spelling 
 
 PHILOSOPHY.md's "Easy for People, Complete for Programs" (added in 2.3.0) is the bar every command meets in this release, at 100%. An audit of every command and every shape (results, previews, prompts, receipts, errors) checks the default output answers first, in words, fits the terminal and shows everything with `-v`, and checks the JSON is stable, complete enough to decide without a second call, leaves an unknown value out instead of faking it, and carries facts, never instructions. Each gap it finds is fixed here or, where fixing it breaks a 2.x script, joins this list. The JSON-name changes above are part of it.
 
-## Decided: after the 2.5.0 tag
-
-### The FreeBSD port keeps our changes once it is in the tree
-
-`update-port.sh` builds from `pkg/freebsd/` while the port waits for a committer, but from the ports tree's own port once it is committed, so a change made in `pkg/freebsd/` would then be left out of the update, as 2.5.0's man pages were from pkgsrc's (CHANGELOG, 2.5.0's "The NetBSD update carries this repository's package changes"). When the port is committed, it gets pkgsrc's rule: the update ends at this repository's files, and stops if the tree's port changed since the last update was sent.
-
 ## Decided, not yet scheduled
 
 ### A convention for guesses
@@ -219,12 +213,12 @@ Not planned: Solaris (no sysinfo support, few users and a closed source base), C
 Each of these puts proc-cli one command away for people who don't use the channels proc-cli has today. nixpkgs is decided (see "Nix as an official install method: the nixpkgs package" above: `nix run nixpkgs#proc-cli` once merged). PyPI shipped in 2.3.0 (see the CHANGELOG). The rest, in this order:
 
 1. **winget**, the package manager that ships with Windows (`winget install yazeed.proc-cli`). The first version is one hand-written pull request, microsoft/winget-pkgs#469298, which has passed winget's validation, install test and antivirus scan; after a moderator merges it, release.yml's "Update winget" job submits each release.
-2. **The BSDs' own package systems and CPUs:** the FreeBSD port (`pkg install proc-cli`, `pkg/freebsd/`) is filed as FreeBSD bug 300492 and waits for a ports committer; it goes through FreeBSD's review, so proc-cli can't publish it itself. ARM64 binaries for both would build like the x86_64 ones, natively in an ARM64 VM (vmactions takes an `arch`; untried).
+2. **ARM64 binaries for the BSDs:** FreeBSD and NetBSD each have proc-cli in their own package system now (the FreeBSD port since 2026-12-11, pkgsrc since 2026-11-04), but the release binaries that `install.sh`, npm and cargo-binstall download are x86_64 only. ARM64 ones would build like the x86_64 ones, natively in an ARM64 VM (vmactions takes an `arch`; untried).
 3. **homebrew-core**, later: `brew install proc` with no tap, and Linuxbrew. A new formula needs 75 stars when someone else submits it, 225 when the repo's owner does (or 30 / 90 forks or watchers), and must build from source with a `livecheck`. The repo had 62 stars when this was written.
 
 **Official Debian, revisited once the repository passes 1,000 stars.** proc-cli's own signed apt repository (https://proc-cli.com/apt) already gives Debian and Ubuntu users every release the day it ships. Being in Debian's archive, so `apt install proc-cli` works with nothing added, costs more than it gives today: Debian builds proc-cli from its own packaged crates, not `Cargo.lock` (five of proc-cli's direct dependencies are at other versions there, so each release would need patches); a Debian Developer has to sponsor it through an intent-to-package bug and the new-package queue (weeks to months); and Debian stable then keeps one version for a year or more. At 1,000 stars, look again: whether someone in Debian's Rust team would sponsor or co-maintain it, and how far Debian's crate versions are from proc-cli's.
 
-**Feature test:** install, not a feature; it makes the common case (getting proc-cli) one command on each platform. **Open:** when winget's moderator and a FreeBSD ports committer take the submissions.
+**Feature test:** install, not a feature; it makes the common case (getting proc-cli) one command on each platform. **Open:** when winget's moderator takes the submission.
 
 ## Proposed changes to PHILOSOPHY.md
 

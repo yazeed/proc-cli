@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **NixOS has proc-cli.** The nixos-unstable channel took it in its 2026-11-17 update (at 2.4.0), so the install page now says NixOS has it there rather than that it would arrive with the channel's next update. Nothing changed in proc
 
+- **FreeBSD has proc-cli: `sysutils/proc-cli` is in the ports tree.** A ports committer committed it on 2026-12-11 at 2.5.0 ([bug 300492](https://bugs.freebsd.org/bugzilla/show_bug.cgi?id=300492)). The install page and the README list it: from a ports tree on the main branch now, and `pkg install proc-cli` once FreeBSD's build servers make the package. Nothing changed in proc
+
+- **The FreeBSD update carries this repository's port changes.** With the port in the tree, the release's `update-freebsd` job would have built each update from the tree's copy, changing only the version, the crate list and the checksums, so a change made in `pkg/freebsd/` would have been left out, as 2.5.0's man pages were at first from pkgsrc's. `update-port.sh` now puts this repository's `Makefile` and `pkg-descr` in the tree's port, and stops if the tree's two files have changed since the last update was sent (the job reads that from the release's `chore: package files` commit), so a committer's change is never undone. `PORTREVISION` is left out of that check: FreeBSD raises it on every Rust port when `lang/rust` moves. Nothing changed in proc
+
 ### Deprecated
 
 - **Four short spellings the next major release changes.** They all still work as they do today throughout 2.x, and each prints a single `note:` on stderr naming the spelling to use, in human output only (no note under `--json`, none for the long spelling, none after `--`):

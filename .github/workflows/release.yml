@@ -974,7 +974,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # The whole history, to find what was sent for the ports tree's version
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       # The tarball sits in the workspace, which is copied into the VM
       - name: Version
@@ -989,6 +992,27 @@ jobs:
             echo "PROC_SOURCE=$GITHUB_WORKSPACE/proc-source.tar.gz" >> "$GITHUB_ENV"
           fi
 
+      # The Makefile and pkg-descr sent for the version the ports tree has,
+      # from the release commit that wrote them (chore: package files for
+      # vX.Y.Z): update-port.sh stops if the tree's differ, so a committer's
+      # change there is never undone. Not needed while the port is new
+      - name: What was sent for the ports tree's version
+        run: |
+          code=$(curl -sS -o tree-Makefile -w '%{http_code}' https://cgit.freebsd.org/ports/plain/sysutils/proc-cli/Makefile)
+          case "$code" in
+            404) echo "FREEBSD_BASE=" >> "$GITHUB_ENV"; echo "the port is not in the ports tree"; exit 0 ;;
+            200) ;;
+            *) echo "::error::cgit answered $code for the port's Makefile"; exit 1 ;;
+          esac
+          tree=$(sed -n 's/^DISTVERSION=[[:space:]]*//p' tree-Makefile)
+          rm tree-Makefile
+          commit=$(git log -1 --format=%H --grep="^chore: package files for v$tree\$" origin/main)
+          [ -n "$commit" ] || { echo "::error::no 'chore: package files for v$tree' commit on main"; exit 1; }
+          mkdir freebsd-base
+          for f in Makefile pkg-descr; do git show "$commit:pkg/freebsd/$f" > "freebsd-base/$f"; done
+          echo "FREEBSD_BASE=$GITHUB_WORKSPACE/freebsd-base" >> "$GITHUB_ENV"
+          echo "the ports tree has $tree, sent in $commit"
+
       # pkg's latest branch: the ports tree's main branch wants its Rust, and
       # quarterly's is older (2.3.0: 1.99.1 against 1.98.1). FreeBSD 15 names
       # its package repository FreeBSD-ports, so that is the one moved to
@@ -1001,7 +1025,7 @@ jobs:
           release: "15.1"
           cpu: 4
           mem: 8192
-          envs: VERSION PROC_SOURCE
+          envs: VERSION PROC_SOURCE FREEBSD_BASE
           prepare: |
             mkdir -p /usr/local/etc/pkg/repos
             printf 'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/latest", mirror_type: "srv" }\n' > /usr/local/etc/pkg/repos/FreeBSD.conf

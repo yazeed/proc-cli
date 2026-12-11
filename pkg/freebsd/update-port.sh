@@ -5,7 +5,14 @@
 #   pkg/freebsd/update-port.sh VERSION OUT_DIR
 # OUT_DIR gets proc-cli-VERSION-freebsd.patch and `kind`: "new" while the
 # port is not in the tree (the patch adds it, with its SUBDIR line), "update"
-# once it is (the patch moves the tree's port to VERSION). Runs as root on
+# once it is (the patch moves the tree's port to VERSION). An update starts
+# from the port in the tree and ends at this repository's Makefile and
+# pkg-descr, so changes made here reach FreeBSD. FREEBSD_BASE names a
+# directory with the Makefile and pkg-descr sent for the version the tree
+# has: if the tree's differ from those, a committer changed them, and the
+# script stops rather than undo it (bring the change into pkg/freebsd/ first).
+# PORTREVISION is not compared: FreeBSD raises it on every Rust port when
+# lang/rust moves, and a new DISTVERSION drops it. Runs as root on
 # FreeBSD with git, portlint and the rust package from pkg's latest branch,
 # which matches the lang/rust of the ports tree's main branch. The release's
 # update-freebsd job runs it in a vmactions VM; PORTS names an existing tree
@@ -21,6 +28,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 ports=${PORTS:-/usr/ports}
 port=$ports/sysutils/proc-cli
 files="Makefile Makefile.crates distinfo pkg-descr"
+# Written here; Makefile.crates and distinfo are generated below
+ours="Makefile pkg-descr"
 # The framework finds its makefiles through PORTSDIR (default /usr/ports)
 # DEVELOPER=yes makes stage-qa run all its checks
 export BATCH=yes DEVELOPER=yes LC_ALL=C PORTSDIR="$ports"
@@ -31,10 +40,17 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 [ -e "$ports/.git" ] || git clone --quiet --depth 1 https://git.FreeBSD.org/ports.git "$ports"
 
-# A committed port is the tree's own, which a committer may have changed;
-# until then it is ours
+# A committed port must still be what was sent for its version, so starting
+# from this repository's files undoes no committer's change
 if [ -d "$port" ]; then
     kind=update
+    base=${FREEBSD_BASE:?FREEBSD_BASE names the Makefile and pkg-descr sent for the version the ports tree has}
+    for f in $ours; do
+        if ! grep -v '^PORTREVISION=' "$port/$f" | diff -u "$base/$f" - >&2; then
+            fail "the ports tree's $f differs from the one sent for its version (above): bring that change into pkg/freebsd/$f, then run this again"
+        fi
+    done
+    for f in $ours; do cp "$here/$f" "$port/"; done
 else
     kind=new
     mkdir "$port"
