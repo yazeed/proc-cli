@@ -7,7 +7,7 @@
 
 use crate::core::guesses::{miss_hint, shape_of, target_hint, PortReading, Shape};
 use crate::core::port::{parse_port, PortInfo, UnseenPort};
-use crate::core::{Ancestor, Ancestors, NameLookup, NameMatch, Process};
+use crate::core::{escape_control, Ancestor, Ancestors, NameLookup, NameMatch, Process};
 use crate::error::{command_line_hint, ProcError, Result};
 
 /// Resolved target type
@@ -202,11 +202,15 @@ const COMMA_SPLIT_ARGS: &[(&str, &str)] = &[
 ];
 
 /// A word as a shell would need it typed: quoted when it holds anything but
-/// plain characters, so the notice's example can be pasted as it stands.
+/// plain characters, so the notice's example can be pasted as it stands. A
+/// control character is written out (`\x1b`), never echoed: every tip and
+/// notice that repeats a typed word is built here, so none can move the cursor
+/// or recolour the terminal.
 pub(crate) fn shell_word(word: &str) -> String {
+    let word = escape_control(word);
     let plain = |c: char| c.is_ascii_alphanumeric() || ":._-/@%+=".contains(c);
     if !word.is_empty() && word.chars().all(plain) {
-        word.to_string()
+        word.into_owned()
     } else {
         format!("'{}'", word.replace('\'', "'\\''"))
     }
@@ -620,6 +624,17 @@ mod tests {
         assert_eq!(shell_word("my app"), "'my app'");
         assert_eq!(shell_word("it's"), r"'it'\''s'");
         assert_eq!(shell_word(""), "''");
+    }
+
+    /// A control character is written out, never echoed: the word is quoted
+    /// with it escaped, so a line a script passed in cannot move the cursor
+    #[test]
+    fn shell_words_never_hold_a_control_character() {
+        assert_eq!(shell_word("a\u{1b}[31mb"), r"'a\x1b[31mb'");
+        assert_eq!(shell_word("a\nb"), r"'a\nb'");
+        assert_eq!(shell_word("a\u{202e}b"), r"'a\u{202e}b'");
+        // what needs no escape is as it was
+        assert_eq!(shell_word("naïve"), "'naïve'");
     }
 
     #[test]

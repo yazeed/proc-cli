@@ -275,8 +275,8 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 
 | Typed | From | Answer |
 |---|---|---|
-| `proc fuser` | `fuser -k 3000/tcp` | tip: what holds port 3000, killed and checked free: `proc free :3000` |
-| `proc kill-port` | `kill-port 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000` |
+| `proc fuser` | `fuser -k 3000/tcp` | tip: what holds port 3000, killed and checked free: `proc free :3000`. `-k` (`--kill`) and `-v` (`--verbose`) are read; any other flag (a signal like `-HUP`, `-s`): no tip |
+| `proc kill-port` | `kill-port 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000`. `--port` and `--method` are read; any other flag (`--verbose`): no tip |
 | `proc killall` | `killall node` | tip: every process named node, sent TERM like killall: `proc stop node` (`proc kill node` sends KILL). The signal typed is read: `-9` is `proc kill node`, `-STOP` is `proc freeze node`, `-CONT` is `proc thaw node`, any other (`-HUP`): no tip |
 | `proc pkill` | `pkill -f node` | tip: `pkill node`: every process named node, sent TERM like pkill: `proc stop node` (`proc kill node` sends KILL); `pkill -f node`: node anywhere in the command line: `proc stop node --cmd` (`proc kill node --cmd` sends KILL). The signal typed is read as for `killall` |
 | `proc what` | `what :3000` | tip: a port (`what :3000`): what is on port 3000: `proc on :3000`; a bare number (`what 3000`) names both readings: port 3000 is `proc on :3000`, PID 3000 is `proc on 3000` |
@@ -337,15 +337,16 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | `proc list -Name` | `ps -Name node` | tip: a name is a target: `proc list node`. Only `-Name` and `-NAME` reach this row; lowercase `-name` after `ps` or `list` is read by clap as `-n ame` and fails plain |
 | `proc list -Id` | `ps -Id 1234` | tip: a PID is a target: `proc info 1234`. Any other parameter: no tip |
 | `proc kill --all` | `kill --all node` | tip: a name already matches every process named node: `proc kill node --dry-run` lists them |
-| `proc kill -f` | `pkill -f node` | tip: matching the whole command line (pkill -f) is `--cmd` in proc-cli: `proc kill node --cmd` |
+| `proc kill -f` | `pkill -f node` | tip: matching the whole command line (pkill -f) is `--cmd` in proc-cli: `proc kill node --cmd`. Any other flag (a signal like `-HUP`): no tip |
 | `proc by -f` | `pgrep -f node` | tip: matching the whole command line (pgrep -f) is `--cmd` in proc-cli: `proc by node --cmd` |
-| `proc kill -KILL` | `kill -KILL 1` | tip: `proc kill` always sends KILL: `proc kill node` |
-| `proc kill -s` | `kill -s KILL 1` | tip: the signal is read: KILL or 9: `--signal` takes only KILL, and `proc kill` always sends KILL: `proc kill node`; TERM or 15: `proc kill` always sends KILL, TERM is `proc stop node` (or `proc kill node --graceful`); STOP: `proc freeze node`; CONT: `proc thaw node`; any other (`HUP`): no tip |
-| `proc kill -STOP` | `kill -STOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes) |
-| `proc kill -SIGSTOP` | `kill -SIGSTOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes) |
-| `proc kill -CONT` | `kill -CONT 1` | tip: resuming is thaw: `proc thaw 1234` |
-| `proc kill -SIGCONT` | `kill -SIGCONT 1` | tip: resuming is thaw: `proc thaw 1234` |
-| `proc kill --force` | `kill --force 1` | tip: `proc kill` always forces (KILL): `proc kill node` |
+| `proc kill -KILL` | `kill -KILL 1` | tip: `proc kill` always sends KILL: `proc kill node`. A second signal or any other flag (`-s HUP`, `-u root`): no tip, and no flag's value is read as a target |
+| `proc kill -SIGKILL` | `kill -SIGKILL 1` | tip: `proc kill` always sends KILL: `proc kill node`, as `-KILL` says |
+| `proc kill -s` | `kill -s KILL 1` | tip: the signal is read: KILL or 9: `--signal` takes only KILL, and `proc kill` always sends KILL: `proc kill node`; TERM or 15: `proc kill` always sends KILL, TERM is `proc stop node` (or `proc kill node --graceful`); STOP: `proc freeze node`; CONT: `proc thaw node`; any other (`HUP`): no tip. Any other flag on the line (`-u root`): no tip |
+| `proc kill -STOP` | `kill -STOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes). Any other flag (`-u root`, a second signal): no tip |
+| `proc kill -SIGSTOP` | `kill -SIGSTOP 1` | tip: pausing is freeze: `proc freeze 1234` (`proc thaw 1234` resumes). Any other flag: no tip |
+| `proc kill -CONT` | `kill -CONT 1` | tip: resuming is thaw: `proc thaw 1234`. Any other flag: no tip |
+| `proc kill -SIGCONT` | `kill -SIGCONT 1` | tip: resuming is thaw: `proc thaw 1234`. Any other flag: no tip |
+| `proc kill --force` | `kill --force 1` | tip: `proc kill` always forces (KILL): `proc kill node`. Any other flag (a signal like `-HUP`): no tip |
 | `proc stop --force` | `stop --force node` | tip: stop already forces: KILL follows after `--timeout` (10 s); KILL now is `proc kill node`, sooner is `--timeout 2` |
 | `proc stop -9` | `stop -9 node` | tip: stop sends TERM, then KILL after `--timeout`; KILL now is `proc kill node` |
 | `proc stop -s` | `kill -s TERM 1` | tip: the signal flag is `-S` (`--signal`): `proc stop node -S TERM` |

@@ -93,9 +93,67 @@ const ROWS: &[Row] = &[
         ..BASE
     },
     Row {
+        n: 20, // tldr's long spelling of -k
+        args: &["fuser", "--kill", "3000/tcp"],
+        says: &["what holds port 3000, killed and checked free: proc free :3000"],
+        never: &["'unstick'", "'for'"],
+        ..BASE
+    },
+    Row {
+        n: 20, // -v is a flag fuser's page has
+        args: &["fuser", "-v", "-k", "3000/tcp"],
+        says: &["what holds port 3000, killed and checked free: proc free :3000"],
+        never: &["'unstick'", "'for'"],
+        ..BASE
+    },
+    Row {
+        n: 21, // and -v alone reads
+        args: &["fuser", "--verbose", "3000/tcp"],
+        says: &["what holds port 3000: proc on :3000"],
+        never: &["'unstick'", "'for'", "proc free"],
+        ..BASE
+    },
+    Row {
+        n: 20, // a signal is a flag the entry does not read: HUP must not end in KILL
+        args: &["fuser", "-k", "-HUP", "3000/tcp"],
+        never: &["tip:", "Try:", "proc free", "proc on"],
+        ..BASE
+    },
+    Row {
+        n: 20,
+        args: &["fuser", "-k", "-TERM", "3000/tcp"],
+        never: &["tip:", "Try:", "proc free", "proc on"],
+        ..BASE
+    },
+    Row {
+        n: 20, // -s is fuser's silent flag, not read
+        args: &["fuser", "-k", "-s", "3000/tcp"],
+        never: &["tip:", "Try:", "proc free", "proc on"],
+        ..BASE
+    },
+    Row {
+        n: 21, // another flag with no -k: no reading either
+        args: &["fuser", "-n", "tcp", "3000/tcp"],
+        never: &["tip:", "Try:", "proc free", "proc on"],
+        ..BASE
+    },
+    Row {
         n: 22,
         args: &["kill-port", "3000"],
         says: &["what holds port 3000, killed and checked free: proc free :3000"],
+        never: &["'kill'", "'info'", "'list'"],
+        ..BASE
+    },
+    Row {
+        n: 22, // a flag kill-port does not have on its page: no tip
+        args: &["kill-port", "3000", "--verbose"],
+        never: &["tip:", "Try:", "proc free"],
+        ..BASE
+    },
+    Row {
+        n: 24, // the value attached to the flag reads as it does apart
+        args: &["kill-port", "3000", "--method=udp"],
+        says: &["proc free :3000; proc sees TCP ports only"],
         never: &["'kill'", "'info'", "'list'"],
         ..BASE
     },
@@ -992,17 +1050,38 @@ const ROWS: &[Row] = &[
         ..INVALID
     },
     Row {
-        n: 99, // another signal: stop's -S where stop takes it (a Unix test below)
+        n: 99, // another signal: no spelling of it, and none that ends in KILL
         args: &["kill", "--signal", "HUP", "{name}", "--dry-run"],
-        says: &["proc kill always sends KILL"],
-        never: &["note:", "--graceful"],
+        says: &["Invalid input: proc kill always sends KILL"],
+        never: &["note:", "--graceful", "stop", "-S", "proc freeze"],
         ..INVALID
     },
     Row {
-        n: 99, // a number every Unix shares is stop's too (a Unix test below)
+        n: 99, // a number every Unix shares: the same
         args: &["kill", "--signal", "2", "{name}", "--dry-run"],
         says: &["Invalid input: proc kill always sends KILL"],
-        never: &["note:", "--graceful"],
+        never: &["note:", "--graceful", "stop", "-S", "proc freeze"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // STOP is freeze, as `kill -s STOP` says
+        args: &["kill", "--signal", "STOP", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; pausing is freeze: proc freeze {name} (proc thaw {name} resumes)"],
+        never: &["note:", "--graceful", "proc stop", "-S"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // in any case, with SIG
+        args: &["kill", "{name}", "--signal", "sigstop", "--dry-run"],
+        says: &["proc kill always sends KILL; pausing is freeze: proc freeze {name} (proc thaw {name} resumes)"],
+        never: &["note:", "--graceful", "proc stop", "-S"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // CONT is thaw
+        args: &["kill", "--signal", "CONT", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; resuming is thaw: proc thaw {name}"],
+        never: &["note:", "--graceful", "proc stop", "-S"],
         ..INVALID
     },
     Row {
@@ -1959,6 +2038,69 @@ const ROWS: &[Row] = &[
         n: 266,
         args: &["kill", "-s", "USR1", "1234", "--dry-run"],
         never: &["tip:", "Try:"],
+        ..BASE
+    },
+    // A second signal, or any flag a kill row does not read, leaves the line
+    // without a tip: a HUP must not end in KILL, and a flag's value is no target
+    Row {
+        n: 266,
+        args: &["kill", "-f", "-HUP", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "--cmd", "proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266, // the other order
+        args: &["kill", "-HUP", "-f", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "--cmd", "proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "--force", "-HUP", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "always forces", "proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-KILL", "-s", "HUP", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "always sends KILL", "proc kill HUP", "proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-STOP", "-u", "root", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "proc freeze"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-SIGCONT", "-u", "dev", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "proc thaw"],
+        ..BASE
+    },
+    Row {
+        n: 266, // -s reads its own value only: another flag is not read
+        args: &["kill", "-s", "STOP", "-u", "root", "1234", "--dry-run"],
+        never: &["tip:", "Try:", "proc freeze"],
+        ..BASE
+    },
+    Row {
+        n: 266, // proc's own flags are known
+        args: &["kill", "-STOP", "1234", "--dry-run", "--yes"],
+        says: &["pausing is freeze: proc freeze 1234 (proc thaw 1234 resumes)"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 92, // -SIGKILL is -KILL
+        args: &["kill", "-SIGKILL", "node", "--dry-run"],
+        says: &["proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 92, // with a flag the row does not read
+        args: &["kill", "-SIGKILL", "-f", "node", "--dry-run"],
+        never: &["tip:", "Try:", "always sends KILL", "proc kill node"],
         ..BASE
     },
     Row {
@@ -3263,31 +3405,35 @@ fn every_help_hides_working_spellings() {
     assert!(!man.contains("as other tools spell it"));
 }
 
-/// Another signal is `proc stop -S` where stop takes it, which Windows doesn't
-#[cfg(unix)]
+/// A signal other than KILL and TERM is refused with the one fact that
+/// `proc kill` sends KILL, and with no command that ends in KILL: `proc stop -S`
+/// kills what outlives its timeout, and a HUP or a pause never ends. STOP and
+/// CONT are the signal table's `freeze` and `thaw`, as `kill -s` says
 #[test]
-fn another_signal_is_stops_when_stop_takes_it() {
-    let out = proc_cmd()
-        .args(["kill", "--signal", "HUP", "node", "--dry-run"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(4), "{stderr}");
-    assert!(
-        stderr.contains("proc kill always sends KILL; another signal is proc stop node -S HUP"),
-        "{stderr}"
-    );
-    // stop takes 2 now, so it is stop's spelling; 10 it still refuses
-    let out = proc_cmd()
-        .args(["kill", "--signal", "2", "node", "--dry-run"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(4), "{stderr}");
-    assert!(
-        stderr.contains("proc kill always sends KILL; another signal is proc stop node -S 2"),
-        "{stderr}"
-    );
+fn another_signal_names_no_command_that_ends_in_kill() {
+    let said = |signal: &str| {
+        let out = proc_cmd()
+            .args(["kill", "--signal", signal, "node", "--dry-run"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(4), "{signal}: {stderr}");
+        stderr
+    };
+    for signal in ["HUP", "2", "INT", "USR1", "sighup", "1"] {
+        let stderr = said(signal);
+        assert!(
+            stderr.contains("Invalid input: proc kill always sends KILL"),
+            "{stderr}"
+        );
+        for never in ["proc stop", "-S", "freeze", "thaw", "another signal"] {
+            assert!(!stderr.contains(never), "{signal}: {stderr}");
+        }
+    }
+    assert!(said("STOP").contains(
+        "proc kill always sends KILL; pausing is freeze: proc freeze node (proc thaw node resumes)"
+    ));
+    assert!(said("CONT").contains("proc kill always sends KILL; resuming is thaw: proc thaw node"));
 }
 
 /// `stop --signal` refuses the numbers it does not take, with the name to write; the refusal is the same with and without `--dry-run`, and
@@ -3574,6 +3720,51 @@ fn a_leading_port_with_json_reports_on() {
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{json}");
     assert_eq!(json["action"], "on", "{json}");
+}
+
+/// `proc :3000 --help` is the help of `on`, with either spelling of the flag:
+/// the port is rewritten to the command, and the help is not a lookup
+#[test]
+fn a_leading_port_with_help_is_the_help_of_on() {
+    for flag in ["--help", "-h"] {
+        let out = proc_cmd().args([":3000", flag]).output().unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{flag}: {stderr}");
+        assert!(stdout.contains("Usage: proc on"), "{flag}: {stdout}");
+        assert!(!stderr.contains("note:"), "{flag}: {stderr}");
+    }
+}
+
+/// A control character in a typed word never reaches a tip raw: the tip
+/// writes it as `\x1b`, so a name from a script cannot move the cursor or
+/// recolour the terminal. Every tip that echoes a word goes through one place
+#[test]
+fn a_control_character_in_a_typed_word_is_escaped_in_the_tip() {
+    let word = "a\u{1b}[31mb";
+    for line in [
+        vec!["pgrep", word],
+        vec!["pkill", word, "--dry-run"],
+        vec!["killall", word, "--dry-run"],
+        vec!["grep", word],
+        vec!["find", word],
+        vec!["show", word],
+        vec!["pause", word],
+        vec!["procs", word],
+        vec!["kill", "-f", word, "--dry-run"],
+    ] {
+        let out = proc_cmd().args(&line).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!stderr.contains('\u{1b}'), "{line:?}: {stderr:?}");
+        assert!(stderr.contains("a\\x1b[31mb"), "{line:?}: {stderr:?}");
+        // and under --json the document still parses, with the same escape
+        let mut json_line = line.clone();
+        json_line.push("--json");
+        let out = proc_cmd().args(&json_line).output().unwrap();
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let said = json["error"].as_str().expect("an error text");
+        assert!(!said.contains('\u{1b}'), "{json_line:?}: {said:?}");
+    }
 }
 
 /// The rewrite never runs a value validation refuses: `:99999` is clap's

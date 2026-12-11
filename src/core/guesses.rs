@@ -318,6 +318,7 @@ pub const GUESSES: &[Guess] = &[
     flag("by", "-f", "pgrep -f node", whole_command_line),
     // Signals
     flag("kill", "-KILL", "kill -KILL 1", kill_signal_name),
+    flag("kill", "-SIGKILL", "kill -SIGKILL 1", kill_signal_name),
     flag("kill", "-s", "kill -s KILL 1", kill_s),
     flag("kill", "-STOP", "kill -STOP 1", kill_stop),
     flag("kill", "-SIGSTOP", "kill -SIGSTOP 1", kill_stop),
@@ -446,15 +447,21 @@ fn tcp_only(context: &Context) -> &'static str {
 }
 
 /// Whether the line has a flag other than the ones given and proc's own
-/// `--json` and `--dry-run`: a flag this tip cannot read changes what the line
-/// meant, so the tip says nothing. A cluster of short flags is read as its
-/// letters: `-fl` is known when `-f` and `-l` are
+/// `--json` and `--dry-run`, typed before the matched token or after it: a flag
+/// this tip cannot read changes what the line meant, so the tip says nothing.
+/// A cluster of short flags is read as its letters (`-fl` is known when `-f`
+/// and `-l` are), and `--flag=value` is the flag
 fn has_other_flag(context: &Context, known: &[&str]) -> bool {
     let known_letter = |letter: char| known.iter().any(|flag| *flag == format!("-{letter}"));
-    context.args.iter().any(|arg| {
+    context.before.iter().chain(context.args).any(|arg| {
+        let name = if arg.starts_with("--") {
+            arg.split('=').next().unwrap_or(arg)
+        } else {
+            arg.as_str()
+        };
         arg.starts_with('-')
-            && !known.contains(&arg.as_str())
-            && !is_proc_flag(arg)
+            && !known.contains(&name)
+            && !is_proc_flag(name)
             && !cluster_letters(arg).is_some_and(|letters| letters.chars().all(known_letter))
     })
 }
@@ -528,14 +535,20 @@ fn about(context: &Context) -> String {
 }
 
 /// `fuser 3000/tcp`, `fuser -k 3000/tcp`, `fuser /etc/hosts`. The port form is
-/// read first; a file is read only with the flags `fuser` has on tldr's page:
-/// `-k` or `-m` with a file gets no tip
+/// read first, with the flags tldr's page gives it, `-k` (`--kill`) and `-v`
+/// (`--verbose`): a signal (`-HUP`), `-s` or any other flag gets no tip, since
+/// it changes what the line meant and `proc free` kills. A file is read only
+/// with the flags `fuser` has on tldr's page: `-k` or `-m` with a file gets no
+/// tip
 fn fuser(context: &Context) -> String {
     let Some(port) = context.port() else {
         return fuser_file(context);
     };
+    if has_other_flag(context, &["-k", "--kill", "-v", "--verbose"]) {
+        return String::new();
+    }
     let tcp_only = tcp_only(context);
-    if context.has("-k") {
+    if context.short('k') || context.has("--kill") {
         format!("what holds port {port}, killed and checked free: proc free :{port}{tcp_only}")
     } else {
         format!("what holds port {port}: proc on :{port}{tcp_only}")
@@ -572,8 +585,13 @@ fn file_open(file: &str, pids: bool) -> String {
     format!("what has a file open: proc for {}{pids}", shell_word(file))
 }
 
-/// `kill-port 3000 4000`, `kill-port 3000 --method udp`
+/// `kill-port 3000 4000`, `kill-port 3000 --method udp`: a flag the tool's page
+/// does not have (`--verbose`) gets no tip. `portview kill 3000 --force` is read
+/// the same
 fn kill_port(context: &Context) -> String {
+    if has_other_flag(context, &["--port", "--method", "--force"]) {
+        return String::new();
+    }
     let ports = ports_typed(context);
     let free: Vec<String> = ports.iter().map(|port| format!(":{port}")).collect();
     let what = match ports.as_slice() {
@@ -1198,8 +1216,12 @@ fn all_is_a_name(context: &Context) -> String {
     )
 }
 
-/// `kill -f node`, `by -f node`: pkill -f and pgrep -f match the command line
+/// `kill -f node`, `by -f node`: pkill -f and pgrep -f match the command line.
+/// Another flag (a signal, `-u root`) means the line is not only that, so no tip
 fn whole_command_line(context: &Context) -> String {
+    if has_other_flag(context, &["--cmd", "-y", "--yes", "-v", "--verbose"]) {
+        return String::new();
+    }
     let Some(name) = name_around(context).map(shell_word) else {
         return String::new();
     };
@@ -1516,10 +1538,16 @@ fn thaw_says(targets: &str) -> String {
     format!("resuming is thaw: proc thaw {targets}")
 }
 
+/// The flags of `kill` that change nothing about what a signal flag meant:
+/// the answer and the detail of the output. Any other flag a signal row finds
+/// (a second signal, `-u root`, `-f`) leaves the line without a tip, since the
+/// words it would read as targets may be its values
+const KILL_ANSWER_FLAGS: &[&str] = &["-y", "--yes", "-v", "--verbose"];
+
 /// `kill -STOP 1234`, `kill -SIGSTOP 1234`: the flag is the signal
 fn kill_stop(context: &Context) -> String {
     let targets = words_around(context, 0);
-    if targets.is_empty() {
+    if targets.is_empty() || has_other_flag(context, KILL_ANSWER_FLAGS) {
         return String::new();
     }
     freeze_says(&targets)
@@ -1528,16 +1556,16 @@ fn kill_stop(context: &Context) -> String {
 /// `kill -CONT 1234`, `kill -SIGCONT 1234`: the flag is the signal
 fn kill_cont(context: &Context) -> String {
     let targets = words_around(context, 0);
-    if targets.is_empty() {
+    if targets.is_empty() || has_other_flag(context, KILL_ANSWER_FLAGS) {
         return String::new();
     }
     thaw_says(&targets)
 }
 
-/// `kill -KILL node`
+/// `kill -KILL node`, `kill -SIGKILL node`
 fn kill_signal_name(context: &Context) -> String {
     let targets = words_around(context, 0);
-    if targets.is_empty() {
+    if targets.is_empty() || has_other_flag(context, KILL_ANSWER_FLAGS) {
         return String::new();
     }
     format!("proc kill always sends KILL: proc kill {targets}")
@@ -1549,7 +1577,7 @@ fn kill_signal_name(context: &Context) -> String {
 /// `thaw`, and any other signal gets no tip
 fn kill_s(context: &Context) -> String {
     let targets = words_around(context, 1);
-    if targets.is_empty() {
+    if targets.is_empty() || has_other_flag(context, KILL_ANSWER_FLAGS) {
         return String::new();
     }
     // the word after `-s` is the signal itself: a flag there is no signal
@@ -1579,7 +1607,7 @@ fn kill_s(context: &Context) -> String {
 /// `kill --force node`
 fn kill_force(context: &Context) -> String {
     let targets = words_around(context, 0);
-    if targets.is_empty() {
+    if targets.is_empty() || has_other_flag(context, KILL_ANSWER_FLAGS) {
         return String::new();
     }
     format!("proc kill always forces (KILL): proc kill {targets}")
@@ -1638,42 +1666,34 @@ fn signal_word(value: &str) -> String {
     upper.strip_prefix("SIG").unwrap_or(&upper).to_string()
 }
 
-/// Whether `stop --signal` takes this value on this system: the parser `stop`
-/// uses decides, and Windows has no signals to send
-#[cfg(unix)]
-fn stop_takes(value: &str) -> bool {
-    crate::core::parse_signal_name(value).is_ok()
-}
-
-/// Whether `stop --signal` takes this value on this system: Windows has no
-/// signals to send
-#[cfg(not(unix))]
-fn stop_takes(_value: &str) -> bool {
-    false
-}
-
 /// Why `kill --signal` refuses a signal that is not KILL, and what to type for
-/// it: the value and the targets as the person typed them. TERM is `stop` (or
-/// `kill --graceful`); another signal is `stop -S` only when `stop` takes that
-/// exact value here, else the refusal says no more than that `kill` sends KILL
+/// it: the value and the targets as the person typed them, read through the one
+/// signal table. TERM is `stop` (or `kill --graceful`), STOP is `freeze` and
+/// CONT is `thaw`, as `kill -s` says. Any other signal gets the fact alone: `proc
+/// kill` sends KILL. `stop -S` is not named for it, since `stop` sends KILL to
+/// what outlives its timeout, and a process that was to reload or pause is
+/// still there
 pub fn signal_refusal(value: &str, targets: &[String]) -> String {
     let targets = targets
         .iter()
         .map(|target| shell_word(target))
         .collect::<Vec<_>>()
         .join(" ");
-    if signal_word(value) == "TERM" || value == "15" {
-        format!(
-            "proc kill always sends KILL; {} is proc stop {targets} (or proc kill {targets} --graceful)",
+    let fact = "proc kill always sends KILL";
+    // a value that starts with `-` is no signal name here
+    let reading = signal_reading(value).filter(|_| !value.starts_with('-'));
+    match reading {
+        Some(SignalReading::Term) => format!(
+            "{fact}; {} is proc stop {targets} (or proc kill {targets} --graceful)",
             shell_word(value)
-        )
-    } else if stop_takes(value) {
-        format!(
-            "proc kill always sends KILL; another signal is proc stop {targets} -S {}",
-            shell_word(value)
-        )
-    } else {
-        "proc kill always sends KILL".to_string()
+        ),
+        Some(SignalReading::Stop) if !targets.is_empty() => {
+            format!("{fact}; {}", freeze_says(&targets))
+        }
+        Some(SignalReading::Cont) if !targets.is_empty() => {
+            format!("{fact}; {}", thaw_says(&targets))
+        }
+        _ => fact.to_string(),
     }
 }
 
@@ -2432,13 +2452,14 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 /// (`ports 3000`), a command's alias with no target (`i`), and a flag or a
 /// value clap refused (`kill --port 3000`, `ports -tlnp`, `list --sort rss`):
 /// the whole raw token is matched, and a row that owns the refused token but
-/// has no reading for the line answers `Some("")` too. A row for a flag the
-/// command accepts (`on -i`, `ports -n`) only reads the line around it: with
-/// no reading it answers `None`. A claimed verb
-/// whose row has no reading for the line, bare or with words it can't read,
-/// answers `Some("")`: the table claimed the word, so no distance tip follows
+/// has no reading for the line answers `Some` of an empty string too. A row for
+/// a flag the command accepts (`on -i`, `ports -n`) only reads the line around
+/// it: with no reading it answers `None`. A claimed verb whose row has no
+/// reading for the line, bare or with words it can't read, answers `Some` of an
+/// empty string: the table claimed the word, so the distance gate does not run
 /// (`who` is not a typo of `why`) and the caller prints no tip. The exception
-/// is the typos the spec keeps ([`KEPT_TYPOS`]): bare `port` answers `None`.
+/// is the typos the spec keeps ([`KEPT_TYPOS`]) typed alone, which answer
+/// `None`: bare `port` goes to the gate and gets `did you mean 'ports'?`.
 pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
     match kind {
         ErrorKind::InvalidSubcommand => verb_tip(args, unknown?),
@@ -2698,7 +2719,8 @@ fn invalid_hit(command: &clap::Command, tail: &[String], value: Option<&str>) ->
 /// The tip for a flag or a value clap refused: `kill --port 3000`,
 /// `ports -tlnp`, `list --sort rss`. A row's words come from the tokens around
 /// the flag, as typed; a row that owns the token but has no reading for the
-/// line answers `Some("")`
+/// line answers `Some` of an empty string, and a row for a flag the command
+/// accepts answers `None` when it has no reading
 fn flag_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
     let at = args.iter().position(|arg| !arg.starts_with('-'))?;
     let command = Cli::command();
@@ -4238,40 +4260,71 @@ mod tests {
         }
     }
 
-    /// Another signal is proc stop -S where stop takes it: not on Windows
-    #[cfg(unix)]
+    /// The refusal reads the one signal table: STOP is freeze and CONT is thaw,
+    /// as `kill -s` says. Any other signal names no command: `proc stop -S`
+    /// would send KILL after its timeout, to a process that was only to reload
+    /// or pause
     #[test]
-    fn a_signal_stop_takes_is_proc_stop_dash_s() {
-        let node = ["node".to_string()];
-        assert_eq!(
-            signal_refusal("HUP", &node),
-            "proc kill always sends KILL; another signal is proc stop node -S HUP"
-        );
-        assert_eq!(
-            signal_refusal("sigusr1", &node),
-            "proc kill always sends KILL; another signal is proc stop node -S sigusr1"
-        );
-        // a number every Unix shares is one stop takes
-        for value in ["1", "2", "3", "6"] {
+    fn the_refusal_answers_through_the_signal_table() {
+        let node = ["node".to_string(), "my app".to_string()];
+        for value in ["STOP", "stop", "SIGSTOP"] {
             assert_eq!(
                 signal_refusal(value, &node),
-                format!("proc kill always sends KILL; another signal is proc stop node -S {value}")
+                "proc kill always sends KILL; pausing is freeze: proc freeze node 'my app' \
+                 (proc thaw node 'my app' resumes)",
+                "{value}"
             );
         }
-    }
-
-    /// Windows has no signals for stop to send: no number is its spelling
-    #[cfg(not(unix))]
-    #[test]
-    fn no_signal_is_proc_stop_dash_s_where_there_are_no_signals() {
-        let node = ["node".to_string()];
-        for value in ["HUP", "2"] {
+        for value in ["CONT", "sigcont"] {
+            assert_eq!(
+                signal_refusal(value, &node),
+                "proc kill always sends KILL; resuming is thaw: proc thaw node 'my app'",
+                "{value}"
+            );
+        }
+        // a pause or a resume with nothing to name says no more than the fact
+        for value in ["STOP", "CONT"] {
+            assert_eq!(signal_refusal(value, &[]), "proc kill always sends KILL");
+        }
+        // every other signal: the fact and nothing else, on every system
+        for value in [
+            "HUP", "sigusr1", "1", "2", "3", "6", "INT", "-TERM", "-STOP", "FOO",
+        ] {
             assert_eq!(
                 signal_refusal(value, &node),
                 "proc kill always sends KILL",
                 "{value}"
             );
         }
+    }
+
+    /// A flag the entry does not know is found wherever it was typed: before
+    /// the matched flag or after it; `--flag=value` is the flag
+    #[test]
+    fn an_unknown_flag_is_found_before_and_after_the_matched_one() {
+        let (before, args) = (names(&["-HUP"]), names(&["1234"]));
+        let context = Context {
+            args: &args,
+            before: &before,
+            cmd: "kill",
+        };
+        assert!(has_other_flag(&context, &[]));
+        assert!(!has_other_flag(&context, &["-HUP"]));
+        let args = names(&["1234", "--yes"]);
+        let context = Context {
+            args: &args,
+            before: &[],
+            cmd: "kill",
+        };
+        assert!(has_other_flag(&context, &["-y"]));
+        assert!(!has_other_flag(&context, &["--yes"]));
+        let args = names(&["3000", "--method=udp"]);
+        let context = Context::after(&args);
+        assert!(has_other_flag(&context, &[]));
+        assert!(!has_other_flag(&context, &["--method"]));
+        // a short flag is no `--flag=value`
+        let args = names(&["-n=1"]);
+        assert!(has_other_flag(&Context::after(&args), &["-n"]));
     }
 
     #[test]
