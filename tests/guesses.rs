@@ -3732,7 +3732,9 @@ fn a_leading_port_with_help_is_the_help_of_on() {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(0), "{flag}: {stderr}");
-        assert!(stdout.contains("Usage: proc on"), "{flag}: {stdout}");
+        // the usage line names the program's file: `proc.exe` on Windows
+        let usage = format!("Usage: proc{} on", std::env::consts::EXE_SUFFIX);
+        assert!(stdout.contains(&usage), "{flag}: {stdout}");
         assert!(!stderr.contains("note:"), "{flag}: {stderr}");
     }
 }
