@@ -20,7 +20,7 @@ It also marks `proc_cli::core::Process` `#[non_exhaustive]`, so a later field ne
 
 ### Spellings that mean one thing
 
-Decided with the convention for guesses; 2.6.0 prints a notice on each spelling that changes, and this release changes them:
+Decided with the convention for guesses (CONTRIBUTING.md, "Guesses: habits from other tools"); 2.6.0 prints a notice on each spelling that changes, and this release changes them:
 
 - **`-n` is `--limit` everywhere.** Today it is `--limit` in `list`, `by`, `in`, `for` and `ports` but `--interval` in `watch` and `wait`. The interval keeps `--interval` and gets no new short letter (`-d` is `tree --depth`), and `watch`'s `-l` for its limit goes.
 - **`ports -l` stops being `--local`.** Every row of `ports` is a listening port, so `-l` is then accepted as `ss`'s "listening", with a note.
@@ -40,38 +40,7 @@ Decided with the convention for guesses; 2.6.0 prints a notice on each spelling 
 
 PHILOSOPHY.md's "Easy for People, Complete for Programs" (added in 2.3.0) is the bar every command meets in this release, at 100%. An audit of every command and every shape (results, previews, prompts, receipts, errors) checks the default output answers first, in words, fits the terminal and shows everything with `-v`, and checks the JSON is stable, complete enough to decide without a second call, leaves an unknown value out instead of faking it, and carries facts, never instructions. Each gap it finds is fixed here or, where fixing it breaks a 2.x script, joins this list. The JSON-name changes above are part of it.
 
-## Decided, not yet scheduled
-
-### A convention for guesses
-
-"If you have to read the docs, we failed" (PHILOSOPHY.md, "Obvious") is the standard, and proc-cli misses it where people guess. Tried with 2.2.0:
-
-- `proc kill 3000` and `proc on 3000` read 3000 as a PID and say "Try: proc list". Nothing mentions `:3000`, though freeing a port is proc-cli's main job and `kill-port 3000` is the habit people bring.
-- `proc kill -9 node`, `proc stop --force node` and `proc kill --all node` stop at a parser error with no tip.
-- Some tips match the spelling, not the meaning: `proc list --port 5000` suggests `--sort`, `proc kill node --signal 9` suggests `--in`, and `proc what :5000` and `proc who :5000` suggest `wait`, `watch` and `why` instead of `on`.
-- `proc ps aux` takes `aux` as a name and exits 0 with "No processes found". (Since 2.5.0 it adds that a process has `aux` in its command line and suggests `--cmd`; it still reads `aux` as a name.)
-- `p` is `ports` while `ps` is `list`, and `i` (`info`) sits next to `in`. `-n` is `--limit` in five commands and `--interval` in two. `list aux` exits 0 where `by aux` exits 2 (documented, but a second rule to learn).
-
-Already right: `info :5000`, `list node`, `list --sort mem`, `free 5000` (its error names `:5000`), `help kill`, and `proc port` (did you mean `ports`).
-
-These get fixed together, from one convention, not one error message at a time:
-
-1. **Collect the guesses** before deciding anything: the spellings of the tools people come from (`kill`, `pkill`, `killall`, `fuser`, `lsof`, `ps`, `top`, `htop`, `netstat`, `ss`, `kill-port`), the agent evals in `skills/proc-cli/evals.md`, and first-run sessions of people who have never used proc-cli.
-2. **Give every guess one of three answers.** It works, because it is a habit proc-cli can take in one meaning (proc-cli then says what it did in its own words); it teaches, with an error that names the right command and why; or it is a plain error. A guess never makes proc-cli act on a reading the user didn't type ("Explicit"): a hint can say "port 3000 is `:3000`", but `kill 3000` never kills what is on port 3000.
-3. **Write the convention down** in CONTRIBUTING.md, with the table of guesses and their answers, and a test for each guess, so every new command and flag is checked against it.
-4. **Change the code in one release**, with the CHANGELOG giving each guess's answer. Anything that changes what an existing spelling does (`-n`, the aliases) waits for a major release, with a deprecation notice first.
-
-This takes in the candidates "Errors that name what you meant", and "Signal words, not numbers" below (and "One meaning for `-n`", now decided for the next major release), and the human clock is how it is measured: time to a correct answer for someone new, before and after.
-
-**Feature test:** obvious, explicit, and one spelling per intent with habits kept (PHILOSOPHY.md, "Easy to Remember"). **Decided (2026-11-03, moved 2026-11-10 and 2026-11-12):** the convention ships in 2.6.0 (2.4.0 went out with fixes, and 2.5.0 with what was on main), everything that only adds (tips, notes, `kill -9`, `proc :3000`). Its research is redone first, against 2.5.0: of the guesses above, re-tried on 2026-11-12, `ps aux` now names the command-line match and `proc :3000` gets clap's "did you mean 'on'?", and the rest still read as listed; the first-try evals and the list of guesses are run again before the plan is updated, and any guess a release has since answered leaves it; the changes to existing spellings are in "Spellings that mean one thing" under the next major release. A hint names proc-cli's spelling for each likely reading and reports at most one cheap read-only fact; it never runs a reading, never offers a `--yes` line, and never becomes a JSON key a script could act on.
-
 ## Candidates
-
-### Signal words, not numbers
-
-`-9`, `-15` and `-HUP` are notation people copy without knowing what they mean. proc-cli already takes signal names (`--signal KILL`), but rejects numbers: `proc stop 1234 --signal 9` is an error. The idea: accept the number people already type, act on it, and answer with the word (`9 is SIGKILL`), so a habit turns into knowledge.
-
-**Feature test:** fits the domain; makes the common case effortless for people with `kill -9` in their fingers. **Open:** whether `proc kill -9 <target>` (today: "unexpected argument") should also be accepted, and how that reads next to `kill` always meaning SIGKILL.
 
 ### A verb for reloading
 
@@ -88,15 +57,6 @@ proc reload nginx      # send SIGHUP, don't escalate, report who got it
 Every confirmation prompt defaults to no today. A prompt that always defaults to no trains people to type yes without reading. The idea: default to yes when the action can be undone (`freeze`, which `thaw` reverses) and to no when it can't (`kill`). `--json` and scripts are unaffected: they still need `--yes`.
 
 **Feature test:** "is the safe path the short path?" (proposed below). **Open:** which commands count as recoverable (`stop` can escalate to SIGKILL).
-
-### Errors that name what you meant
-
-When a guess is wrong, the error should say the right command. A mistyped subcommand or value already gets the closest names (`proc kil` says "did you mean 'kill'?"); these don't yet:
-
-- `proc kill 3000 --dry-run`, with no process 3000 but a listener on port 3000, could ask "did you mean :3000?".
-- Flags people reach for from other tools: an agent tester typed `proc kill --name worker` and got "unexpected argument '--name' found". The error could say "to filter by name, use --by". Likewise `--port` (a target is `:3000`) and `--pid` (a PID is a plain number).
-
-**Feature test:** obvious, explicit (proc-cli says which reading it took), and it keeps one spelling per intent. **Alternative considered:** hidden aliases (`--name` meaning `--by`). They fix the typo silently but give one flag two spellings and teach nothing, which "Easy to remember" argues against. **Open:** how far suggestions go before they become guesses, and which borrowed flags are common enough to name.
 
 ### Hog
 
@@ -196,7 +156,7 @@ Both print processes in PID order (81 orphans on one Mac), which says nothing ab
 
 ### The human clock
 
-How long someone who has never used proc-cli takes to get a correct answer (PHILOSOPHY.md, "Fast"). Unlike the machine clock (time per command), nothing measures it yet; the convention for guesses (above) is the first thing it would measure. **Open:** how to measure it (first-run sessions, agent evals like `skills/proc-cli/evals.md`).
+How long someone who has never used proc-cli takes to get a correct answer (PHILOSOPHY.md, "Fast"). Unlike the machine clock (time per command), nothing measures it yet. The first thing it would measure is the convention for guesses (CONTRIBUTING.md): the first-try evals result, the agent evals in `skills/proc-cli/evals.md` run on the guesses before and after. **Open:** how to measure it beyond that (first-run sessions).
 
 ### More operating systems
 

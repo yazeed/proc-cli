@@ -67,7 +67,7 @@ proc-cli composes like any Unix tool: its output pipes into `jq`, `head` or the 
 Every feature solves a real, repeated problem. We don't add features because they're technically interesting or because a competitor has them. We add features when users hit the same friction repeatedly.
 
 ### Easy to Remember
-Consistent patterns mean knowing one command teaches you all commands. Each intent has one obvious spelling, and a spelling means the same thing in every command. Habits from other tools keep working: `ps` lists and `top` watches. The cognitive load of proc-cli should be near zero after the first use.
+Consistent patterns mean knowing one command teaches you all commands. Each intent has one obvious spelling, and a spelling means the same thing in every command. Habits from other tools keep working: `ps` lists and `top` watches. When a habit doesn't fit, proc names the spelling that does; it never acts on its own reading of what you meant. Only common habits get a tip: a tool's everyday uses, not every flag in its manual. A rarer flag gets no tip rather than a wrong one. The cognitive load of proc-cli should be near zero after the first use.
 
 ## The Feature Test
 

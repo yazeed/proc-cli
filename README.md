@@ -44,6 +44,8 @@ A dev server won't start because port 3000 is taken. proc-cli finds the old tmux
 | Watch in real time | `proc watch node` | `watch -n2 'ps aux \| grep node'` |
 | Find leftovers (not on Windows) | `proc orphans --in .` | No standard tool |
 
+Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
+
 [Full comparison &rarr;](https://proc-cli.com/posts/proc-vs-lsof-fuser-killport-fkill/)
 
 ## It asks before it changes anything

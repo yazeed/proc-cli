@@ -23,6 +23,8 @@ proc kill :3000 :8080   # kill multiple targets
 proc by node --in .     # node processes in current directory
 ```
 
+Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
+
 ## Documentation
 
 **[Full documentation on GitHub](https://github.com/yazeed/proc-cli)**

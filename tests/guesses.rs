@@ -29,7 +29,7 @@ mod stand_in;
 use assert_cmd::Command;
 use clap::CommandFactory;
 use proc_cli::cli::Cli;
-use proc_cli::core::guesses::{plain_usage, shape_of, Typed, GUESSES};
+use proc_cli::core::guesses::{plain_usage, shape_of, Answer, Shape, Typed, GUESSES};
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
@@ -2971,19 +2971,244 @@ fn every_name_row_works_and_says_what_ran() {
     assert_eq!(tried, 5, "aux, ax, axu, auxf, auxww");
 }
 
-/// When someone adds `find`, `who` or `htop` as a command, the test fails until
-/// the row moves to its new answer
+/// Whether a flag is spelled as a PowerShell parameter (`-Id`, `-Name`): the
+/// table matches those ignoring ASCII case, as `flag_row` does
+fn powershell_style(flag: &str) -> bool {
+    let mut letters = flag.strip_prefix('-').unwrap_or_default().chars();
+    letters.next().is_some_and(|c| c.is_ascii_uppercase())
+        && letters.next().is_some_and(|c| c.is_ascii_lowercase())
+}
+
+/// The flags a command takes as proc's own, long and short, as they are typed
+fn flags_of(command: &clap::Command) -> Vec<String> {
+    let mut flags = Vec::new();
+    for arg in command.get_arguments() {
+        if let Some(long) = arg.get_long() {
+            flags.push(format!("--{long}"));
+        }
+        if let Some(short) = arg.get_short() {
+            flags.push(format!("-{short}"));
+        }
+    }
+    flags
+}
+
+/// Flags a command takes that the table also reads, each a decision: the
+/// command takes the flag with its own meaning, and the row only changes what
+/// proc says when the line is wrong (`on -i :3000` is `lsof -i :3000`)
+const TAKEN_AND_READ: &[(&str, &str)] = &[("on", "-i"), ("ports", "-n")];
+
+/// When someone adds `find`, `who` or `htop` as a command, an alias, or a flag
+/// of the command a row is typed after, the test fails until the row moves to
+/// its new answer. A verb is compared ignoring ASCII case, as `verb_tip` reads
+/// it; a flag exactly, except a PowerShell parameter (`-Name`, `-Id`), as
+/// `flag_row` reads it
 #[test]
 fn a_new_name_does_not_take_a_guessed_spelling() {
     let cli = Cli::command();
+    let mut taken: Vec<String> = Vec::new();
+    let mut undecided: Vec<String> = Vec::new();
+    for command in cli.get_subcommands() {
+        taken.push(command.get_name().to_string());
+        taken.extend(command.get_all_aliases().map(str::to_string));
+    }
     for guess in GUESSES {
-        if let Typed::Verb(verb) = guess.typed {
+        match guess.typed {
+            Typed::Verb(verb) => {
+                assert!(
+                    !taken.iter().any(|name| name.eq_ignore_ascii_case(verb)),
+                    "{verb} is a command or an alias now: move its row to its new answer"
+                );
+            }
+            Typed::Flag { cmd, flag } if guess.answer == Answer::Teaches => {
+                let command = cli
+                    .find_subcommand(cmd)
+                    .unwrap_or_else(|| panic!("{cmd} is no command"));
+                let takes = flags_of(command).into_iter().any(|own| {
+                    own == flag || (powershell_style(flag) && own.eq_ignore_ascii_case(flag))
+                });
+                if takes != TAKEN_AND_READ.contains(&(cmd, flag)) {
+                    undecided.push(format!("{cmd} {flag}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        undecided.is_empty(),
+        "a flag a command takes needs a decision in TAKEN_AND_READ (and its row moves to its new \
+         answer); a flag it no longer takes leaves the list: {undecided:?}"
+    );
+}
+
+/// The letters other tools give their short flags (`lsof -p`, `ps -e`, `kill
+/// -9`): a proc short flag on one of them reads as that tool's flag
+const BORROWED_LETTERS: &[char] = &['p', 'l', 'n', 's', 'f', 't', 'k', 'u', 'a', 'e', 'A', '9'];
+
+/// The short flags proc has today on a borrowed letter, with their long names:
+/// each is a decision recorded here, with its meaning. A new short flag on a
+/// borrowed letter needs one too
+const GRANDFATHERED_LETTERS: &[(&str, char, &str)] = &[
+    ("list", 'p', "path"),
+    ("ports", 'l', "local"),
+    ("ports", 'e', "exposed"),
+    ("watch", 'l', "limit"),
+    ("stop", 't', "timeout"),
+    ("unstick", 't', "timeout"),
+    ("stuck", 't', "timeout"),
+    ("wait", 't', "timeout"),
+    ("orphans", 'k', "kill"),
+    ("stuck", 'k', "kill"),
+    ("unstick", 'f', "force"),
+    ("tree", 'a', "ancestors"),
+    // `-9` has no long name: it is `kill -9`, hidden, and proc's own KILL
+    ("kill", '9', ""),
+    // `-n` is a count in five commands and seconds in two (ROADMAP: "Spellings
+    // that mean one thing")
+    ("by", 'n', "limit"),
+    ("in", 'n', "limit"),
+    ("for", 'n', "limit"),
+    ("list", 'n', "limit"),
+    ("ports", 'n', "limit"),
+    ("watch", 'n', "interval"),
+    ("wait", 'n', "interval"),
+];
+
+/// A new short flag never takes a letter another tool gave a meaning without a
+/// recorded decision, so a habit typed after the right command does not do
+/// something else. Every `-s` is `--sort`
+#[test]
+fn a_new_short_flag_does_not_take_a_borrowed_letter() {
+    let cli = Cli::command();
+    let mut undecided: Vec<String> = Vec::new();
+    for command in cli.get_subcommands() {
+        for arg in command.get_arguments() {
+            let Some(short) = arg.get_short() else {
+                continue;
+            };
+            if !BORROWED_LETTERS.contains(&short) {
+                continue;
+            }
+            let long = arg.get_long().unwrap_or_default();
+            let recorded = match short {
+                's' => long == "sort",
+                _ => GRANDFATHERED_LETTERS.contains(&(command.get_name(), short, long)),
+            };
+            if !recorded {
+                undecided.push(format!("{} -{short}/--{long}", command.get_name()));
+            }
+        }
+    }
+    assert!(
+        undecided.is_empty(),
+        "a borrowed letter needs a recorded decision in GRANDFATHERED_LETTERS: {undecided:?}"
+    );
+}
+
+/// R5: a tip is text in `error`. No document a guess prints has a key a script
+/// could act on, at any depth
+#[test]
+fn hints_are_never_json_keys() {
+    for row in ROWS {
+        let fill = Fill::for_row(row);
+        let args: Vec<String> = row.args.iter().map(|arg| fill.text(arg)).collect();
+        let out = proc_cmd().args(&args).arg("--json").output().unwrap();
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+            panic!(
+                "row {}: proc {} --json: not one JSON document: {e}",
+                row.n,
+                args.join(" ")
+            )
+        });
+        let mut found = Vec::new();
+        keys(&json, &mut found);
+        for key in &found {
             assert!(
-                cli.find_subcommand(verb).is_none(),
-                "{verb} is a command now: move its row to its new answer"
+                !HINT_KEYS.contains(&key.as_str()),
+                "row {}: proc {} --json has the key {key}",
+                row.n,
+                args.join(" ")
             );
         }
     }
+}
+
+/// How a row is typed, as the CONTRIBUTING table shows it
+fn typed_as(typed: &Typed) -> String {
+    let sample = |shape: &Shape| match shape {
+        Shape::Port => ":3000",
+        Shape::Number => "3000",
+        Shape::BigNumber => "70000",
+        Shape::PortForm => "3000/tcp",
+        Shape::PortRange => "3000-3005",
+        Shape::Name => "node",
+    };
+    match typed {
+        Typed::Verb(verb) => format!("proc {verb}"),
+        Typed::Flag { cmd, flag } => format!("proc {cmd} {flag}"),
+        Typed::Value { cmd, flag, value } => format!("proc {cmd} {flag} {value}"),
+        Typed::Extra { cmd, shape } => format!("proc {cmd} {}", sample(shape)),
+        Typed::NoTarget { alias } => format!("proc {alias}"),
+        Typed::Bare(shape) | Typed::Target(shape) => format!("proc {}", sample(shape)),
+        Typed::Name(name) => format!("proc ps {name}"),
+    }
+}
+
+/// The first word of the table's answer column
+fn answer_word(answer: Answer) -> &'static str {
+    match answer {
+        Answer::Teaches => "tip",
+        Answer::Works => "works",
+        Answer::Plain => "plain",
+    }
+}
+
+/// The lines of CONTRIBUTING's guess table, each as its cells
+fn contributing_table() -> Vec<Vec<String>> {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/CONTRIBUTING.md"))
+        .expect("CONTRIBUTING.md");
+    let section = text
+        .split("\n## ")
+        .find(|section| section.starts_with("Guesses: habits from other tools"))
+        .expect("CONTRIBUTING.md has the section 'Guesses: habits from other tools'");
+    section
+        .lines()
+        .filter(|line| line.starts_with("| `proc "))
+        .map(|line| {
+            // a pipe inside a cell is written `\|`, as Markdown needs
+            line.replace("\\|", "\u{1}")
+                .trim_matches('|')
+                .split('|')
+                .map(|cell| cell.trim().replace('\u{1}', "|"))
+                .collect()
+        })
+        .collect()
+}
+
+/// The table in CONTRIBUTING.md is the convention (R8): every entry of
+/// `GUESSES` is a line of it, with what is typed, the tool it comes from, and
+/// the answer's kind (`tip`, `works`, `plain`), and no line is left for an
+/// entry that is gone
+#[test]
+fn every_row_is_in_contributing() {
+    let table = contributing_table();
+    for guess in GUESSES {
+        let typed = format!("`{}`", typed_as(&guess.typed));
+        let from = format!("`{}`", guess.from);
+        let word = answer_word(guess.answer);
+        assert!(
+            table.iter().any(|cells| cells.len() == 3
+                && cells[0] == typed
+                && cells[1] == from
+                && cells[2].starts_with(&format!("{word}: "))),
+            "CONTRIBUTING.md's table has no line `| {typed} | {from} | {word}: ... |`"
+        );
+    }
+    assert_eq!(
+        table.len(),
+        GUESSES.len(),
+        "a line of CONTRIBUTING.md's table is left for an entry that is gone"
+    );
 }
 
 /// What `proc <args>` printed on stdout
@@ -3134,7 +3359,9 @@ fn stop_sends_the_signal_a_number_names() {
         let mut owned = Owned::start();
         let pid = owned.child.id().to_string();
         let out = proc_cmd()
-            .args(["stop", &pid, "--signal", number, "--yes", "--timeout", "1"])
+            // the default timeout: the listener ends on the signal at once, and a
+            // busy machine must not turn a slow exit into the KILL that follows
+            .args(["stop", &pid, "--signal", number, "--yes"])
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr);

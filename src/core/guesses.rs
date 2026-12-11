@@ -1479,7 +1479,7 @@ fn list_name_parameter(context: &Context) -> String {
 /// What proc does for a signal another tool was told to send: the one signal
 /// table of `kill`, `killall` and `pkill`
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SignalReading {
+pub(crate) enum SignalReading {
     /// KILL, signal 9: `proc kill`
     Kill,
     /// TERM, signal 15: `proc stop`
@@ -1493,7 +1493,7 @@ pub enum SignalReading {
 /// The signal a token names, with or without the leading `-`, with or without
 /// `SIG`, in any case (`-9`, `-SIGSTOP`, `term`, `15`). Any other signal
 /// (`HUP`, `1`, `USR1`) is `None`: proc has no spelling for it, so no tip
-pub fn signal_reading(token: &str) -> Option<SignalReading> {
+pub(crate) fn signal_reading(token: &str) -> Option<SignalReading> {
     let word = token.strip_prefix('-').unwrap_or(token);
     let upper = word.to_uppercase();
     match upper.strip_prefix("SIG").unwrap_or(&upper) {
