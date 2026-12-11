@@ -215,13 +215,13 @@ Not every filter is on every command. `--in`, `--by` (short `-b`) and `--cmd` wo
 | `--by <name>`, `-b` | Process name (the whole name, like a name target) | nearly every command |
 | `--cmd` | Match names and `--by` as a substring of the name or full command line (like `pkill -f`) | every command that takes a name or `--by` |
 | `--start-time <s>` | Only the process that started then (`start_time` from its JSON): a PID the OS has since given to a new process exits 2. One PID target | `kill`, `stop`, `freeze`, `thaw`, `wait`, `info`, `unstick` |
-| `--path <path>`, `-p` | Executable path | `list` |
+| `--path <path>`, `-p` | Executable path (`-p` stops meaning `--path` in the next major release; a note says so) | `list` |
 | `--min-cpu <n>` | Processes using >n% CPU | `by`, `in`, `for`, `list`, `tree`, `watch` |
 | `--min-mem <n>` | Processes using >n MB memory | `by`, `in`, `for`, `list`, `tree`, `watch` |
 | `--min-uptime <s>` | Processes running longer than s seconds | `by`, `in`, `for`, `list`, `tree`, `orphans` |
 | `--status <s>` | running, sleeping, stopped, zombie, idle (Linux), starting (macOS, FreeBSD, NetBSD), disk-wait (Linux) | `by`, `in`, `for`, `list`, `tree` |
 | `--parent <pid>` | Children of a specific parent PID | `by`, `in`, `list` |
-| `--exposed`, `-e` / `--local`, `-l` | Only network-exposed / localhost ports | `ports` |
+| `--exposed`, `-e` / `--local`, `-l` | Only network-exposed / localhost ports (`-l` stops meaning `--local` in the next major release; a note says so) | `ports` |
 | `--range <s-e>`, `-r` | Ports in a range (e.g. `3000-9000`) | `ports` |
 | `--sort`, `-s <key>` | `list`, `by`, `in`, `for`, `watch`: cpu, mem (biggest first); pid, name (ascending). `ports`: port, pid, name (ascending). Ties come by PID | see left |
 | `--limit`, `-n <n>` | Limit the number of results (`-l` on `watch`, where `-n` is `--interval`) | `list`, `by`, `in`, `for`, `ports`, `watch` |
@@ -245,7 +245,7 @@ Not every filter is on every command. `--in`, `--by` (short `-b`) and `--cmd` wo
 | `--signal` | `-S` | First signal: HUP, INT, USR1, etc., or the numbers 1, 2, 3, 6, 9, 15 (`stop`) |
 | `--kill` | `-k` | Kill the processes found (`stuck`, `orphans`) |
 | `--wait` | | Max seconds to wait for the port to free (`free`, default 10) |
-| `--interval` | `-n` | Seconds between status lines (`wait`, default 5) or refreshes (`watch`, default 2) |
+| `--interval` | `-n` | Seconds between status lines (`wait`, default 5) or refreshes (`watch`, default 2). `-n` becomes `--limit` in the next major release; a note says so |
 | `--timeout` | `-t` | Max seconds before giving up (`wait`, default 0 = no limit; `stop`, default 10 before force-kill) |
 | `--quiet` | `-q` | Suppress the periodic still-running lines (`wait`) |
 

@@ -45,7 +45,7 @@ Each row says what the listener is. EXPOSURE is `local` (bound to loopback only)
 ## Details
 
 - **Other users' ports.** When proc-cli isn't root it can't see other users' processes' sockets, so their ports are left out, and on Linux and macOS a line after the table names them: `⚠ 2 ports in use by other users' processes, which proc can't see: 22, 80 (run with sudo to see them)`. The line is left out with `--by`, `--in`, `--exposed` or `--local`, since proc-cli can't tell whether a holder it can't see would match; `--range` applies to it.
-- **`--local` and `--exposed` say so in the line over the table:** `✓ Found 10 ports listening on this machine only (--local)`, or `ports listening and reachable from other machines (--exposed)`. `-l` means other things in other tools (`ls -l` is a long listing); here it is `--local`. The JSON is the same with and without them.
+- **`--local` and `--exposed` say so in the line over the table:** `✓ Found 10 ports listening on this machine only (--local)`, or `ports listening and reachable from other machines (--exposed)`. `-l` means other things in other tools (`ls -l` is a long listing); here it is `--local`, and the next major release stops using `-l` for it. Until then `-l` still means `--local` and prints a `note:` on stderr (human output only) saying to write `--local`. The JSON is the same with and without them.
 - **FreeBSD and NetBSD** set to hide other users' sockets show only your own ports, and a line after the table says so.
 - **Only TCP listeners** appear; a UDP socket isn't listed.
 

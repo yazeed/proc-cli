@@ -7,7 +7,8 @@ use clap_complete::generate;
 use colored::Colorize;
 use proc_cli::cli::{completion_command, Cli, Commands};
 use proc_cli::core::{
-    comma_notice, parse_error_tip, plain_usage, typed_verb, typo_tip, validate_target_arg, Process,
+    deprecation_notices, parse_error_tip, plain_usage, typed_verb, typo_tip, validate_target_arg,
+    Process,
 };
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
@@ -216,15 +217,16 @@ fn run() -> u8 {
         }
     };
 
-    // Commas in targets still work but are deprecated: say so once, on stderr, in
-    // human output only. Every command that splits targets on commas is covered
-    // here, in one place, because the matches know which arguments are targets
-    // and whether `--json` was given. The command line parsed above, so parsing
-    // it again for its matches cannot fail.
-    if let Some(notice) = Cli::command()
+    // What works but is deprecated: commas in targets, and the spellings the
+    // next major release changes (`-n` of `watch` and `wait`, `ports -l`,
+    // `list -p`). Said once each, on stderr, in human output only, in one place:
+    // the matches know which arguments are targets and whether `--json` was
+    // given, and the line as read tells a short spelling from its long one. The
+    // command line parsed above, so parsing it again for its matches cannot fail.
+    for notice in Cli::command()
         .try_get_matches_from(line_for_clap(line))
         .ok()
-        .and_then(|matches| comma_notice(&matches))
+        .map_or_else(Vec::new, |matches| deprecation_notices(&matches, line))
     {
         print_note(&notice);
     }

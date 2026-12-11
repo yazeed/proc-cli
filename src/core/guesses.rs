@@ -8,7 +8,7 @@
 
 use crate::cli::Cli;
 use crate::core::port::{holders_in, PortInfo, Unseen, UnseenPort};
-use crate::core::target::shell_word;
+use crate::core::target::{comma_notice, shell_word};
 use crate::core::{escape_control, shared_signal_name, Process};
 use crate::error::{ProcError, Result};
 use clap::error::ErrorKind;
@@ -1539,6 +1539,100 @@ pub fn value_note(cmd: &str, flag: &str, value: &str) -> Option<String> {
     ))
 }
 
+/// Where a short flag was typed: the index of the word that holds it and what
+/// follows the flag in that word (`-vn2` holds `n` with `2` after it).
+///
+/// Only words before a `--` count, and a long flag is not a short one. Scanning
+/// a cluster stops at the first short flag that takes a value, because
+/// everything after it is that flag's value (`-tn` is `--timeout n`); the flag
+/// asked for is checked first, so it counts even where another command's flag of
+/// the same letter takes a value. The same letters as `is_json_flag` in
+/// `main.rs`, which reads clusters the same way.
+fn find_short(args: &[String], flag: char) -> Option<(usize, &str)> {
+    args.iter()
+        .take_while(|arg| *arg != "--")
+        .enumerate()
+        .find_map(|(index, arg)| {
+            let cluster = arg.strip_prefix('-').filter(|c| !c.starts_with('-'))?;
+            for (at, c) in cluster.char_indices() {
+                if c == flag {
+                    return Some((index, &cluster[at + c.len_utf8()..]));
+                }
+                if matches!(c, 'b' | 'd' | 'i' | 'l' | 'n' | 'p' | 'r' | 's' | 'S' | 't') {
+                    return None;
+                }
+            }
+            None
+        })
+}
+
+/// Whether the short flag `flag`, one that takes no value, was typed: `-l`,
+/// `-el`, but not `--local`, not after `--`, and not as the value of a flag
+/// earlier in its cluster
+pub fn short_given(args: &[String], flag: char) -> bool {
+    find_short(args, flag).is_some()
+}
+
+/// The value given to the short flag `flag`, or `None` if it was not typed:
+/// `-n 2`, `-n2`, `-n=2` and `-vn 2` all give `2`. It is empty when nothing
+/// follows the flag (a line clap would have refused)
+pub fn short_value(args: &[String], flag: char) -> Option<String> {
+    let (index, rest) = find_short(args, flag)?;
+    Some(if rest.is_empty() {
+        args.get(index + 1).cloned().unwrap_or_default()
+    } else {
+        rest.strip_prefix('=').unwrap_or(rest).to_string()
+    })
+}
+
+/// The notes for the spellings the next major release changes, each said on a
+/// line that works today, in human output only (none under `--json`, none for
+/// the long spelling, none after `--`): the comma notice first, then
+/// `watch`, `top` and `wait` with `-n` (`--interval` here, `--limit` in `list`
+/// and in the next major release), `ports -l` (`--local` here) and `list -p`,
+/// `ps -p` (`--path` here). `args` is the line the matches were parsed from
+pub fn deprecation_notices(matches: &clap::ArgMatches, args: &[String]) -> Vec<String> {
+    let mut notices: Vec<String> = comma_notice(matches).into_iter().collect();
+    let Some((command, sub)) = matches.subcommand() else {
+        return notices;
+    };
+    // the commands with a spelling that changes, all of which take `--json`
+    if !matches!(command, "watch" | "wait" | "ports" | "list") || sub.get_flag("json") {
+        return notices;
+    }
+    match command {
+        "watch" | "wait" => {
+            if let Some(value) = short_value(args, 'n') {
+                notices.push(format!(
+                    "-n is --interval here; it becomes --limit in the next major release, \
+                     as in list: write --interval {value}"
+                ));
+            }
+        }
+        "ports" => {
+            if short_given(args, 'l') {
+                notices.push(
+                    "-l is --local here; the next major release stops using -l for it: \
+                     write --local"
+                        .to_string(),
+                );
+            }
+        }
+        // `list`, which `ps` is the other name of
+        _ => {
+            if short_given(args, 'p') {
+                notices.push(
+                    "-p is --path (an executable path) here; the next major release stops \
+                     using -p for it, and a --path that names nothing will exit 4, as --in \
+                     does: write --path"
+                        .to_string(),
+                );
+            }
+        }
+    }
+    notices
+}
+
 /// Edit distance between two words: single-character insertions, deletions
 /// and substitutions
 pub fn edit_distance(a: &str, b: &str) -> usize {
@@ -2928,6 +3022,36 @@ mod tests {
         assert_eq!(value_note("kill", "-p", "3000"), None);
         // a number that is a directory here is a path as it was meant: the
         // integration test of `list -p` runs it in a directory named 3000
+    }
+
+    #[test]
+    fn a_short_flag_is_found_alone_after_a_value_and_in_a_cluster() {
+        let value = |args: &[&str], flag| short_value(&names(args), flag);
+        // as its own word, joined to its value, with `=`, and in a cluster
+        assert_eq!(value(&["-n", "2"], 'n').as_deref(), Some("2"));
+        assert_eq!(value(&["-n2"], 'n').as_deref(), Some("2"));
+        assert_eq!(value(&["-n=2"], 'n').as_deref(), Some("2"));
+        assert_eq!(value(&["-vn", "2"], 'n').as_deref(), Some("2"));
+        assert_eq!(value(&["-vn2"], 'n').as_deref(), Some("2"));
+        // the first flag that takes a value ends its cluster: `-tn` is `-t n`
+        assert_eq!(value(&["-tn", "2"], 'n'), None);
+        // after `--` nothing is a flag, and a long flag is not the short one
+        assert_eq!(value(&["--", "-n"], 'n'), None);
+        assert_eq!(value(&["--interval", "2"], 'n'), None);
+        assert_eq!(value(&["--", "-n", "2"], 'n'), None);
+        // given with no value after it: the value is empty
+        assert_eq!(value(&["-n"], 'n').as_deref(), Some(""));
+        // a word that is the value of another flag is not a cluster
+        assert_eq!(value(&["-t", "1", "-n", "2"], 'n').as_deref(), Some("2"));
+        assert_eq!(value(&["-t", "1"], 'n'), None);
+        assert_eq!(value(&[], 'n'), None);
+        // a flag that takes no value is found the same way
+        let given = |args: &[&str], flag| short_given(&names(args), flag);
+        assert!(given(&["-l"], 'l'));
+        assert!(given(&["-el"], 'l'));
+        assert!(!given(&["-sl", "port"], 'l'));
+        assert!(!given(&["--local"], 'l'));
+        assert!(!given(&["--", "-l"], 'l'));
     }
 
     #[test]

@@ -47,13 +47,13 @@ Not every filter is on every command; each command's page lists its own. `--in`,
 | `--by <name>` | `-b` | Processes with this name (the whole name, like a name target) | nearly every command |
 | `--cmd` | | Match names and `--by` as a part of the name or the full command line, like `pkill -f` | every command that takes a name or `--by` |
 | `--start-time <secs>` | | Only the process that started then (its `start_time` from the JSON), so a PID a new process has taken matches nothing. One PID target | `kill`, `stop`, `freeze`, `thaw`, `wait`, `info`, `unstick` |
-| `--path <path>` | `-p` | Processes running this executable | `list` |
+| `--path <path>` | `-p` | Processes running this executable (`-p` stops meaning `--path` in the next major release; a note says so) | `list` |
 | `--min-cpu <percent>` | | Using more than this much of one core (fractions allowed) | `by`, `in`, `for`, `list`, `tree`, `watch` |
 | `--min-mem <MB>` | | Using more than this many megabytes | `by`, `in`, `for`, `list`, `tree`, `watch` |
 | `--min-uptime <secs>` | | Running longer than this many whole seconds | `by`, `in`, `for`, `list`, `tree`, `orphans` |
 | `--status <status>` | | `running`, `sleeping`, `stopped`, `zombie`, `idle` (Linux), `starting` (macOS, FreeBSD, NetBSD), `disk-wait` (Linux; `disk_wait` also works) | `by`, `in`, `for`, `list`, `tree` |
 | `--parent <pid>` | | Children of this process | `by`, `in`, `list` |
-| `--exposed` / `--local` | `-e` / `-l` | Ports open to the network / to this machine only | `ports` |
+| `--exposed` / `--local` | `-e` / `-l` | Ports open to the network / to this machine only (`-l` stops meaning `--local` in the next major release; a note says so) | `ports` |
 | `--range <start-end>` | `-r` | Ports in a range, such as `3000-9000` (1 to 65535) | `ports` |
 | `--sort <key>` | `-s` | `cpu`, `mem` (biggest first); `pid`, `name` (ascending). `ports`: `port`, `pid`, `name`. Ties come by PID | `list`, `by`, `in`, `for`, `watch`, `ports` |
 | `--limit <n>` | `-n` (`-l` on `watch`) | At most this many results | `list`, `by`, `in`, `for`, `ports`, `watch` |
@@ -80,7 +80,7 @@ Seconds are whole seconds everywhere except `watch --interval`: `--min-uptime 72
 | `--graceful` | `-g` | Send SIGTERM instead of SIGKILL | `kill` |
 | `--force` | `-f` | End the processes that stay stuck (SIGTERM, then SIGKILL) | `unstick` |
 | `--wait <secs>` | | Seconds to wait for the port to be free (default 10) | `free` |
-| `--interval <secs>` | `-n` | Seconds between status lines (`wait`, whole seconds, default 5) or refreshes (`watch`, at least 0.1, default 2) | `wait`, `watch` |
+| `--interval <secs>` | `-n` | Seconds between status lines (`wait`, whole seconds, default 5) or refreshes (`watch`, at least 0.1, default 2). `-n` becomes `--limit` in the next major release; a note says so | `wait`, `watch` |
 | `--quiet` | `-q` | No periodic still-running lines | `wait` |
 | `--help` | `-h` | Help for proc-cli, or for one command with two examples, a link to its page and, where the exit code says whether it worked, its exit codes | all |
 

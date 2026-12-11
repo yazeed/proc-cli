@@ -40,6 +40,7 @@ proc wait node --json --timeout 120 || echo "still running"
 - **Set a `--timeout` in scripts**: the default, 0, waits forever.
 - **It keeps waiting if its reader leaves** (`proc wait node | head -n1`), and exits with its own result: the exit code is the answer it exists to give.
 - **Several targets** are separate arguments, and it waits for all of them. Comma-separated lists (`node,python`) still work but are deprecated.
+- **`-n` becomes `--limit` in the next major release**, as in `list`. Until then it still sets the interval and prints a `note:` on stderr (human output only) saying to write `--interval`; the long spelling prints none.
 
 ## When nothing matches
 

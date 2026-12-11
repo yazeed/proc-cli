@@ -21,10 +21,10 @@ pub use filters::{
     PortSortKey, SortKey, StatusFilter,
 };
 pub use guesses::{
-    both_readings, edit_distance, name_hint, names_kill, parse_error_tip, plain_usage,
-    port_spelling, reading_notes, shape_of, signal_refusal, target_hint, target_hints, typed_verb,
-    typo_tip, value_note, works_note, Answer, Context, Guess, Holders, PortReading, Shape, Typed,
-    GUESSES,
+    both_readings, deprecation_notices, edit_distance, name_hint, names_kill, parse_error_tip,
+    plain_usage, port_spelling, reading_notes, shape_of, short_given, short_value, signal_refusal,
+    target_hint, target_hints, typed_verb, typo_tip, value_note, works_note, Answer, Context,
+    Guess, Holders, PortReading, Shape, Typed, GUESSES,
 };
 pub use name_match::{classify, matches_name, Hit, NameMatch, Names};
 pub use port::{parse_port, Exposure, PortInfo, Protocol, Unseen, UnseenPort};

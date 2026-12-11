@@ -446,6 +446,10 @@ This is a major release. Read **Changed** first: a name now matches the whole pr
 
 ### Deprecated
 
+- **Three short spellings the next major release changes.** They all still work as they do today throughout 2.x, and each prints a single `note:` on stderr naming the spelling to use, in human output only (no note under `--json`, none for the long spelling, none after `--`):
+  - **`-n` of `watch`, `top` and `wait`** is `--interval` here and becomes `--limit` in the next major release, as it already is in `list`, `by`, `in`, `for` and `ports`. The interval keeps `--interval` and gets no short letter. The note shows your own value (`proc watch 1234 -n 2` says to write `--interval 2`), and sees `-n2`, `-n=2` and `-vn 2` too
+  - **`ports -l`** is `--local` here; the next major release stops using `-l` for it, so write `--local`
+  - **`list -p` and `ps -p`** is `--path` (an executable path) here; the next major release stops using `-p` for it, and a `--path` that names nothing will exit 4, as `--in` does. Write `--path`. `list -p 3000` also keeps the note that says what a number is (`proc info 3000`)
 - **Comma-separated targets** (`proc kill :3000,:8080`). They still work throughout 2.x, and a command that uses one now prints a single `note:` on stderr naming the fix, built from your own targets: `note: comma-separated targets are deprecated and will be removed in a future major release; pass them as separate arguments: proc kill :3000 :8080`. It appears in human output only, so `--json` output is unchanged on stdout and stderr; it is printed once however many commas there are, and only for the targets of `on`, `info`, `list`, `kill`, `stop`, `watch`, `unstick`, `freeze`, `thaw`, `why`, `free` and `wait` (a comma in a `--by` or `--in` value, or in the one value of `by`, `in`, `for` or `tree`, is just text). It is coloured on a terminal unless `NO_COLOR` is set. Separate arguments (`proc kill :3000 :8080`) are the recommended form and commas will be removed in a future major release
 
 ### Removed

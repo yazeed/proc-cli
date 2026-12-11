@@ -179,7 +179,7 @@ Flags of the commands that change processes:
 | `--wait <secs>` (default 10) | `free` |
 | `--quiet` (`-q`) | `wait` |
 
-Short flags differ in two places: `-l` is `--limit` on `watch` but `--local` on `ports`, and `-n` is `--limit` everywhere else but `--interval` on `watch` and `wait`. Scripts and agents should use the long forms.
+Short flags differ in two places: `-l` is `--limit` on `watch` but `--local` on `ports`, and `-n` is `--limit` everywhere else but `--interval` on `watch` and `wait`. Scripts and agents should use the long forms. The next major release changes three of these spellings (`-n` of `watch` and `wait` becomes `--limit`, `-l` stops meaning `--local` on `ports`, `-p` stops meaning `--path` on `list`), so 2.x prints a `note:` on stderr, in human output only, for each short spelling and none for the long one.
 
 ### Values
 

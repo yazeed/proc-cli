@@ -183,3 +183,15 @@ You answered no at the `[y/N]` question. Nothing was changed.
 #### `note: comma-separated targets are deprecated …`
 
 `proc kill 1,2` still works, but will stop working in a future major release. Write the targets as separate arguments: `proc kill 1 2`. The note goes to stderr and never into `--json`.
+
+#### `note: -n is --interval here; it becomes --limit in the next major release …`
+
+`proc watch 1234 -n 2` and `proc wait 1234 -n 2` set the interval, as they do today. In the next major release `-n` is `--limit` everywhere, as it already is in `list`, so write `--interval 2`. The note shows your own value, goes to stderr and never into `--json`, and the long spelling prints none.
+
+#### `note: -l is --local here; the next major release stops using -l for it …`
+
+`proc ports -l` still lists only localhost ports. The next major release stops using `-l` for `--local`, so write `--local`. The note goes to stderr and never into `--json`.
+
+#### `note: -p is --path (an executable path) here; the next major release stops using -p for it …`
+
+`proc list -p /usr/bin` (and `proc ps -p /usr/bin`) still filters by executable path. The next major release stops using `-p` for `--path`, and a `--path` that names nothing will exit 4, as `--in` does, so write `--path`. The note goes to stderr and never into `--json`. When the value is a number, the note about PIDs (`proc info 3000`) is printed as well.
