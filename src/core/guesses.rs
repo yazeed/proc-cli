@@ -9,7 +9,7 @@
 use crate::cli::Cli;
 use crate::core::port::{holders_in, PortInfo, Unseen, UnseenPort};
 use crate::core::target::shell_word;
-use crate::core::{escape_control, shared_signal_name};
+use crate::core::{escape_control, shared_signal_name, Process};
 use crate::error::{ProcError, Result};
 use clap::error::ErrorKind;
 use clap::CommandFactory;
@@ -1269,26 +1269,34 @@ impl PortReading {
     /// proc can't see its holder (see [`crate::core::port::visible_holders`]),
     /// or that the table could not be read
     pub fn holders(&mut self, port: u16) -> Holders {
-        if let Some(load) = self.load.take() {
-            self.reads += 1;
-            self.table = load().ok();
-        }
-        let Some(table) = &self.table else {
+        let Some(held) = self.held(port) else {
             return Holders::Unreadable;
         };
-        let found = holders_in(table.clone(), port);
-        if found.is_empty() {
+        if held.is_empty() {
             return match (self.unseen)(port) {
                 Some(why) => Holders::Unseen(UnseenPort { port, why }),
                 None => Holders::Empty,
             };
         }
-        let mut held: Vec<(String, u32)> = found
+        Holders::Held(held)
+    }
+
+    /// Who the table says holds `port`, each holder's name and PID, PID
+    /// ascending; `None` when the table could not be read. It never asks
+    /// whether a process proc can't see holds the port, which takes a reading
+    /// of its own
+    fn held(&mut self, port: u16) -> Option<Vec<(String, u32)>> {
+        if let Some(load) = self.load.take() {
+            self.reads += 1;
+            self.table = load().ok();
+        }
+        let table = self.table.as_ref()?;
+        let mut held: Vec<(String, u32)> = holders_in(table.clone(), port)
             .into_iter()
             .map(|holder| (holder.process_name, holder.pid))
             .collect();
         held.sort_by_key(|(_, pid)| *pid);
-        Holders::Held(held)
+        Some(held)
     }
 
     /// How many times the table was read: none, or one
@@ -1386,6 +1394,41 @@ pub fn target_hints(targets: &[String], ports: &mut PortReading) -> Vec<String> 
     targets
         .iter()
         .filter_map(|target| target_hint(target, ports))
+        .collect()
+}
+
+/// The note for a number that has two live readings: `typed`, a bare number
+/// from 1 to 65535, found `process` as the PID it is, and another process
+/// holds the port of that number. `5000 is PID 5000 (node); port 5000 is
+/// :5000, held by ControlCenter (PID 671): proc on :5000`. proc acts on the
+/// PID, as always; the note says what the port is, and never runs that
+/// reading. `None` when the number is no port, found another PID, or its port
+/// has no holder but the process (or none proc can see), and when the table
+/// can't be read: the note is never an error.
+pub fn both_readings(typed: &str, process: &Process, ports: &mut PortReading) -> Option<String> {
+    let port = port_number(typed).filter(|port| u32::from(*port) == process.pid)?;
+    let held = ports.held(port)?;
+    held.iter().any(|(_, pid)| *pid != process.pid).then(|| {
+        let facts = port_facts(port, false, Holders::Held(held));
+        let name = escape_control(&process.name);
+        format!("{typed} is PID {} ({name}); {facts}", process.pid)
+    })
+}
+
+/// [`both_readings`] for each of `targets` that is a bare number and found its
+/// own PID among `processes`, in order, from one reading of the table. A name,
+/// a port, or a number that found nothing reads no table
+pub fn reading_notes(
+    targets: &[String],
+    processes: &[Process],
+    ports: &mut PortReading,
+) -> Vec<String> {
+    targets
+        .iter()
+        .filter_map(|typed| {
+            let found = |p: &&Process| port_number(typed).is_some_and(|n| u32::from(n) == p.pid);
+            both_readings(typed, processes.iter().find(found)?, ports)
+        })
         .collect()
 }
 
@@ -2695,6 +2738,108 @@ mod tests {
         );
         assert_eq!(hints.len(), 3, "{hints:?}");
         assert_eq!(ports.reads(), 1);
+    }
+
+    /// A process record with `pid` and `name`, for the both-readings note
+    fn process(pid: u32, name: &str) -> Process {
+        Process {
+            pid,
+            name: name.to_string(),
+            exe_path: None,
+            cwd: None,
+            command: None,
+            argv0: None,
+            raw: None,
+            cpu_percent: 0.0,
+            memory_mb: 0.0,
+            status: crate::core::ProcessStatus::Running,
+            user: None,
+            parent_pid: None,
+            start_time: None,
+            uptime_secs: None,
+            parent_name: None,
+            cpu_time_secs: None,
+            open_files: None,
+            child_count: None,
+            runs_proc: false,
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
+        let node = process(5000, "node");
+        let mut ports = reading_of(vec![holder(5000, 671, "ControlCenter")]);
+        assert_eq!(
+            both_readings("5000", &node, &mut ports).as_deref(),
+            Some("5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000")
+        );
+        assert_eq!(ports.reads(), 1);
+        // the process itself holds the port too: the port reading finds the
+        // other holder as well, so the note names every holder
+        let mut ports = reading_of(vec![
+            holder(5000, 671, "ControlCenter"),
+            holder(5000, 5000, "node"),
+        ]);
+        assert_eq!(
+            both_readings("5000", &node, &mut ports).as_deref(),
+            Some("5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671), node (PID 5000): proc on :5000")
+        );
+    }
+
+    #[test]
+    fn a_number_with_one_reading_gets_no_note() {
+        let node = process(5000, "node");
+        // the PID holds its own port: both readings are the one process
+        let mut ports = reading_of(vec![holder(5000, 5000, "node")]);
+        assert_eq!(both_readings("5000", &node, &mut ports), None);
+        // nothing listens on the port, or proc can't see who does
+        let mut ports = PortReading::with(vec![], |_| Some(Unseen::OtherUser));
+        assert_eq!(both_readings("5000", &node, &mut ports), None);
+        // the table could not be read: no note, and never an error
+        let mut ports = PortReading::failing();
+        assert_eq!(both_readings("5000", &node, &mut ports), None);
+        assert_eq!(ports.reads(), 1);
+    }
+
+    #[test]
+    fn only_a_number_that_found_its_own_pid_is_read_as_a_port() {
+        let mut ports = reading_of(vec![holder(5000, 671, "ControlCenter")]);
+        // a number above 65535 is no port, a name and `:5000` are one reading,
+        // and a number that found another PID is not this process's
+        let big = process(70000, "node");
+        assert_eq!(both_readings("70000", &big, &mut ports), None);
+        let node = process(5000, "node");
+        assert_eq!(both_readings("node", &node, &mut ports), None);
+        assert_eq!(both_readings(":5000", &node, &mut ports), None);
+        assert_eq!(both_readings("4000", &node, &mut ports), None);
+        assert_eq!(ports.reads(), 0);
+    }
+
+    #[test]
+    fn a_preview_reads_the_table_once_for_every_number_it_shows() {
+        let shown = [process(5000, "node"), process(6000, "deno")];
+        let mut ports = reading_of(vec![
+            holder(5000, 671, "ControlCenter"),
+            holder(6000, 7, "nginx"),
+        ]);
+        let notes = reading_notes(
+            &names(&["5000", "node", "6000", ":3000"]),
+            &shown,
+            &mut ports,
+        );
+        assert_eq!(
+            notes,
+            [
+                "5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000",
+                "6000 is PID 6000 (deno); port 6000 is :6000, held by nginx (PID 7): proc on :6000"
+            ]
+        );
+        assert_eq!(ports.reads(), 1);
+        // names and ports, and a number that found nothing: no read at all
+        let mut ports = reading_of(vec![holder(5000, 671, "ControlCenter")]);
+        let notes = reading_notes(&names(&["node", ":5000", "4000"]), &shown, &mut ports);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(ports.reads(), 0);
     }
 
     #[test]

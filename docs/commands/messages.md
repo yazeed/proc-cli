@@ -172,6 +172,10 @@ A search found nothing: `list`, or `in` (`⚠ No processes found in /path`; `lis
 
 `proc stop node --signal 9` sends KILL, as the number says, and the note names the signal for the number you typed (`signal 2 is INT; proc writes it --signal INT`). The numbers are 1 (HUP), 2 (INT), 3 (QUIT), 6 (ABRT), 9 (KILL) and 15 (TERM), the ones every Unix shares; the note is on stderr, before the targets are looked up, and never in `--json`. A name (`--signal KILL`) says nothing. `stop` still force-kills whatever outlives `--timeout`, so `--signal 9` and `--signal 15` differ only in the first signal.
 
+#### `note: 5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000`
+
+To proc-cli a number is a PID, and port 5000 is written `:5000`. When `5000` found PID 5000 and another process holds port 5000, `proc on 5000` (with that one target) says so under the card, and the dry run and the `[y/N]` question of `kill`, `stop`, `freeze`, `thaw` and `unstick` say so under the list. The command acts on PID 5000 as it would without the note; `proc on :5000` shows the port, and `proc kill :5000` acts on it. The note goes to stderr, and never with `--json` or `--yes`. A process that holds its own number as a port gets no note.
+
 #### `Cancelled`
 
 You answered no at the `[y/N]` question. Nothing was changed.

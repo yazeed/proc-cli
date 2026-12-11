@@ -32,6 +32,8 @@
 
     `proc free 3000` is refused for the same reason, and says `proc free :3000`.
 
+    When a process does have PID 3000 and another process holds port 3000, `proc kill 3000` still means the PID, and the list it asks about has a note under it: `3000 is PID 3000 (node); port 3000 is :3000, held by nginx (PID 812): proc on :3000`. Answer no and write `:3000` if you meant the port.
+
 - q: How do I find what process is using a port?
   id: find-process-using-port
   a: |

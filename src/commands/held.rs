@@ -147,8 +147,24 @@ pub(crate) fn held_during_with<T>(
     peer_limit: usize,
     work: impl FnOnce() -> T,
 ) -> (crate::error::Result<Vec<Vec<HeldPort>>>, T) {
+    let (held, result) = held_and_listed_during(table, pids, peer_limit, work);
+    (held.map(|(held, _)| held), result)
+}
+
+/// The listening ports of every process, from one reading
+type HeldAndListed = (Vec<Vec<HeldPort>>, Vec<PortInfo>);
+
+/// [`held_during_with`], with the listing the ports came from: every listening
+/// port on the system, so a caller can ask about other ports at no second
+/// reading. With no `pids` nothing is read, and the listing is empty
+fn held_and_listed_during<T>(
+    table: impl FnOnce() -> crate::error::Result<SocketReading> + Send,
+    pids: &[u32],
+    peer_limit: usize,
+    work: impl FnOnce() -> T,
+) -> (crate::error::Result<HeldAndListed>, T) {
     if pids.is_empty() {
-        return (Ok(Vec::new()), work());
+        return (Ok((Vec::new(), Vec::new())), work());
     }
     let (reading, result) = std::thread::scope(|scope| {
         let reading = scope.spawn(|| -> crate::error::Result<ConnectionReader> {
@@ -160,7 +176,10 @@ pub(crate) fn held_during_with<T>(
         let result = work();
         (reading.join().unwrap_or_else(|e| resume_unwind(e)), result)
     });
-    let held = reading.map(|mut reader| pids.iter().map(|pid| reader.held_by(*pid)).collect());
+    let held = reading.map(|mut reader| {
+        let held = pids.iter().map(|pid| reader.held_by(*pid)).collect();
+        (held, reader.table)
+    });
     (held, result)
 }
 
@@ -183,6 +202,18 @@ pub(crate) fn measure_with_ports_from(
 ) -> crate::error::Result<Vec<Vec<HeldPort>>> {
     let pids: Vec<u32> = processes.iter().map(|p| p.pid).collect();
     held_during_with(table, &pids, peer_limit, || Process::measure_cpu(processes)).0
+}
+
+/// [`measure_with_ports`], with every listening port on the system from the
+/// same reading: `on` asks it who holds the port a PID's number names, at no
+/// second reading
+pub(crate) fn measure_with_ports_and_listing(
+    processes: &mut [Process],
+    peer_limit: usize,
+) -> crate::error::Result<HeldAndListed> {
+    let pids: Vec<u32> = processes.iter().map(|p| p.pid).collect();
+    let measure = || Process::measure_cpu(processes);
+    held_and_listed_during(SocketReading::read, &pids, peer_limit, measure).0
 }
 
 /// [`measure_with_ports`] for a view that does not need the ports: each
@@ -787,6 +818,24 @@ mod tests {
         let shown = known(held, 2);
         assert_eq!(shown[0].as_ref().unwrap().len(), 1);
         assert_eq!(shown[1].as_ref().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn the_listing_comes_from_the_reading_the_ports_came_from() {
+        let other = PortInfo {
+            pid: 2,
+            port: 5000,
+            ..listener()
+        };
+        let table = || Ok(SocketReading::of(vec![listener(), other]));
+        let (found, answer) = held_and_listed_during(table, &[1], 0, || 7);
+        assert_eq!(answer, 7);
+        let (held, listing) = found.unwrap();
+        // PID 1's own port, and every port in the listing, PID 2's too
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].len(), 1);
+        let listed: Vec<(u16, u32)> = listing.iter().map(|p| (p.port, p.pid)).collect();
+        assert_eq!(listed, [(4000, 1), (5000, 2)]);
     }
 
     #[test]

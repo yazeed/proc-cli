@@ -2,13 +2,14 @@
 //!
 //! Provides colored terminal output and JSON formatting.
 
-use crate::core::Process;
+use crate::core::{reading_notes, PortReading, Process};
 use crate::error::{ExitCode, ProcError, Result};
 use crate::ui::format::plural;
 use crate::ui::table::{process_table, Screen, TableLayout};
 use crate::ui::{out, prompt};
 use colored::*;
 use serde::Serialize;
+use std::cell::RefCell;
 use std::io::Write;
 
 /// Run a writer-based print against stdout. A failed write is recorded by
@@ -119,6 +120,10 @@ pub struct Printer {
     /// The names that matched nothing but are in command lines, with how
     /// many (see [`Printer::with_command_line`])
     command_line: Vec<(String, usize)>,
+    /// The targets as typed, and the port table to read when a preview shows
+    /// one of them is both a PID and another process's port (see
+    /// [`Printer::with_both_readings`])
+    both_readings: Option<(Vec<String>, RefCell<PortReading>)>,
 }
 
 /// Detect terminal width, falling back to 120 when stdout is not a TTY.
@@ -153,7 +158,43 @@ impl Printer {
             left_out: Vec::new(),
             processes: None,
             command_line: Vec::new(),
+            both_readings: None,
         }
+    }
+
+    /// Say, under the preview of a command that changes processes (the dry
+    /// run and the list the `[y/N]` question shows), when one of `targets` is
+    /// a number that found its PID while another process holds the port of
+    /// that number (see [`crate::core::both_readings`]). `ports` is read only
+    /// when such a preview is shown to a person: never under `--yes` or
+    /// `--json`, and never for a name or a port
+    pub fn with_both_readings(mut self, targets: &[String], ports: PortReading) -> Self {
+        self.both_readings = Some((targets.to_vec(), RefCell::new(ports)));
+        self
+    }
+
+    /// The notes of [`Printer::with_both_readings`] for `processes`, the ones
+    /// the preview lists, on stderr; people only
+    pub fn print_reading_notes(&self, processes: &[Process]) {
+        let colour = note_in_colour(out::stderr_is_terminal(), std::env::var_os("NO_COLOR"));
+        out::recorded(self.write_reading_notes(&mut out::stderr(), processes, colour));
+    }
+
+    fn write_reading_notes(
+        &self,
+        out: &mut impl Write,
+        processes: &[Process],
+        colour: bool,
+    ) -> std::io::Result<()> {
+        let Some((targets, ports)) = self.both_readings.as_ref() else {
+            return Ok(());
+        };
+        if let OutputFormat::Json = self.format {
+            return Ok(());
+        }
+        reading_notes(targets, processes, &mut ports.borrow_mut())
+            .iter()
+            .try_for_each(|note| write_note(out, note, colour))
     }
 
     /// Say which names matched nothing but are in command lines, each with
@@ -602,6 +643,7 @@ impl Printer {
                 // The thing a person approves: the whole command line
                 self.print_processes_human(processes, None, true);
                 self.warning(message);
+                self.print_reading_notes(processes);
             }
             OutputFormat::Json => self.print_json(&DryRunOutput {
                 action,
@@ -634,7 +676,11 @@ impl Printer {
             processes.len(),
             plural(processes.len())
         );
-        let list = || self.print_confirmation(action, processes);
+        // the list, then what a number in it would be as a port, then the question
+        let list = || {
+            self.print_confirmation(action, processes);
+            self.print_reading_notes(processes);
+        };
         let not_found = self.not_found.as_deref();
         let confirmed = prompt::ask(action, processes, not_found, &question, list)?;
         if !confirmed {
@@ -1594,5 +1640,74 @@ mod tests {
         });
         assert_stops_at_a_failed_write(|w| human().write_success(w, "done"));
         assert_stops_at_a_failed_write(|w| human().write_warning(w, "careful"));
+    }
+
+    /// A printer whose preview says when `targets` are both a PID and a port,
+    /// read from a table where ControlCenter (PID 671) holds port 5000
+    fn reading(printer: Printer, targets: &[&str]) -> Printer {
+        let targets: Vec<String> = targets.iter().map(|t| t.to_string()).collect();
+        let listening = vec![crate::core::PortInfo {
+            port: 5000,
+            protocol: crate::core::Protocol::Tcp,
+            pid: 671,
+            process_name: "ControlCenter".to_string(),
+            address: None,
+        }];
+        printer.with_both_readings(&targets, PortReading::with(listening, |_| None))
+    }
+
+    /// How many times the printer's port table was read
+    fn reads(printer: &Printer) -> Option<usize> {
+        printer
+            .both_readings
+            .as_ref()
+            .map(|(_, ports)| ports.borrow().reads())
+    }
+
+    #[test]
+    fn a_preview_says_when_a_number_is_a_pid_and_another_process_s_port() {
+        let node = [process(5000, "node")];
+        let printer = reading(human(), &["5000"]);
+        assert_eq!(reads(&printer), Some(0));
+        let mut out = Vec::new();
+        printer.write_reading_notes(&mut out, &node, false).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "note: 5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000\n"
+        );
+        assert_eq!(reads(&printer), Some(1));
+        assert_stops_at_a_failed_write(|w| printer.write_reading_notes(w, &node, false));
+        // a printer that was given no targets has nothing to say
+        let mut out = Vec::new();
+        human().write_reading_notes(&mut out, &node, false).unwrap();
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn the_note_is_never_read_for_json_or_for_names_and_ports() {
+        let node = [process(5000, "node")];
+        let printer = reading(json(), &["5000"]);
+        let mut out = Vec::new();
+        printer.write_reading_notes(&mut out, &node, false).unwrap();
+        assert!(out.is_empty());
+        assert_eq!(reads(&printer), Some(0));
+        let printer = reading(human(), &["node", ":5000"]);
+        let mut out = Vec::new();
+        printer.write_reading_notes(&mut out, &node, false).unwrap();
+        assert!(out.is_empty());
+        assert_eq!(reads(&printer), Some(0));
+    }
+
+    #[test]
+    fn yes_and_json_ask_nothing_and_read_no_table() {
+        let node = [process(5000, "node")];
+        // --yes: no question, no list, so no note and no read
+        let printer = reading(human(), &["5000"]);
+        assert!(printer.ask_confirm("kill", &node, true).unwrap());
+        assert_eq!(reads(&printer), Some(0));
+        // --json without --yes is refused before any list is shown
+        let printer = reading(json(), &["5000"]);
+        assert!(printer.ask_confirm("kill", &node, false).is_err());
+        assert_eq!(reads(&printer), Some(0));
     }
 }

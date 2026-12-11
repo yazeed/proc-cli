@@ -15,6 +15,7 @@
 //! one), exact escape sequences, or a resize stay Unix only.
 
 mod built;
+mod skip;
 
 #[cfg(windows)]
 use portable_pty::CommandBuilder;
@@ -584,6 +585,12 @@ impl Owned {
 
     /// The listener with words on its command line (it ignores them)
     fn listener_with_args(args: &[&str]) -> Self {
+        Self::try_listener(args).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// [`Owned::listener_with_args`], or what the listener printed instead of
+    /// its port when it has none: one given a port it can't bind ends at once
+    fn try_listener(args: &[&str]) -> Result<Self, String> {
         let (tmp, dir) = fresh_dir();
         let mut child = Command::new(listener_path())
             .args(args)
@@ -601,17 +608,19 @@ impl Owned {
             .ok()
             .and_then(|_| line.trim().strip_prefix("PORT "))
             .and_then(|p| p.parse().ok());
-        if port.is_none() {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("the listener printed {line:?} instead of `PORT <n>`");
-        }
-        Owned {
+        // dropped when it has no port, which kills and reaps it
+        let owned = Owned {
             child,
             port,
             _tmp: tmp,
             dir,
             _busy: None,
+        };
+        match port {
+            Some(_) => Ok(owned),
+            None => Err(format!(
+                "the listener printed {line:?} instead of `PORT <n>`"
+            )),
         }
     }
 
@@ -945,6 +954,50 @@ fn the_prompt_shows_the_whole_command_line() {
     assert_ok(&run);
     assert!(p.alive());
     assert!(!run.output.contains('…'), "{}", run.output);
+}
+
+/// How many listeners the test starts, at most, to get one whose PID a second
+/// listener can bind as its port; the reason for the number is `BOTH_TRIES`'s
+/// in `guesses.rs`
+const BOTH_TRIES: usize = 5;
+
+/// Row 184 at the question: when the PID typed is also a port another process
+/// holds, the note comes after the list and before the question, and the
+/// answer is about the PID alone
+#[test]
+fn the_prompt_says_when_the_pid_is_another_process_s_port() {
+    let both = (0..BOTH_TRIES)
+        .map(|_| Owned::listener())
+        .filter(|a| a.child.id() <= 65_535)
+        .find_map(|a| {
+            Owned::try_listener(&["--port", &a.pid()])
+                .ok()
+                .map(|b| (a, b))
+        });
+    let Some((mut a, b)) = both else {
+        skip::skipped(
+            "no listener got a PID up to 65535 that another listener could bind as its port",
+        );
+        return;
+    };
+    let pid = a.pid();
+    let name = format!("listener{}", std::env::consts::EXE_SUFFIX);
+    // on a terminal `note:` and the count in the headline are coloured, so the
+    // words around them are looked for
+    let note = format!(
+        "{pid} is PID {pid} ({name}); port {pid} is :{pid}, held by {name} (PID {}): proc on :{pid}",
+        b.pid()
+    );
+    let run = answers_n(&["kill", &pid], "Kill 1 process?", "Cancelled");
+    assert_ok(&run);
+    assert!(a.alive(), "answering n left it running");
+    let output = &run.output;
+    let list = output.find("process to kill:");
+    let said = output.find(&note);
+    let question = output.find("Kill 1 process?");
+    assert!(list.is_some() && list < said && said < question, "{output}");
+    let line = output.lines().find(|line| line.contains(&note));
+    assert!(line.is_some_and(|line| line.contains("note:")), "{output}");
 }
 
 #[test]

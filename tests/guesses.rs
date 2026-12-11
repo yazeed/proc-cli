@@ -24,6 +24,7 @@
 
 mod built;
 mod contract;
+mod skip;
 
 use assert_cmd::Command;
 use clap::CommandFactory;
@@ -1721,11 +1722,24 @@ struct Owned {
 
 impl Owned {
     fn start() -> Self {
+        Owned::spawn(&[]).expect("the listener prints PORT <n>")
+    }
+
+    /// A listener on `port`, or `None` when it can't bind it
+    fn start_on(port: u32) -> Option<Self> {
+        Owned::spawn(&["--port", &port.to_string()])
+    }
+
+    /// The listener with `args`, once it is up; `None` when it printed no port,
+    /// as one that can't bind the port it was given does before it ends
+    fn spawn(args: &[&str]) -> Option<Self> {
         let dir = tempfile::tempdir().unwrap();
         let mut child = std::process::Command::new(built::example("listener"))
+            .args(args)
             .current_dir(dir.path())
             .stdout(Stdio::piped())
             .stdin(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()
             .expect("spawn the listener example");
         // the listener prints `PORT <n>` once it is up
@@ -1735,11 +1749,10 @@ impl Owned {
             .unwrap();
         let port = line
             .strip_prefix("PORT ")
-            .expect("the listener prints PORT <n>")
-            .trim()
-            .parse()
-            .unwrap();
-        Owned { child, port, dir }
+            .and_then(|port| port.trim().parse().ok())
+            .unwrap_or(0);
+        let owned = Owned { child, port, dir };
+        (port != 0).then_some(owned)
     }
 
     /// [`Owned::start`], again until no process has the listener's port as
@@ -2499,4 +2512,154 @@ fn a_verb_first_is_left_as_typed() {
     let json: Value = serde_json::from_slice(&json_action.stdout).unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(json["action"], "kill", "{json}");
+}
+
+/// How many listeners a both-readings test starts, at most, to get one whose
+/// PID a second listener can bind as its port. Starting again only helps when
+/// that port is taken (36 of the 65,535 ports had a listener on the Mac this
+/// was written on, on 2026-12-10, so five taken in a row is not a case to plan
+/// for) or below 1024, which only root may bind on Linux. A PID above 65535 is
+/// no port, and a new start does not bring it down until the system's counter
+/// wraps: the test is then skipped (and fails where it must run)
+const BOTH_TRIES: usize = 5;
+
+/// Why a both-readings test is skipped
+const NO_PID_AS_PORT: &str =
+    "no listener got a PID up to 65535 that another listener could bind as its port";
+
+/// Two listeners the test owns: `a`, whose PID is a port number, and `b`,
+/// which listens on that port. The number is then both a live PID and a port
+/// held by another process
+struct Both {
+    a: Owned,
+    b: Owned,
+}
+
+impl Both {
+    /// The two listeners, or `None` (the test is skipped) when no listener got
+    /// a PID up to 65535 that a second one could bind
+    fn start() -> Option<Both> {
+        let both = (0..BOTH_TRIES)
+            .map(|_| Owned::start())
+            .filter(|a| a.child.id() <= 65_535)
+            .find_map(|a| Owned::start_on(a.child.id()).map(|b| Both { a, b }));
+        if both.is_none() {
+            skip::skipped(NO_PID_AS_PORT);
+        }
+        both
+    }
+
+    /// The note for `a`'s PID: what proc does with it, and what the port is
+    fn note(&self) -> String {
+        let (a, b) = (self.a.child.id(), self.b.child.id());
+        let name = format!("listener{}", std::env::consts::EXE_SUFFIX);
+        format!("note: {a} is PID {a} ({name}); port {a} is :{a}, held by {name} (PID {b}): proc on :{a}")
+    }
+}
+
+/// The exit code, stdout and stderr of `proc <args>`
+fn run(args: &[&str]) -> (Option<i32>, String, String) {
+    let out = proc_cmd().args(args).output().unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    (out.status.code(), text(&out.stdout), text(&out.stderr))
+}
+
+/// The `note:` lines of stderr
+fn notes(stderr: &str) -> Vec<&str> {
+    stderr
+        .lines()
+        .filter(|line| line.starts_with("note:"))
+        .collect()
+}
+
+/// Rows 183 and 184: a number that is a live PID and a port another process
+/// holds. proc reads it as the PID, as always; `on` and the preview of a
+/// command that changes processes say what the port is, people only
+#[test]
+fn a_number_that_is_a_pid_and_another_process_s_port_says_both() {
+    let Some(both) = Both::start() else { return };
+    let a = both.a.child.id().to_string();
+    let note = both.note();
+
+    // row 183: `on` shows the PID's card, and the note
+    let (code, stdout, stderr) = run(&["on", &a]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(stdout.contains(&format!("(PID {a})")), "{stdout}");
+    assert!(!stdout.contains("note:"), "{stdout}");
+    assert_eq!(notes(&stderr), [note.as_str()], "{stderr}");
+    let (code, stdout, stderr) = run(&["on", &a, "--json"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
+    assert_eq!(json["process"]["pid"], both.a.child.id(), "{json}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+    // several targets: each card, and no note
+    let port = format!(":{}", both.a.port);
+    let (code, stdout, stderr) = run(&["on", &a, &port]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(stdout.contains(&format!("(PID {a})")), "{stdout}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+
+    // row 184: the dry run previews the PID, and says the other reading
+    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(stdout.contains("Dry run: would kill 1 process"), "{stdout}");
+    assert_eq!(notes(&stderr), [note.as_str()], "{stderr}");
+    for verb in ["stop", "freeze", "thaw", "unstick"] {
+        let (code, _, stderr) = run(&[verb, &a, "--dry-run"]);
+        // freeze and thaw are not supported on Windows: no preview there
+        let unsupported = cfg!(windows) && matches!(verb, "freeze" | "thaw");
+        let expected = if unsupported {
+            vec![]
+        } else {
+            vec![note.as_str()]
+        };
+        assert_eq!(notes(&stderr), expected, "{verb} {code:?}: {stderr}");
+    }
+    let (code, stdout, stderr) = run(&["kill", &a, "--dry-run", "--json"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
+    assert_eq!(json["processes"][0]["pid"], both.a.child.id(), "{json}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+
+    // the same process by name, and the port itself: one reading each
+    let name = format!("listener{}", std::env::consts::EXE_SUFFIX);
+    let dir = both.a.dir.path().to_string_lossy().into_owned();
+    let (code, _, stderr) = run(&["kill", &name, "--in", &dir, "--dry-run"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+    let held = format!(":{a}");
+    let (code, stdout, stderr) = run(&["kill", &held, "--dry-run"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(
+        stdout.contains(&format!("{}", both.b.child.id())),
+        "{stdout}"
+    );
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+
+    // once nobody else holds the port, the number has one reading again
+    let Both { a: owned, b } = both;
+    drop(b);
+    let (code, _, stderr) = run(&["kill", &a, "--dry-run"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+    drop(owned);
+}
+
+/// Row 184 under `--yes`: no preview, so no note, and the number is the PID
+/// it always was: only that process ends
+#[test]
+fn yes_acts_on_the_pid_and_says_nothing_more() {
+    let Some(mut both) = Both::start() else {
+        return;
+    };
+    let a = both.a.child.id().to_string();
+    let (code, _, stderr) = run(&["kill", &a, "--yes"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(notes(&stderr).is_empty(), "{stderr}");
+    let status = both.a.child.wait().unwrap();
+    assert!(!status.success());
+    assert!(
+        both.b.child.try_wait().unwrap().is_none(),
+        "the port's holder lives on"
+    );
 }

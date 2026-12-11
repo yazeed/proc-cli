@@ -25,7 +25,8 @@
 use crate::core::process::ProcessDetails;
 use crate::core::{
     apply_filters, flatten_targets, guard_targets, nothing_resolved,
-    resolve_targets_excluding_self, Guards, NameMatch, Process, ProcessStatus, Resolved,
+    resolve_targets_excluding_self, Guards, NameMatch, PortReading, Process, ProcessStatus,
+    Resolved,
 };
 use crate::error::{ExitCode, ProcError, Result};
 use crate::ui::{must_confirm, plural, prompt, Printer};
@@ -100,7 +101,10 @@ enum Outcome {
 impl UnstickCommand {
     /// Executes the unstick command, attempting to recover hung processes.
     pub fn execute(&self) -> Result<()> {
-        let printer = Printer::from_flags(self.json, self.verbose);
+        // a preview says when a number is both a PID and another process's port
+        let targets = flatten_targets(&self.target);
+        let printer = Printer::from_flags(self.json, self.verbose)
+            .with_both_readings(&targets, PortReading::lazy());
 
         // Get processes to unstick, the targets that matched nothing, and the
         // processes proc runs under that a target matched and left out
@@ -214,6 +218,7 @@ impl UnstickCommand {
                     out_println!("  Without --force: will only attempt recovery");
                 }
                 out_println!();
+                printer.print_reading_notes(&stuck);
             }
             return Ok(());
         }
@@ -235,6 +240,7 @@ impl UnstickCommand {
                         "ℹ".blue().bold()
                     );
                 }
+                printer.print_reading_notes(&stuck);
             };
             if !prompt::ask("unstick", &stuck, Some(&not_found), &question, show)? {
                 printer.warning("Cancelled");

@@ -14,11 +14,11 @@
 //! Commas still work (`proc on :3000,:8080`) but are deprecated.
 
 use super::held::{
-    card_options, measure_with_ports, shown_ports, write_process, write_process_card,
-    ConnectionReader, HeldPort,
+    card_options, measure_with_ports, measure_with_ports_and_listing, shown_ports, write_process,
+    write_process_card, ConnectionReader, HeldPort,
 };
 use crate::core::connections::Connections;
-use crate::core::guesses::miss_hint;
+use crate::core::guesses::{both_readings, miss_hint};
 use crate::core::port::{holders_in, visible_holders, SocketReading, UnseenPort};
 use crate::core::target::{includes_note, left_out_warning};
 use crate::core::{
@@ -29,7 +29,7 @@ use crate::core::{
 use crate::error::{ExitCode, ProcError, Result};
 use crate::out_println;
 use crate::ui::card::CardOptions;
-use crate::ui::{out, Printer};
+use crate::ui::{out, print_note, Printer};
 use clap::Args;
 use colored::*;
 use serde::Serialize;
@@ -98,7 +98,7 @@ impl OnCommand {
         if targets.len() == 1 {
             let shown = match parse_target(&targets[0]) {
                 TargetType::Port(port) => self.show_process_on_port(port),
-                TargetType::Pid(pid) => self.show_ports_for_pid(pid),
+                TargetType::Pid(pid) => self.show_ports_for_pid(pid, Some(&targets[0])),
                 TargetType::Name(name) => self.show_ports_for_name(&name),
             };
             return shown.map_err(|error| with_hint(error, &targets[0], &mut ports));
@@ -120,7 +120,8 @@ impl OnCommand {
                     }
                 }
                 TargetType::Pid(pid) => {
-                    if let Err(e) = self.show_ports_for_pid(pid) {
+                    // several targets: no note (the one-target card has it)
+                    if let Err(e) = self.show_ports_for_pid(pid, None) {
                         let e = with_hint(e, target, &mut ports);
                         out_println!("{} PID {}: {}", "⚠".yellow(), pid, e);
                         not_found.push(target.clone());
@@ -379,6 +380,14 @@ impl OnCommand {
 
     /// Find a process by PID and its listening ports, applying --in/--by
     fn lookup_pid(&self, pid: u32) -> Result<(Process, Vec<HeldPort>)> {
+        self.lookup_pid_listed(pid)
+            .map(|(process, held, _)| (process, held))
+    }
+
+    /// [`Self::lookup_pid`], with every listening port on the system, from the
+    /// reading its own ports came from
+    #[allow(clippy::type_complexity)]
+    fn lookup_pid_listed(&self, pid: u32) -> Result<(Process, Vec<HeldPort>, Vec<PortInfo>)> {
         let mut process = Process::find_by_pid(pid)?
             .ok_or_else(|| ProcError::ProcessNotFound(pid.to_string()))?;
 
@@ -391,15 +400,17 @@ impl OnCommand {
         }
 
         // Real CPU reading for what's shown, while the connections are read
-        let held = measure_with_ports(std::slice::from_mut(&mut process), self.peer_limit())?
-            .pop()
-            .unwrap_or_default();
-        Ok((process, held))
+        let (mut held, listing) =
+            measure_with_ports_and_listing(std::slice::from_mut(&mut process), self.peer_limit())?;
+        Ok((process, held.pop().unwrap_or_default(), listing))
     }
 
-    /// Show what a PID is: its card, with the ports it listens on
-    fn show_ports_for_pid(&self, pid: u32) -> Result<()> {
-        let (process, ports) = self.lookup_pid(pid)?;
+    /// Show what a PID is: its card, with the ports it listens on. `typed` is
+    /// the target as typed when it is the only one: a number that is also
+    /// another process's port then gets a note saying so, read from the
+    /// listing the card came from
+    fn show_ports_for_pid(&self, pid: u32, typed: Option<&str>) -> Result<()> {
+        let (process, ports, listing) = self.lookup_pid_listed(pid)?;
 
         if self.json {
             let printer = Printer::from_flags(true, self.verbose);
@@ -424,6 +435,11 @@ impl OnCommand {
                 shown_ports(&process, &ports),
                 &card_options(self.verbose),
             ));
+            let mut listed = PortReading::of(listing);
+            let note = typed.and_then(|typed| both_readings(typed, &process, &mut listed));
+            if let Some(note) = note {
+                print_note(&note);
+            }
         }
 
         Ok(())

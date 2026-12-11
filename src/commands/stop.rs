@@ -12,7 +12,7 @@
 
 use crate::core::{
     apply_to_each, flatten_targets, guard_targets, nothing_resolved,
-    resolve_targets_excluding_self, Guards, NameMatch, Process,
+    resolve_targets_excluding_self, Guards, NameMatch, PortReading, Process,
 };
 #[cfg(unix)]
 use crate::core::{parse_signal_name, works_note};
@@ -115,10 +115,12 @@ impl StopCommand {
             }
         }
         // the JSON results list the targets that matched nothing, and the
-        // processes proc runs under that a target matched and left out
+        // processes proc runs under that a target matched and left out; a
+        // preview says when a number is both a PID and another process's port
         let printer = printer
             .with_not_found(&resolved.not_found)
-            .with_left_out(&resolved.left_out_ancestors());
+            .with_left_out(&resolved.left_out_ancestors())
+            .with_both_readings(&targets, PortReading::lazy());
         let mut processes = resolved.processes;
 
         // Apply --in and --by: guards that rule out everything found say so
