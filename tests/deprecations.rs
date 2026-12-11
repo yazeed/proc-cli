@@ -72,17 +72,17 @@ fn list_p_and_ps_p_print_the_note_and_list_path_does_not() {
 }
 
 #[test]
-fn a_list_p_that_is_a_number_prints_both_notes_one_line_each() {
-    // no file has a number this large for a name, so the value note joins the
-    // deprecation note
-    let (_, stderr) = run(&["list", "-p", "99999999"]);
-    assert_eq!(
-        notes(&stderr),
-        vec![
-            PATH_NOTE,
-            "note: -p is --path, an executable path; PID 99999999 is proc info 99999999"
-        ]
-    );
+fn a_list_p_that_is_a_number_prints_only_the_pid_note() {
+    // no file has a number this large for a name, so the PID note speaks for
+    // the mistake and the deprecation note is not printed beside it
+    for verb in ["list", "ps"] {
+        let (_, stderr) = run(&[verb, "-p", "99999999"]);
+        assert_eq!(
+            notes(&stderr),
+            vec!["note: -p is --path, an executable path; PID 99999999 is proc info 99999999"],
+            "{verb} -p"
+        );
+    }
 }
 
 #[cfg(unix)]

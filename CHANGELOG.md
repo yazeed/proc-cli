@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Three short spellings the next major release changes.** They all still work as they do today throughout 2.x, and each prints a single `note:` on stderr naming the spelling to use, in human output only (no note under `--json`, none for the long spelling, none after `--`):
   - **`-n` of `watch`, `top` and `wait`** is `--interval` here and becomes `--limit` in the next major release, as it already is in `list`, `by`, `in`, `for` and `ports`. The interval keeps `--interval` and gets no short letter. The note shows your own value (`proc watch 1234 -n 2` says to write `--interval 2`), and sees `-n2`, `-n=2` and `-vn 2` too
   - **`ports -l`** is `--local` here; the next major release stops using `-l` for it, so write `--local`
-  - **`list -p` and `ps -p`** is `--path` (an executable path) here; the next major release stops using `-p` for it, and a `--path` that does not exist will exit 4, as `--in` does. Write `--path`. `list -p 3000` also keeps the note that says what a number is (`proc info 3000`)
+  - **`list -p` and `ps -p`** is `--path` (an executable path) here; the next major release stops using `-p` for it, and a `--path` that does not exist will exit 4, as `--in` does. Write `--path`. `list -p 3000`, a number with no such path, prints only the note that says what a number is (`proc info 3000`), not this one
 
 ### Fixed
 

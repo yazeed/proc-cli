@@ -1620,7 +1620,11 @@ pub fn deprecation_notices(matches: &clap::ArgMatches, args: &[String]) -> Vec<S
         }
         // `list`, which `ps` is the other name of
         _ => {
-            if short_given(args, 'p') {
+            // one note per mistake: where `value_note` says `-p 3000` is a
+            // path and not a PID, it speaks alone
+            let pid_note = short_value(args, 'p')
+                .is_some_and(|value| value_note("list", "-p", &value).is_some());
+            if short_given(args, 'p') && !pid_note {
                 notices.push(
                     "-p is --path (an executable path) here; the next major release stops \
                      using -p for it, and a --path that does not exist will exit 4, as --in \

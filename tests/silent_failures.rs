@@ -353,7 +353,8 @@ fn list_p_with_a_number_says_p_is_a_path() {
         .unwrap();
     assert_eq!(notes(&out.stderr), Vec::<String>::new());
 
-    // a path that exists, even one made of digits: no note
+    // a path that exists, even one made of digits: the PID guess stays quiet,
+    // and since it is a real --path use it gets the -p deprecation note alone
     std::fs::create_dir(dir.join("3000")).unwrap();
     let out = proc_cmd()
         .current_dir(&dir)
@@ -361,7 +362,10 @@ fn list_p_with_a_number_says_p_is_a_path() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+    assert_eq!(
+        notes(&out.stderr),
+        ["note: -p is --path (an executable path) here; the next major release stops using -p for it, and a --path that does not exist will exit 4, as --in does: write --path"]
+    );
     std::fs::remove_dir(dir.join("3000")).unwrap();
 
     // with --in too, the empty line says both
@@ -397,7 +401,11 @@ fn list_p_with_a_number_says_p_is_a_path() {
         )),
         "{text}"
     );
-    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+    // a real --path use: the -p deprecation note, and no PID guess
+    assert_eq!(
+        notes(&out.stderr),
+        ["note: -p is --path (an executable path) here; the next major release stops using -p for it, and a --path that does not exist will exit 4, as --in does: write --path"]
+    );
 }
 
 /// Row 150: `top -n 1 -j` is unchanged by all of this: it prints `watch`
