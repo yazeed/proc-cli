@@ -51,7 +51,7 @@ Each row says what the listener is. EXPOSURE is `local` (bound to loopback only)
 
 ## When nothing matches
 
-`⚠ No listening ports found`, exit 0. [Messages](messages) explains each message.
+`⚠ No listening ports found`, exit 0. With `--local` or `--exposed` the line says which: `⚠ No ports listening on this machine only (--local)`, or `⚠ No ports listening and reachable from other machines (--exposed)`. [Messages](messages) explains each message.
 
 ## JSON
 
