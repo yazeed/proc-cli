@@ -161,7 +161,7 @@ Update with `pip install --upgrade proc-cli`, `pipx upgrade proc-cli` or `uv too
 
 ## Nix
 
-nixpkgs has proc-cli, built for Linux and Apple-silicon Macs, with the man page and shell completions:
+nixpkgs has proc-cli, built for Linux and Apple-silicon Macs, with its man pages (`man proc`, and one per command: `man proc-kill`) and shell completions. NixOS 26.11 has `man proc` only:
 
 ```bash
 # install it
@@ -170,12 +170,12 @@ nix profile install nixpkgs#proc-cli
 nix run nixpkgs#proc-cli -- on :3000
 ```
 
-On NixOS or with home-manager, add `pkgs.proc-cli` to `environment.systemPackages` or `home.packages`. `nixpkgs#` in a command reads the nixpkgs-unstable channel; NixOS has it on the nixos-unstable channel, and NixOS 26.11 will have it. Update with `nix profile upgrade proc-cli` (or your system's rebuild). nixpkgs' update bot brings each release, so a new version arrives there after its update is merged, not the moment it is tagged.
+On NixOS or with home-manager, add `pkgs.proc-cli` to `environment.systemPackages` or `home.packages`. `nixpkgs#` in a command reads the nixpkgs-unstable channel; NixOS has it on the nixos-unstable channel and in NixOS 26.11. Update with `nix profile upgrade proc-cli` (or your system's rebuild). nixpkgs' update bot brings each release, so a new version arrives there after its update is merged, not the moment it is tagged.
 
 The flake in this repository installs a release as soon as it is tagged, on Linux and Apple-silicon Macs. nixpkgs no longer builds for Intel Macs, so on an Intel Mac the last version the flake builds is 2.5.0 (`nix profile install github:yazeed/proc-cli/v2.5.0`, built from nixpkgs 26.05, which nixpkgs supports until the end of 2026); later versions come from Homebrew or the release binary.
 
 ```bash
-# install the latest release, with the man page and shell completions
+# install the latest release, with the man pages and shell completions
 nix profile install github:yazeed/proc-cli/v{{ site.data.release.version }}
 # or run it once without installing
 nix run github:yazeed/proc-cli/v{{ site.data.release.version }} -- on :3000
@@ -220,7 +220,7 @@ npx skills add yazeed/proc-cli
 
 ## Shell completions
 
-The Nix package, the `.deb` and `.rpm` files, the apt repository (which holds the same `.deb` files), the Ubuntu PPA and COPR install the completions and the man page. With any other install method, add them yourself:
+The Nix package, the `.deb` and `.rpm` files, the apt repository (which holds the same `.deb` files), the Ubuntu PPA and COPR install the completions and the man pages (NixOS 26.11 installs `man proc` only). With any other install method, add them yourself:
 
 ```bash
 proc completions bash > /etc/bash_completion.d/proc          # bash
