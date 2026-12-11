@@ -29,6 +29,9 @@
 //!   processes keep the listening socket open, as an nginx master and its
 //!   workers do, so both hold the port.
 //!
+//! It ends on INT, QUIT and HUP even when the test was started with them
+//! ignored (a background job in `zsh -c` inherits SIGINT ignored).
+//!
 //! Whatever the flags, the process (and a forked copy) exits by itself after
 //! two minutes: long enough for any test, short enough that a test binary
 //! killed with SIGKILL, which runs no cleanup, cannot leave a spinner behind.
@@ -46,6 +49,7 @@ const LIFETIME: Duration = Duration::from_secs(120);
 
 fn main() {
     let flag = |name: &str| std::env::args().any(|a| a == name);
+    default_signals();
     if flag("--ignore-term") {
         ignore_term();
     }
@@ -141,6 +145,23 @@ fn ignore_term() {
 
 #[cfg(not(unix))]
 fn ignore_term() {}
+
+/// Ends on INT, QUIT and HUP as a process normally does. A program started as
+/// a background job (`cmd &` in `zsh -c`) inherits SIGINT ignored, and so would
+/// this listener, so a test that sends INT would see it outlive the signal
+#[cfg(unix)]
+fn default_signals() {
+    // SAFETY: installing SIG_DFL is async-signal-safe and has no handler state
+    // to get wrong.
+    unsafe {
+        libc::signal(libc::SIGINT, libc::SIG_DFL);
+        libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+        libc::signal(libc::SIGHUP, libc::SIG_DFL);
+    }
+}
+
+#[cfg(not(unix))]
+fn default_signals() {}
 
 /// Fork; the parent prints the child's pid and both carry on holding the
 /// socket, each until the lifetime cap.

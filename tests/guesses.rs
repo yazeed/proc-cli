@@ -3506,8 +3506,9 @@ fn stop_sends_the_signal_a_number_names() {
         let mut owned = Owned::start();
         let pid = owned.child.id().to_string();
         let out = proc_cmd()
-            // the default timeout: the listener ends on the signal at once, and a
-            // busy machine must not turn a slow exit into the KILL that follows
+            // the listener ends on the signal at once: it sets INT and HUP back to
+            // their defaults, which a test started as a background job inherits
+            // ignored (then stop's KILL after the timeout was what ended it)
             .args(["stop", &pid, "--signal", number, "--yes"])
             .output()
             .unwrap();
