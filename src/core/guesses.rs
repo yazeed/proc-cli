@@ -4617,6 +4617,8 @@ mod tests {
         );
         // a flag in the signal's place, an unnamed signal, no target
         assert_eq!(said(&["1"], &["-9"]).0, "");
+        // a flag the entry knows in the signal's place is no signal either
+        assert_eq!(said(&["1"], &["-y"]).0, "");
         assert_eq!(said(&[], &["HUP", "1"]).0, "");
         assert_eq!(said(&[], &["STOP"]).0, "");
         assert_eq!(said(&[], &[]).1, "");
