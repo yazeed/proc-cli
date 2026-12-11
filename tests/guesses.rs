@@ -2356,3 +2356,147 @@ fn a_working_spelling_is_never_the_tip_of_another_error() {
         assert!(!stderr.contains("note:"), "{args:?}: {stderr}");
     }
 }
+
+/// Row 179: a first argument that is a port reads as the port lookup. It is
+/// the same line as `proc on :<port>`: the same output, the same exit code,
+/// and no note, because nothing was guessed that the output does not already say
+#[test]
+fn a_leading_port_is_the_port_lookup() {
+    let owned = Owned::start();
+    let port = format!(":{}", owned.port);
+    let direct = proc_cmd().args(["on", &port]).output().unwrap();
+    let typed = proc_cmd().arg(&port).output().unwrap();
+    let stdout = String::from_utf8_lossy(&typed.stdout);
+    let stderr = String::from_utf8_lossy(&typed.stderr);
+    assert_eq!(typed.status.code(), Some(0), "{stderr}");
+    assert!(
+        stdout.contains(&format!("Port {} is used by", owned.port)),
+        "{stdout}"
+    );
+    assert!(!stderr.contains("note:"), "{stderr}");
+    // the card is the same but for its uptime, which ticks between two runs
+    let card = |out: &[u8]| {
+        String::from_utf8_lossy(out)
+            .lines()
+            .filter(|line| !line.contains("Started:"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(card(&typed.stdout), card(&direct.stdout));
+}
+
+/// With nothing listening it fails as `on` does: exit 2, not found
+#[test]
+fn a_leading_port_nothing_listens_on_is_not_found() {
+    let fill = Fill::for_row(&Row {
+        args: &["{gone}"],
+        ..BASE
+    });
+    let gone = fill.text("{gone}");
+    let out = proc_cmd().arg(format!(":{gone}")).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(
+        stderr.contains(&format!("No process listening on port {gone}")),
+        "{stderr}"
+    );
+}
+
+/// Several ports: every one is a target of `on`
+#[test]
+fn leading_ports_are_all_targets_of_on() {
+    let first = Owned::start();
+    let second = Owned::start();
+    let out = proc_cmd()
+        .args([format!(":{}", first.port), format!(":{}", second.port)])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    for owned in [&first, &second] {
+        assert!(
+            stdout.contains(&format!("Port {} is used by", owned.port)),
+            "{stdout}"
+        );
+    }
+}
+
+/// `--json` reports the command that ran: `on`
+#[test]
+fn a_leading_port_with_json_reports_on() {
+    let owned = Owned::start();
+    let out = proc_cmd()
+        .args([format!(":{}", owned.port), "--json".to_string()])
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{json}");
+    assert_eq!(json["action"], "on", "{json}");
+}
+
+/// The rewrite never runs a value validation refuses: `:99999` is clap's
+/// unrecognized subcommand, exit 4
+#[test]
+fn a_leading_value_that_is_no_port_is_not_rewritten() {
+    for line in [&[":99999"][..], &[":0"], &[":abc"]] {
+        let out = proc_cmd().args(line).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{line:?}: {stderr}");
+        assert!(
+            stderr.contains("unrecognized subcommand"),
+            "{line:?}: {stderr}"
+        );
+    }
+}
+
+/// Only a first argument is read: after a flag, or after a verb, `:port` is a
+/// target like any other, and a verb after the port is a name of `on`
+#[test]
+fn only_the_first_argument_is_read_as_a_port() {
+    let flag_first = proc_cmd().args(["--json", ":3000"]).output().unwrap();
+    assert_eq!(flag_first.status.code(), Some(4));
+    let json: Value = serde_json::from_slice(&flag_first.stdout).unwrap();
+    assert_eq!(json["action"], ":3000", "{json}");
+
+    let fill = Fill::for_row(&Row {
+        args: &["{gone}"],
+        ..BASE
+    });
+    let gone = fill.text("{gone}");
+    let out = proc_cmd()
+        .args([format!(":{gone}"), "kill".to_string()])
+        .output()
+        .unwrap();
+    // `on` says what it did not find on stdout
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{stdout}");
+    assert!(
+        stdout.contains("No process found matching 'kill'"),
+        "{stdout}"
+    );
+}
+
+/// A change command keeps its own line
+#[test]
+fn a_verb_first_is_left_as_typed() {
+    let fill = Fill::for_row(&Row {
+        args: &["{gone}"],
+        ..BASE
+    });
+    let gone = fill.text("{gone}");
+    let out = proc_cmd()
+        .args([
+            "kill".to_string(),
+            format!(":{gone}"),
+            "--dry-run".to_string(),
+        ])
+        .output()
+        .unwrap();
+    let json_action = proc_cmd()
+        .args(["kill".to_string(), format!(":{gone}"), "--json".to_string()])
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&json_action.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(json["action"], "kill", "{json}");
+}

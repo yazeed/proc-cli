@@ -67,7 +67,7 @@ These get fixed together, from one convention, not one error message at a time:
 3. **Write the convention down** in CONTRIBUTING.md, with the table of guesses and their answers, and a test for each guess, so every new command and flag is checked against it.
 4. **Change the code in one release**, with the CHANGELOG giving each guess's answer. Anything that changes what an existing spelling does (`-n`, the aliases) waits for a major release, with a deprecation notice first.
 
-This takes in the candidates "Errors that name what you meant", "Signal words, not numbers" and "`proc :3000`" below (and "One meaning for `-n`", now decided for the next major release), and the human clock is how it is measured: time to a correct answer for someone new, before and after.
+This takes in the candidates "Errors that name what you meant", and "Signal words, not numbers" below (and "One meaning for `-n`", now decided for the next major release), and the human clock is how it is measured: time to a correct answer for someone new, before and after.
 
 **Feature test:** obvious, explicit, and one spelling per intent with habits kept (PHILOSOPHY.md, "Easy to Remember"). **Decided (2026-11-03, moved 2026-11-10 and 2026-11-12):** the convention ships in 2.6.0 (2.4.0 went out with fixes, and 2.5.0 with what was on main), everything that only adds (tips, notes, `kill -9`, `proc :3000`). Its research is redone first, against 2.5.0: of the guesses above, re-tried on 2026-11-12, `ps aux` now names the command-line match and `proc :3000` gets clap's "did you mean 'on'?", and the rest still read as listed; the first-try evals and the list of guesses are run again before the plan is updated, and any guess a release has since answered leaves it; the changes to existing spellings are in "Spellings that mean one thing" under the next major release. A hint names proc-cli's spelling for each likely reading and reports at most one cheap read-only fact; it never runs a reading, never offers a `--yes` line, and never becomes a JSON key a script could act on.
 
@@ -94,12 +94,6 @@ proc reload nginx      # send SIGHUP, don't escalate, report who got it
 Every confirmation prompt defaults to no today. A prompt that always defaults to no trains people to type yes without reading. The idea: default to yes when the action can be undone (`freeze`, which `thaw` reverses) and to no when it can't (`kill`). `--json` and scripts are unaffected: they still need `--yes`.
 
 **Feature test:** "is the safe path the short path?" (proposed below). **Open:** which commands count as recoverable (`stop` can escalate to SIGKILL).
-
-### `proc :3000`
-
-A bare target as a shortcut for `proc on`: the shortest possible answer to "what's on port 3000?". Today it's "unrecognized subcommand".
-
-**Feature test:** one obvious command for the most common question. **Open:** whether a bare name or PID should work too (`proc node`), and the conflict with a process named like a future command.
 
 ### Errors that name what you meant
 

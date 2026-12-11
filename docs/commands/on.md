@@ -8,8 +8,11 @@ permalink: /commands/on
 
 One lookup that works both ways: a port gives the processes holding it, a PID or a name gives the ports it uses. It only reads. Alias: `:`.
 
+A first argument that is a port also reads as this command: `proc :3000` is `proc on :3000`, and `proc :3000 :8080` is `proc on :3000 :8080`. Only the first argument is read this way, and only when it is a port from `:1` to `:65535`. Anything else first (a number, a name, a flag, `:99999`) is read as it always was, and a word after the port is a target of `on`, never a command: `proc :3000 kill` looks up a process named `kill`.
+
 ```bash
 proc on :3000            # what's on port 3000?
+proc :3000               # the same: a first argument that is a port reads as proc on
 proc on 1234             # what is PID 1234, and what ports is it using?
 proc on node             # what ports are the processes named node using?
 proc on node --in .      # ... only the ones running in this project

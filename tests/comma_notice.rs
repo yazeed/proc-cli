@@ -163,3 +163,10 @@ fn every_command_that_splits_targets_gives_the_notice() {
         );
     }
 }
+
+#[test]
+fn a_leading_port_list_keeps_its_comma_notice() {
+    // ports, not PIDs: a port is at most 65535, and nothing listens on these
+    let (_, stderr) = run(&[":65530,:65531"]);
+    assert_eq!(notes(&stderr), vec![notice_for("on", ":65530 :65531")]);
+}

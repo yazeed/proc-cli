@@ -233,7 +233,12 @@ fn every_commands_help_has_examples_that_parse() {
             // the meaning (two spaces) or a pipe
             let line = example.split("  ").next().unwrap();
             let line = line.split(" | ").next().unwrap();
-            let words: Vec<&str> = line.split_whitespace().collect();
+            let mut words: Vec<&str> = line.split_whitespace().collect();
+            // `proc :3000` is `on`'s example too: main.rs reads a first
+            // argument that is a port as `on`, so `on` goes in front
+            if words.get(1).is_some_and(|word| word.starts_with(':')) {
+                words.insert(1, "on");
+            }
             if words.get(1) != Some(&name.as_str()) {
                 misses.push(format!(
                     "proc {name} --help: an example of another command: {example}"

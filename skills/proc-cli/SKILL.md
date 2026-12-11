@@ -49,7 +49,7 @@ Never do these: `--yes` with a name; `orphans --kill` or `stuck --kill`; `kill` 
 
 | Target | Meaning | Use |
 |--------|---------|-----|
-| `:3000` | every process listening on port 3000 (all holders) | Preferred. Port numbers always start with `:`. |
+| `:3000` | every process listening on port 3000 (all holders) | Preferred. Port numbers always start with `:`. A first argument that is a port reads as `on`: `proc :3000` is `proc on :3000` (JSON `action` is `on`). |
 | `1234` | PID 1234 | Preferred. |
 | `node` | processes whose whole name is `node` (case-insensitive), or whose executable or argv[0] file name is | Search only, with `--dry-run`. Add `--in=<dir>` once the user names the directory. |
 | `node --cmd` | a substring of the name or full command line, like `pkill -f` | Only after the exact-name search found nothing or too little. If the exact-name search already lists processes, don't add `--cmd` to clean them up or stop them: the extra matches are shells and tool servers whose command line mentions the name. Preview it read-only (`proc by <name> --cmd --json`, or `--dry-run` on the action). Never with `--yes`. Matches far more. |

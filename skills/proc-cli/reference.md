@@ -43,7 +43,7 @@ If the reader of proc-cli's output goes away (`proc ... | head -n1`), proc-cli s
 
 ## Errors and needs_confirmation
 
-On failure with `--json`, stdout carries the five fields below. `action` is the canonical command name even when an alias was used (`proc k` gives `"kill"`); for an unknown command it is the word typed (`proc frobnicate --json` gives `"frobnicate"`), and with no command it is `"proc"`. `reason` says why in one fixed word (see below). Unknown flags and arguments produce the same document with exit 4. Without `--json` the message goes to stderr.
+On failure with `--json`, stdout carries the five fields below. `action` is the canonical command name even when an alias was used (`proc k` gives `"kill"`, and `proc :3000`, a first argument that is a port, gives `"on"`); for an unknown command it is the word typed (`proc frobnicate --json` gives `"frobnicate"`), and with no command it is `"proc"`. `reason` says why in one fixed word (see below). Unknown flags and arguments produce the same document with exit 4. Without `--json` the message goes to stderr.
 
 ```json
 {

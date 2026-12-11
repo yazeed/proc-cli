@@ -267,6 +267,15 @@ fn on_multi_target_not_found_prints_json_error() {
     assert_eq!(json["success"], false);
 }
 
+/// `proc :port` is `proc on :port`: the document is the lookup's, action `on`
+#[test]
+fn a_leading_port_prints_the_port_lookups_document() {
+    let (json, code) = run_json(&[":65001", "--json"]);
+    assert_eq!(code, 2);
+    assert_eq!(json["action"], "on");
+    assert_eq!(json["success"], false);
+}
+
 #[test]
 fn in_missing_directory_is_invalid_input() {
     let (json, code) = run_json(&["in", "/nonexistent/proc-test-dir", "--json"]);

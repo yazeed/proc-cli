@@ -6,12 +6,15 @@ use clap::{CommandFactory, Parser};
 use clap_complete::generate;
 use colored::Colorize;
 use proc_cli::cli::{completion_command, Cli, Commands};
-use proc_cli::core::{comma_notice, parse_error_tip, plain_usage, typed_verb, typo_tip, Process};
+use proc_cli::core::{
+    comma_notice, parse_error_tip, plain_usage, typed_verb, typo_tip, validate_target_arg, Process,
+};
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
 use proc_cli::ui::print_note;
 use proc_cli::{err_println, out_println};
 use std::process;
+use std::sync::OnceLock;
 
 /// What a bare `proc` prints.
 ///
@@ -115,7 +118,13 @@ fn run() -> u8 {
         ));
     }
 
-    let cli = match Cli::try_parse() {
+    // A first argument that is a port reads as the port lookup. It is the one
+    // rewrite of the line, made once, after the checks above (they read the
+    // line as typed) and before every parse: `raw_args()` and both parses read
+    // the rewritten line from here on.
+    let line = REWRITTEN.get_or_init(|| rewrite_leading_port(typed_args()));
+
+    let cli = match Cli::try_parse_from(line_for_clap(line)) {
         Ok(cli) => cli,
         Err(e) => {
             use clap::error::ErrorKind;
@@ -213,7 +222,7 @@ fn run() -> u8 {
     // and whether `--json` was given. The command line parsed above, so parsing
     // it again for its matches cannot fail.
     if let Some(notice) = Cli::command()
-        .try_get_matches()
+        .try_get_matches_from(line_for_clap(line))
         .ok()
         .and_then(|matches| comma_notice(&matches))
     {
@@ -399,13 +408,48 @@ fn wants_json() -> bool {
         .any(|a| is_json_flag(&a))
 }
 
-/// The arguments after the program name, as text. A byte that is not UTF-8
-/// shows as U+FFFD. `std::env::args()` would panic on one; this never does.
-fn raw_args() -> Vec<String> {
+/// The command line after the rewrite of a leading port, once `run` has made
+/// it. Before that, [`raw_args`] reads the line as typed.
+static REWRITTEN: OnceLock<Vec<String>> = OnceLock::new();
+
+/// The arguments after the program name, as typed, as text. A byte that is not
+/// UTF-8 shows as U+FFFD. `std::env::args()` would panic on one; this never does.
+fn typed_args() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect()
+}
+
+/// The arguments after the program name, as text: the line proc reads, which
+/// is the line as typed except for the rewrite of a leading port
+fn raw_args() -> Vec<String> {
+    REWRITTEN.get().cloned().unwrap_or_else(typed_args)
+}
+
+/// The line for clap's parse: the program name as typed, then the arguments
+fn line_for_clap(args: &[String]) -> Vec<String> {
+    let program = std::env::args_os()
+        .next()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    std::iter::once(program)
+        .chain(args.iter().cloned())
+        .collect()
+}
+
+/// `proc :3000` is `proc on :3000`: when the first argument is a port, `on` is
+/// put in front of it. Only a first argument that validation takes and that
+/// starts with `:` is read this way, so a refused value (`:99999`) stays what
+/// clap says of it, and nothing later in the line is ever read as a command.
+fn rewrite_leading_port(mut args: Vec<String>) -> Vec<String> {
+    if args
+        .first()
+        .is_some_and(|first| first.starts_with(':') && validate_target_arg(first).is_ok())
+    {
+        args.insert(0, "on".to_string());
+    }
+    args
 }
 
 /// Report an argument proc refuses before clap reads the line: exit 4,
@@ -625,4 +669,49 @@ fn is_json_flag(arg: &str) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_leading_port;
+
+    fn line(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn a_first_argument_that_is_a_port_gets_on_in_front() {
+        for (typed, read) in [
+            (&[":3000"][..], &["on", ":3000"][..]),
+            (&[":3000", ":8080"], &["on", ":3000", ":8080"]),
+            (&[":3000", "--json"], &["on", ":3000", "--json"]),
+            (&[":3000", "kill"], &["on", ":3000", "kill"]),
+            (&[":3000,:8080"], &["on", ":3000,:8080"]),
+            (&[":1"], &["on", ":1"]),
+            (&[":65535"], &["on", ":65535"]),
+        ] {
+            assert_eq!(rewrite_leading_port(line(typed)), line(read), "{typed:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_else_is_rewritten() {
+        for typed in [
+            &[][..],
+            &[":99999"],
+            &[":0"],
+            &[":abc"],
+            &[":"],
+            &[":", "3000"],
+            &["3000"],
+            &["node"],
+            &["on", ":3000"],
+            &["kill", ":3000", "--dry-run"],
+            &["--json", ":3000"],
+            &["-j", ":3000"],
+            &["--", ":3000"],
+        ] {
+            assert_eq!(rewrite_leading_port(line(typed)), line(typed), "{typed:?}");
+        }
+    }
 }

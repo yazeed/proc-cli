@@ -328,6 +328,7 @@ const COMMAND_EXAMPLES: &[(&str, &[(&str, &str)])] = &[
         "on",
         &[
             ("proc on :3000", "What's on port 3000?"),
+            ("proc :3000", "The same: a first argument that is a port"),
             ("proc on node", "Which ports the processes named node use"),
         ],
     ),
