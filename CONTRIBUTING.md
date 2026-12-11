@@ -276,7 +276,7 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | Typed | From | Answer |
 |---|---|---|
 | `proc fuser` | `fuser -k 3000/tcp` | tip: what holds port 3000, killed and checked free: `proc free :3000`. `-k` (`--kill`) and `-v` (`--verbose`) are read; any other flag (a signal like `-HUP`, `-s`): no tip |
-| `proc kill-port` | `kill-port 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000`. `--port` and `--method` are read; any other flag (`--verbose`): no tip |
+| `proc kill-port` | `kill-port 3000` | tip: what holds port 3000, killed and checked free: `proc free :3000`. `--port`, `--method` and `--force` (which `portview kill 3000 --force` uses) are read; any other flag (`--verbose`): no tip |
 | `proc killall` | `killall node` | tip: every process named node, sent TERM like killall: `proc stop node` (`proc kill node` sends KILL). The signal typed is read: `-9` is `proc kill node`, `-STOP` is `proc freeze node`, `-CONT` is `proc thaw node`, any other (`-HUP`): no tip |
 | `proc pkill` | `pkill -f node` | tip: `pkill node`: every process named node, sent TERM like pkill: `proc stop node` (`proc kill node` sends KILL); `pkill -f node`: node anywhere in the command line: `proc stop node --cmd` (`proc kill node --cmd` sends KILL). The signal typed is read as for `killall` |
 | `proc what` | `what :3000` | tip: a port (`what :3000`): what is on port 3000: `proc on :3000`; a bare number (`what 3000`) names both readings: port 3000 is `proc on :3000`, PID 3000 is `proc on 3000` |
