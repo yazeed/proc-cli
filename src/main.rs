@@ -218,8 +218,8 @@ fn run() -> u8 {
     };
 
     // What works but is deprecated: commas in targets, and the spellings the
-    // next major release changes (`-n` of `watch` and `wait`, `ports -l`,
-    // `list -p`). Said once each, on stderr, in human output only, in one place:
+    // next major release changes (`-n` of `watch` and `wait`, `watch -l`,
+    // `ports -l`, `list -p`). Said once each, on stderr, in human output only, in one place:
     // the matches know which arguments are targets and whether `--json` was
     // given, and the line as read tells a short spelling from its long one. The
     // command line parsed above, so parsing it again for its matches cannot fail.

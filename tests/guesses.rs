@@ -1318,8 +1318,20 @@ const ROWS: &[Row] = &[
         ..BASE
     },
     Row {
-        n: 154, // another sort is no row: no tip
+        n: 189, // macOS's `top -o mem` is a row since R9 (it was a plain line)
         args: &["top", "-o", "mem"],
+        says: &["sorted by memory: proc watch --sort mem"],
+        ..BASE
+    },
+    Row {
+        n: 190, // a value the `-o` entry does not know: no tip
+        args: &["top", "-o", "rsize"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 190,
+        args: &["top", "-o", "+cpu"],
         never: &["tip:", "Try:"],
         ..BASE
     },
@@ -1658,6 +1670,441 @@ const ROWS: &[Row] = &[
             "{gone2} is a PID to proc; port {gone2} would be :{gone2}, and nothing listens on it either",
         ],
         ..NOT_FOUND
+    },
+    // H. macOS habits (design 9.H, decided by R9). Only what a tool's tldr page
+    // lists gets a tip; any other flag gets none
+    Row {
+        n: 194,
+        args: &["ps", "-r"],
+        says: &["by CPU, biggest first: proc ps --sort cpu"],
+        ..BASE
+    },
+    Row {
+        n: 195,
+        args: &["ps", "-m"],
+        says: &["by memory, biggest first: proc ps --sort mem"],
+        never: &["'--cmd'"],
+        ..BASE
+    },
+    Row {
+        n: 198,
+        args: &["ps", "-o", "ppid=", "-p", "1234"],
+        says: &["the parent of PID 1234: proc info 1234 (the whole chain: proc why 1234)"],
+        ..BASE
+    },
+    Row {
+        n: 198, // another `-o` value (columns) is no row
+        args: &["ps", "-o", "pid,comm"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 204,
+        args: &["killall", "-i", "node", "--dry-run"],
+        says: &["proc stop asks before it stops anything; -y skips the question: proc stop node"],
+        ..BASE
+    },
+    Row {
+        n: 206,
+        args: &["killall", "-STOP", "node", "--dry-run"],
+        says: &["pausing is freeze: proc freeze node (proc thaw node resumes)"],
+        ..BASE
+    },
+    Row {
+        n: 206,
+        args: &["killall", "-SIGSTOP", "node", "--dry-run"],
+        says: &["pausing is freeze: proc freeze node (proc thaw node resumes)"],
+        ..BASE
+    },
+    Row {
+        n: 206,
+        args: &["pkill", "-STOP", "node", "--dry-run"],
+        says: &["pausing is freeze: proc freeze node (proc thaw node resumes)"],
+        ..BASE
+    },
+    Row {
+        n: 207,
+        args: &["killall", "-CONT", "node", "--dry-run"],
+        says: &["resuming is thaw: proc thaw node"],
+        ..BASE
+    },
+    Row {
+        n: 207,
+        args: &["killall", "-SIGCONT", "node", "--dry-run"],
+        says: &["resuming is thaw: proc thaw node"],
+        ..BASE
+    },
+    Row {
+        n: 207,
+        args: &["pkill", "-CONT", "node", "--dry-run"],
+        says: &["resuming is thaw: proc thaw node"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["killall", "-9", "node", "--dry-run"],
+        says: &["every process named node, sent KILL like killall -9: proc kill node"],
+        never: &["'--yes'"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["killall", "-KILL", "node", "--dry-run"],
+        says: &["every process named node, sent KILL like killall -KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["pkill", "-9", "node", "--dry-run"],
+        says: &["every process named node, sent KILL like pkill -9: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 265, // design 9.H's text: the user's own flags, in the order typed
+        args: &["pkill", "-9", "-f", "node", "--dry-run"],
+        says: &["node anywhere in the command line, sent KILL like pkill -9 -f: proc kill node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 265, // TERM and 15 give the text of row 27
+        args: &["killall", "-15", "node", "--dry-run"],
+        says: &["every process named node, sent TERM like killall: proc stop node (proc kill node sends KILL)"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["killall", "-TERM", "node", "--dry-run"],
+        says: &["every process named node, sent TERM like killall: proc stop node (proc kill node sends KILL)"],
+        ..BASE
+    },
+    Row {
+        n: 265, // and of row 28
+        args: &["pkill", "-TERM", "node", "--dry-run"],
+        says: &["every process named node, sent TERM like pkill: proc stop node (proc kill node sends KILL)"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-s", "STOP", "1234", "--dry-run"],
+        says: &["pausing is freeze: proc freeze 1234 (proc thaw 1234 resumes)"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-STOP", "1234", "--dry-run"],
+        says: &["pausing is freeze: proc freeze 1234 (proc thaw 1234 resumes)"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-SIGSTOP", "1234", "--dry-run"],
+        says: &["pausing is freeze: proc freeze 1234 (proc thaw 1234 resumes)"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-SIGCONT", "1234", "--dry-run"],
+        says: &["resuming is thaw: proc thaw 1234"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-s", "CONT", "1234", "--dry-run"],
+        says: &["resuming is thaw: proc thaw 1234"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-CONT", "1234", "--dry-run"],
+        says: &["resuming is thaw: proc thaw 1234"],
+        never: &["proc kill 1234"],
+        ..BASE
+    },
+    Row {
+        n: 266, // TERM and 15: the text row 99 gives, with the user's own value
+        args: &["kill", "-s", "TERM", "1234", "--dry-run"],
+        says: &["proc kill always sends KILL; TERM is proc stop 1234 (or proc kill 1234 --graceful)"],
+        never: &["--signal takes only KILL"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-s", "15", "1234", "--dry-run"],
+        says: &["proc kill always sends KILL; 15 is proc stop 1234 (or proc kill 1234 --graceful)"],
+        never: &["--signal takes only KILL"],
+        ..BASE
+    },
+    Row {
+        n: 209,
+        args: &["pgrep", "-fl", "node"],
+        says: &["node anywhere in the command line, like pgrep -f: proc by node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 215,
+        args: &["lsof", "-nP", "-iTCP:3000", "-sTCP:LISTEN"],
+        says: &["what is on port 3000: proc on :3000"],
+        ..BASE
+    },
+    Row {
+        n: 216,
+        args: &["lsof", "-i", "tcp:3000"],
+        says: &["what is on port 3000: proc on :3000"],
+        ..BASE
+    },
+    Row {
+        n: 218,
+        args: &["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 219,
+        args: &["lsof", "-c", "node"],
+        says: &["node with its open files and ports: proc info node"],
+        ..BASE
+    },
+    Row {
+        n: 220,
+        args: &["lsof", "+D", "."],
+        says: &["what has a file open under a directory: proc for . --recursive"],
+        ..BASE
+    },
+    Row {
+        n: 221,
+        args: &["lsof", "/etc/hosts"],
+        says: &["what has a file open: proc for /etc/hosts"],
+        ..BASE
+    },
+    Row {
+        n: 221,
+        args: &["lsof", "-t", "/etc/hosts"],
+        says: &["what has a file open: proc for /etc/hosts (the PIDs are in its --json)"],
+        ..BASE
+    },
+    Row {
+        n: 222,
+        args: &["fuser", "/etc/hosts", "--dry-run"],
+        says: &["what has a file open: proc for /etc/hosts"],
+        ..BASE
+    },
+    Row {
+        n: 222,
+        args: &["fuser", "-v", "/etc/hosts"],
+        says: &["what has a file open: proc for /etc/hosts"],
+        ..BASE
+    },
+    Row {
+        n: 224,
+        args: &["netstat", "-p", "tcp"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    // The plain lines: an entry reads only the flags it knows, and any other
+    // flag means no tip (R9)
+    Row {
+        n: 227,
+        args: &["netstat", "-nr"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227,
+        args: &["netstat", "-rn"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227,
+        args: &["netstat", "-r"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227,
+        args: &["netstat", "-L"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227,
+        args: &["netstat", "-s"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227,
+        args: &["netstat", "-e"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 227, // bare: it lists connections, not listening ports
+        args: &["netstat"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 266, // today's wrong tip (`proc kill 1234`) is gone
+        args: &["kill", "-s", "HUP", "1234", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 266,
+        args: &["kill", "-s", "USR1", "1234", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["killall", "-HUP", "nginx", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 265,
+        args: &["pkill", "-USR1", "node", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 205, // proc has no user filter
+        args: &["killall", "-u", "zee", "node", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 205,
+        args: &["pgrep", "-u", "zee", "node"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 205,
+        args: &["lsof", "-u", "zee"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 222, // `-k` and `-m` with a file: no tip
+        args: &["fuser", "-k", "/etc/hosts", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
+        n: 222,
+        args: &["fuser", "-m", "/etc/hosts", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    // Pins: today's right text, kept
+    Row {
+        n: 251,
+        args: &["netstat", "-ano"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 51,
+        args: &["netstat", "-tlnp"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 52,
+        args: &["netstat", "-an"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 225,
+        args: &["netstat", "-anv", "-p", "tcp"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 53,
+        args: &["ss", "-tlnp"],
+        says: &["the listening TCP ports with their process: proc ports"],
+        ..BASE
+    },
+    Row {
+        n: 49,
+        args: &["lsof", "-ti:3000"],
+        says: &["what is on port 3000: proc on :3000 (the PIDs are in its --json)"],
+        ..BASE
+    },
+    Row {
+        n: 47,
+        args: &["lsof", "-i", ":3000"],
+        says: &["what is on port 3000: proc on :3000"],
+        ..BASE
+    },
+    Row {
+        n: 50,
+        args: &["lsof", "-p", "1"],
+        says: &["PID 1 with its open files and ports: proc info 1"],
+        ..BASE
+    },
+    Row {
+        n: 93,
+        args: &["kill", "-s", "KILL", "node", "--dry-run"],
+        says: &["--signal takes only KILL, and proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 94,
+        args: &["kill", "-s", "9", "node", "--dry-run"],
+        says: &["--signal takes only KILL, and proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 92,
+        args: &["kill", "-KILL", "node", "--dry-run"],
+        says: &["proc kill always sends KILL: proc kill node"],
+        ..BASE
+    },
+    Row {
+        n: 29,
+        args: &["pkill", "-f", "node", "--dry-run"],
+        says: &["node anywhere in the command line, like pkill -f: proc stop node --cmd (proc kill node --cmd sends KILL)"],
+        ..BASE
+    },
+    Row {
+        n: 27,
+        args: &["killall", "node", "--dry-run"],
+        says: &["every process named node, sent TERM like killall: proc stop node (proc kill node sends KILL)"],
+        ..BASE
+    },
+    Row {
+        n: 84,
+        args: &["pgrep", "-f", "node"],
+        says: &["node anywhere in the command line, like pgrep -f: proc by node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 83,
+        args: &["pgrep", "node"],
+        says: &["processes named node: proc by node; part of a name or command line, like pgrep: proc by node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 85,
+        args: &["pgrep", "-l", "node"],
+        says: &["processes named node: proc by node; part of a name or command line, like pgrep: proc by node --cmd"],
+        ..BASE
+    },
+    Row {
+        n: 154,
+        args: &["top", "-o", "cpu"],
+        says: &["sorted by CPU: proc watch --sort cpu"],
+        ..BASE
     },
 ];
 

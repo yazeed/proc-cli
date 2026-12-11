@@ -135,6 +135,23 @@ impl<'a> Context<'a> {
     pub fn has(&self, flag: &str) -> bool {
         self.before.iter().chain(self.args).any(|arg| arg == flag)
     }
+
+    /// Whether the short flag `letter` was typed, alone (`-f`) or in a cluster
+    /// of short flags (`-fl`), before or after the matched token
+    pub fn short(&self, letter: char) -> bool {
+        self.before
+            .iter()
+            .chain(self.args)
+            .any(|arg| cluster_letters(arg).is_some_and(|letters| letters.contains(letter)))
+    }
+}
+
+/// The letters of a cluster of short flags: `-` followed by ASCII letters and
+/// nothing else (`-fl` is `f` and `l`). A long flag, an address (`-iTCP:3000`)
+/// and a number (`-9`) are no cluster
+fn cluster_letters(arg: &str) -> Option<&str> {
+    arg.strip_prefix('-')
+        .filter(|letters| !letters.is_empty() && letters.bytes().all(|b| b.is_ascii_alphabetic()))
 }
 
 /// One guess: what was typed, what proc does, where it comes from and what it says
@@ -282,6 +299,10 @@ pub const GUESSES: &[Guess] = &[
     // Signals
     flag("kill", "-KILL", "kill -KILL 1", kill_signal_name),
     flag("kill", "-s", "kill -s KILL 1", kill_s),
+    flag("kill", "-STOP", "kill -STOP 1", kill_stop),
+    flag("kill", "-SIGSTOP", "kill -SIGSTOP 1", kill_stop),
+    flag("kill", "-CONT", "kill -CONT 1", kill_cont),
+    flag("kill", "-SIGCONT", "kill -SIGCONT 1", kill_cont),
     flag("kill", "--force", "kill --force 1", kill_force),
     flag("stop", "--force", "stop --force node", stop_force),
     flag("stop", "-9", "stop -9 node", stop_9),
@@ -330,6 +351,10 @@ pub const GUESSES: &[Guess] = &[
     flag("info", "-p", "lsof -p 1", pid_is_a_target_info),
     flag("watch", "-p", "top -p 1", pid_is_a_target_watch),
     value("watch", "-o", "cpu", "top -o cpu", top_o_cpu),
+    value("watch", "-o", "mem", "top -o mem", top_o_mem),
+    flag("list", "-r", "ps -r", ps_r),
+    flag("list", "-m", "ps -m", ps_m),
+    value("list", "-o", "ppid=", "ps -o ppid= -p 1", ps_o_ppid),
     // A name that is no process: what `ps` takes as its flags, read by proc as a
     // name (`list` and `by` say so under the answer they already give)
     works(Typed::Name("aux"), "ps aux", ps_flags_as_a_name),
@@ -402,12 +427,16 @@ fn tcp_only(context: &Context) -> &'static str {
 
 /// Whether the line has a flag other than the ones given and proc's own
 /// `--json` and `--dry-run`: a flag this tip cannot read changes what the line
-/// meant, so the tip says nothing
+/// meant, so the tip says nothing. A cluster of short flags is read as its
+/// letters: `-fl` is known when `-f` and `-l` are
 fn has_other_flag(context: &Context, known: &[&str]) -> bool {
-    context
-        .args
-        .iter()
-        .any(|arg| arg.starts_with('-') && !known.contains(&arg.as_str()) && !is_proc_flag(arg))
+    let known_letter = |letter: char| known.iter().any(|flag| *flag == format!("-{letter}"));
+    context.args.iter().any(|arg| {
+        arg.starts_with('-')
+            && !known.contains(&arg.as_str())
+            && !is_proc_flag(arg)
+            && !cluster_letters(arg).is_some_and(|letters| letters.chars().all(known_letter))
+    })
 }
 
 /// A flag proc has on every command that changes processes or prints JSON
@@ -478,10 +507,12 @@ fn about(context: &Context) -> String {
     }
 }
 
-/// `fuser 3000/tcp`, `fuser -k 3000/tcp`
+/// `fuser 3000/tcp`, `fuser -k 3000/tcp`, `fuser /etc/hosts`. The port form is
+/// read first; a file is read only with the flags `fuser` has on tldr's page:
+/// `-k` or `-m` with a file gets no tip
 fn fuser(context: &Context) -> String {
     let Some(port) = context.port() else {
-        return String::new();
+        return fuser_file(context);
     };
     let tcp_only = tcp_only(context);
     if context.has("-k") {
@@ -489,6 +520,36 @@ fn fuser(context: &Context) -> String {
     } else {
         format!("what holds port {port}: proc on :{port}{tcp_only}")
     }
+}
+
+/// `fuser /etc/hosts`, `fuser -v /etc/hosts`: who has a file open
+fn fuser_file(context: &Context) -> String {
+    if has_other_flag(context, &["-v"]) {
+        return String::new();
+    }
+    let words: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !arg.starts_with('-'))
+        .collect();
+    match words.as_slice() {
+        [file] => file_open(file, false),
+        _ => String::new(),
+    }
+}
+
+/// Who has a file open: `proc for <file>`. A word that is no file name (a number
+/// is a PID to proc) gets no tip. `pids` adds that the PIDs are in the JSON
+fn file_open(file: &str, pids: bool) -> String {
+    if shape_of(file) != Shape::Name {
+        return String::new();
+    }
+    let pids = if pids {
+        " (the PIDs are in its --json)"
+    } else {
+        ""
+    };
+    format!("what has a file open: proc for {}{pids}", shell_word(file))
 }
 
 /// `kill-port 3000 4000`, `kill-port 3000 --method udp`
@@ -526,22 +587,66 @@ fn pkill(context: &Context) -> String {
     send_term(context, "pkill", true)
 }
 
-/// A name and TERM: `proc stop`, and `proc kill` for KILL. A flag the tip
-/// cannot read (a signal, `-u root`) leaves the line without a tip
+/// A name and a signal: the signal table says what proc does for it. TERM
+/// (the default, `-15`, `-TERM`) is `proc stop`, KILL is `proc kill`, STOP is
+/// `proc freeze` and CONT is `proc thaw`. `killall -i` asks first, which is what
+/// `proc stop` does. A flag the tip cannot read (another signal, `-u root`)
+/// leaves the line without a tip
 fn send_term(context: &Context, tool: &str, takes_f: bool) -> String {
-    let known: &[&str] = if takes_f { &["-f"] } else { &[] };
-    let Some(name) = context.name().filter(|_| !has_other_flag(context, known)) else {
+    let signal_token = context
+        .args
+        .iter()
+        .find(|arg| signal_reading(arg).is_some() && arg.starts_with('-'))
+        .map(String::as_str);
+    let mut known = vec![if takes_f { "-f" } else { "-i" }];
+    known.extend(signal_token);
+    let Some(name) = context.name().filter(|_| !has_other_flag(context, &known)) else {
         return String::new();
     };
     let name = shell_word(name);
-    if context.has("-f") {
-        format!("{name} anywhere in the command line, like {tool} -f: proc stop {name} --cmd (proc kill {name} --cmd sends KILL)")
-    } else {
-        format!("every process named {name}, sent TERM like {tool}: proc stop {name} (proc kill {name} sends KILL)")
+    let signal = signal_token.and_then(signal_reading);
+    let whole_line = takes_f && context.has("-f");
+    if !takes_f && context.has("-i") {
+        return match signal {
+            None => format!(
+                "proc stop asks before it stops anything; -y skips the question: proc stop {name}"
+            ),
+            Some(_) => String::new(),
+        };
+    }
+    // the flags as typed, in the order typed: the signal's own spelling is
+    // named for KILL only, where it is what the tip is about
+    let typed = |with_signal: bool| {
+        context
+            .args
+            .iter()
+            .filter(|arg| (with_signal && Some(arg.as_str()) == signal_token) || *arg == "-f")
+            .fold(tool.to_string(), |said, arg| format!("{said} {arg}"))
+    };
+    match signal {
+        Some(SignalReading::Stop | SignalReading::Cont) if whole_line => String::new(),
+        Some(signal @ (SignalReading::Stop | SignalReading::Cont)) => {
+            pause_or_resume(signal, &name).unwrap_or_default()
+        }
+        Some(SignalReading::Kill) if whole_line => format!(
+            "{name} anywhere in the command line, sent KILL like {}: proc kill {name} --cmd",
+            typed(true)
+        ),
+        Some(SignalReading::Kill) => format!(
+            "every process named {name}, sent KILL like {}: proc kill {name}",
+            typed(true)
+        ),
+        _ if whole_line => format!(
+            "{name} anywhere in the command line, like {}: proc stop {name} --cmd (proc kill {name} --cmd sends KILL)",
+            typed(false)
+        ),
+        _ => format!(
+            "every process named {name}, sent TERM like {tool}: proc stop {name} (proc kill {name} sends KILL)"
+        ),
     }
 }
 
-/// `pgrep node`, `pgrep -f node`, `pgrep -l node`
+/// `pgrep node`, `pgrep -f node`, `pgrep -l node`, `pgrep -fl node`
 fn pgrep(context: &Context) -> String {
     let Some(name) = context
         .name()
@@ -550,7 +655,7 @@ fn pgrep(context: &Context) -> String {
         return String::new();
     };
     let name = shell_word(name);
-    if context.has("-f") {
+    if context.short('f') {
         format!("{name} anywhere in the command line, like pgrep -f: proc by {name} --cmd")
     } else {
         format!("processes named {name}: proc by {name}; part of a name or command line, like pgrep: proc by {name} --cmd")
@@ -568,30 +673,225 @@ fn grep(context: &Context) -> String {
     )
 }
 
-/// `lsof -i :3000`, `lsof -t -i :3000`, `lsof -p 1`
-fn lsof(context: &Context) -> String {
-    if context.has("-p") {
-        if let Some(pid) = context.pid() {
-            return format!("PID {pid} with its open files and ports: proc info {pid}");
-        }
-    }
-    let Some(port) = context.port() else {
-        return String::new();
-    };
-    let pids = if context.has("-t") {
-        " (the PIDs are in its --json)"
-    } else {
-        ""
-    };
-    format!(
-        "what is on port {port}: proc on :{port}{pids}{}",
-        tcp_only(context)
-    )
+/// What an `-i` address of lsof names: `[46][protocol][@host][:port]`
+#[derive(Debug, PartialEq, Eq)]
+struct LsofAddress {
+    /// The port, when the address has one
+    port: Option<u16>,
+    /// Whether the protocol is TCP
+    tcp: bool,
 }
 
-/// `netstat -tlnp`, `ss -tlnp`
-fn listening(_context: &Context) -> String {
-    "the listening TCP ports with their process: proc ports".to_string()
+/// An `-i` address of lsof, in any case (`TCP:3000`, `6TCP@[::1]:3000`,
+/// `@localhost:3000`, `:3000`, `tcp`). `None` for what is no address
+fn lsof_address(address: &str) -> Option<LsofAddress> {
+    let rest = address
+        .strip_prefix(|c: char| c == '4' || c == '6')
+        .unwrap_or(address);
+    let (protocol, rest) = rest.split_at(rest.find(['@', ':']).unwrap_or(rest.len()));
+    let tcp = protocol.eq_ignore_ascii_case("tcp");
+    if !tcp && !protocol.is_empty() && !protocol.eq_ignore_ascii_case("udp") {
+        return None;
+    }
+    let after_host = match rest.strip_prefix('@') {
+        Some(host) => match host.strip_prefix('[') {
+            Some(bracketed) => &bracketed[bracketed.find(']')? + 1..],
+            None => &host[host.find(':').unwrap_or(host.len())..],
+        },
+        None => rest,
+    };
+    let port = match after_host.strip_prefix(':') {
+        Some(port) => Some(port_number(port)?),
+        None if after_host.is_empty() => None,
+        None => return None,
+    };
+    Some(LsofAddress { port, tcp })
+}
+
+/// What a line of lsof asks for, read from the flags `lsof` has on tldr's page
+/// (`-n`, `-P`, `-t`, `-i`, `-s`, `-p`, `-c`, `+D`) and its file words
+#[derive(Default)]
+struct LsofLine<'a> {
+    /// The port of an `-i` address
+    port: Option<u16>,
+    /// A TCP `-i` with no port, or `-sTCP:LISTEN`: the listening ports
+    listening: bool,
+    /// The PID of `-p`
+    pid: Option<&'a str>,
+    /// The name of `-c`
+    command: Option<&'a str>,
+    /// The directory of `+D`
+    dir: Option<&'a str>,
+    /// The words that are no flag and no flag's value
+    files: Vec<&'a str>,
+    /// `-t`: only the PIDs
+    t: bool,
+}
+
+/// Read a line of lsof; `None` when it has a flag the tip cannot read, which
+/// leaves the line without a tip
+fn lsof_line(args: &[String]) -> Option<LsofLine<'_>> {
+    let mut line = LsofLine::default();
+    let mut words = args.iter().map(String::as_str).peekable();
+    while let Some(arg) = words.next() {
+        if is_proc_flag(arg) {
+            continue;
+        }
+        if let Some(rest) = arg.strip_prefix("+D") {
+            let dir = if rest.is_empty() { words.next()? } else { rest };
+            if dir.starts_with(['-', '+']) {
+                return None;
+            }
+            line.dir = Some(dir);
+            continue;
+        }
+        let Some(letters) = arg.strip_prefix('-').filter(|l| !l.starts_with('-')) else {
+            if arg.starts_with(['-', '+']) {
+                return None;
+            }
+            line.files.push(arg);
+            continue;
+        };
+        for (at, letter) in letters.char_indices() {
+            let rest = &letters[at + letter.len_utf8()..];
+            match letter {
+                'n' | 'P' => {}
+                't' => line.t = true,
+                'i' => {
+                    let address = if rest.is_empty() {
+                        words
+                            .next_if(|next| !next.starts_with(['-', '+']))
+                            .unwrap_or("")
+                    } else {
+                        rest
+                    };
+                    if !address.is_empty() {
+                        let address = lsof_address(address)?;
+                        line.port = address.port;
+                        line.listening |= address.tcp && address.port.is_none();
+                    }
+                    break;
+                }
+                's' => {
+                    if !rest.eq_ignore_ascii_case("TCP:LISTEN") {
+                        return None;
+                    }
+                    line.listening = true;
+                    break;
+                }
+                'p' | 'c' => {
+                    // a flag after `-p` is no PID: `-p` has no value, and the
+                    // line is read without it
+                    let value = if rest.is_empty() {
+                        words.next_if(|next| !next.starts_with(['-', '+']))
+                    } else {
+                        Some(rest)
+                    };
+                    if letter == 'p' {
+                        line.pid = value;
+                    } else {
+                        line.command = value;
+                    }
+                    break;
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(line)
+}
+
+/// `lsof -i :3000`, `lsof -nP -iTCP:3000 -sTCP:LISTEN`, `lsof -t -i :3000`,
+/// `lsof -p 1`, `lsof -c node`, `lsof +D .`, `lsof /etc/hosts`. A flag it does
+/// not read, or a line that asks for more than one kind of thing, gets no tip
+fn lsof(context: &Context) -> String {
+    let Some(line) = lsof_line(context.args) else {
+        return String::new();
+    };
+    // the listening ports are a filter when a port is named, and a kind of
+    // their own when it is not
+    let kinds = [
+        line.port.is_some(),
+        line.listening && line.port.is_none(),
+        line.pid.is_some(),
+        line.command.is_some(),
+        line.dir.is_some(),
+        !line.files.is_empty(),
+    ];
+    if kinds.iter().filter(|kind| **kind).count() != 1 {
+        return String::new();
+    }
+    if let Some(port) = line.port {
+        let pids = if line.t {
+            " (the PIDs are in its --json)"
+        } else {
+            ""
+        };
+        return format!(
+            "what is on port {port}: proc on :{port}{pids}{}",
+            tcp_only(context)
+        );
+    }
+    if line.listening {
+        return "the listening TCP ports with their process: proc ports".to_string();
+    }
+    if let Some(pid) = line.pid.filter(|pid| shape_of(pid) == Shape::Number) {
+        return format!("PID {pid} with its open files and ports: proc info {pid}");
+    }
+    if let Some(name) = line
+        .command
+        .filter(|name| shape_of(name) == Shape::Name && !is_a_path(name))
+    {
+        let name = shell_word(name);
+        return format!("{name} with its open files and ports: proc info {name}");
+    }
+    if let Some(dir) = line.dir {
+        return format!(
+            "what has a file open under a directory: proc for {} --recursive",
+            shell_word(dir)
+        );
+    }
+    match line.files.as_slice() {
+        [file] => file_open(file, line.t),
+        _ => String::new(),
+    }
+}
+
+/// `netstat -tlnp`, `ss -tlnp`, `netstat -an`, `netstat -p tcp`: a tip needs a
+/// letter that lists connections (`a`, `l`, `t`, `o`) or `-p` with a protocol.
+/// The other letters it knows are `n`, `u`, `p`, `e`, `v` and `W`; any other
+/// letter (`r`, `s`, `L`, `i`...), a word, or no letter at all gets no tip
+fn listening(context: &Context) -> String {
+    let mut lists = false;
+    let mut rest = context.args.iter().peekable();
+    while let Some(arg) = rest.next() {
+        if is_proc_flag(arg) {
+            continue;
+        }
+        let Some(letters) = cluster_letters(arg) else {
+            return String::new();
+        };
+        for letter in letters.chars() {
+            match letter {
+                'a' | 'l' | 't' | 'o' => lists = true,
+                'n' | 'u' | 'p' | 'e' | 'v' | 'W' => {}
+                _ => return String::new(),
+            }
+        }
+        let protocols = ["tcp", "tcp4", "tcp6", "udp", "udp4", "udp6"];
+        if letters.ends_with('p')
+            && rest
+                .next_if(|word| protocols.contains(&word.to_ascii_lowercase().as_str()))
+                .is_some()
+        {
+            lists = true;
+        }
+    }
+    if lists {
+        "the listening TCP ports with their process: proc ports".to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// `port 3000`, `port :3000`
@@ -900,6 +1200,63 @@ fn whole_command_line(context: &Context) -> String {
     )
 }
 
+/// What proc does for a signal another tool was told to send: the one signal
+/// table of `kill`, `killall` and `pkill`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalReading {
+    /// KILL, signal 9: `proc kill`
+    Kill,
+    /// TERM, signal 15: `proc stop`
+    Term,
+    /// STOP: `proc freeze`
+    Stop,
+    /// CONT: `proc thaw`
+    Cont,
+}
+
+/// The signal a token names, with or without the leading `-`, with or without
+/// `SIG`, in any case (`-9`, `-SIGSTOP`, `term`, `15`). Any other signal
+/// (`HUP`, `1`, `USR1`) is `None`: proc has no spelling for it, so no tip
+pub fn signal_reading(token: &str) -> Option<SignalReading> {
+    let word = token.strip_prefix('-').unwrap_or(token);
+    let upper = word.to_uppercase();
+    match upper.strip_prefix("SIG").unwrap_or(&upper) {
+        "KILL" | "9" => Some(SignalReading::Kill),
+        "TERM" | "15" => Some(SignalReading::Term),
+        "STOP" => Some(SignalReading::Stop),
+        "CONT" => Some(SignalReading::Cont),
+        _ => None,
+    }
+}
+
+/// What `proc freeze` and `proc thaw` are for the targets a signal was sent to:
+/// STOP is freeze, CONT is thaw, anything else is no sentence of theirs
+fn pause_or_resume(signal: SignalReading, targets: &str) -> Option<String> {
+    match signal {
+        SignalReading::Stop => Some(format!(
+            "pausing is freeze: proc freeze {targets} (proc thaw {targets} resumes)"
+        )),
+        SignalReading::Cont => Some(format!("resuming is thaw: proc thaw {targets}")),
+        SignalReading::Kill | SignalReading::Term => None,
+    }
+}
+
+/// `kill -STOP 1234`, `kill -SIGSTOP 1234`: the flag is the signal
+fn kill_stop(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    pause_or_resume(SignalReading::Stop, &targets)
+        .filter(|_| !targets.is_empty())
+        .unwrap_or_default()
+}
+
+/// `kill -CONT 1234`, `kill -SIGCONT 1234`: the flag is the signal
+fn kill_cont(context: &Context) -> String {
+    let targets = words_around(context, 0);
+    pause_or_resume(SignalReading::Cont, &targets)
+        .filter(|_| !targets.is_empty())
+        .unwrap_or_default()
+}
+
 /// `kill -KILL node`
 fn kill_signal_name(context: &Context) -> String {
     let targets = words_around(context, 0);
@@ -909,13 +1266,36 @@ fn kill_signal_name(context: &Context) -> String {
     format!("proc kill always sends KILL: proc kill {targets}")
 }
 
-/// `kill -s KILL node`, `kill -s 9 node`: the first word after `-s` is the signal
+/// `kill -s KILL node`, `kill -s 9 node`: the first word after `-s` is the
+/// signal, and the signal table says what proc does for it: KILL is `proc
+/// kill`, TERM the refusal of `--signal TERM`, STOP and CONT are `freeze` and
+/// `thaw`, and any other signal gets no tip
 fn kill_s(context: &Context) -> String {
     let targets = words_around(context, 1);
     if targets.is_empty() {
         return String::new();
     }
-    format!("--signal takes only KILL, and proc kill always sends KILL: proc kill {targets}")
+    // the word after `-s` is the signal itself: a flag there is no signal
+    let Some(value) = context.args.first().filter(|value| !value.starts_with('-')) else {
+        return String::new();
+    };
+    match signal_reading(value) {
+        Some(SignalReading::Kill) => format!(
+            "--signal takes only KILL, and proc kill always sends KILL: proc kill {targets}"
+        ),
+        Some(SignalReading::Term) => {
+            let words: Vec<String> = context
+                .before
+                .iter()
+                .chain(context.args.iter().skip(1))
+                .filter(|arg| !arg.starts_with('-'))
+                .cloned()
+                .collect();
+            signal_refusal(value, &words)
+        }
+        Some(signal) => pause_or_resume(signal, &targets).unwrap_or_default(),
+        None => String::new(),
+    }
 }
 
 /// `kill --force node`
@@ -1126,6 +1506,39 @@ fn tree_flag(_context: &Context) -> String {
 /// `top -o cpu`
 fn top_o_cpu(_context: &Context) -> String {
     "sorted by CPU: proc watch --sort cpu".to_string()
+}
+
+/// `top -o mem`: macOS's sort by memory. `-o` takes `cpu` and `mem` here; any
+/// other value (`rsize`, `+cpu`) is no row
+fn top_o_mem(_context: &Context) -> String {
+    "sorted by memory: proc watch --sort mem".to_string()
+}
+
+/// `ps -r`: macOS's sort by CPU
+fn ps_r(context: &Context) -> String {
+    format!("by CPU, biggest first: proc {} --sort cpu", context.cmd)
+}
+
+/// `ps -m`: macOS's sort by memory
+fn ps_m(context: &Context) -> String {
+    format!("by memory, biggest first: proc {} --sort mem", context.cmd)
+}
+
+/// `ps -o ppid= -p 1234`: the parent of a PID. The PID is the value of `-p`; a
+/// line without one, or with anything else around it, gets no tip
+fn ps_o_ppid(context: &Context) -> String {
+    let args: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !is_proc_flag(arg))
+        .collect();
+    let [flag, pid] = args.as_slice() else {
+        return String::new();
+    };
+    if *flag != "-p" || shape_of(pid) != Shape::Number || !context.before.is_empty() {
+        return String::new();
+    }
+    format!("the parent of PID {pid}: proc info {pid} (the whole chain: proc why {pid})")
 }
 
 /// A port number from 1 to 65535, as written (`3000`, no sign, no spaces)
@@ -1589,8 +2002,11 @@ pub fn short_value(args: &[String], flag: char) -> Option<String> {
 /// line that works today, in human output only (none under `--json`, none for
 /// the long spelling, none after `--`): the comma notice first, then
 /// `watch`, `top` and `wait` with `-n` (`--interval` here, `--limit` in `list`
-/// and in the next major release), `ports -l` (`--local` here) and `list -p`,
-/// `ps -p` (`--path` here). `args` is the line the matches were parsed from
+/// and in the next major release), `watch` and `top` with `-l` (`--limit`
+/// here, which the next major release gives to `-n`), `ports -l` (`--local`
+/// here) and `list -p`, `ps -p` (`--path` here). The notes of one command come
+/// in the order the flags were typed. `args` is the line the matches were
+/// parsed from
 pub fn deprecation_notices(matches: &clap::ArgMatches, args: &[String]) -> Vec<String> {
     let mut notices: Vec<String> = comma_notice(matches).into_iter().collect();
     let Some((command, sub)) = matches.subcommand() else {
@@ -1602,12 +2018,32 @@ pub fn deprecation_notices(matches: &clap::ArgMatches, args: &[String]) -> Vec<S
     }
     match command {
         "watch" | "wait" => {
-            if let Some(value) = short_value(args, 'n') {
-                notices.push(format!(
-                    "-n is --interval here; it becomes --limit in the next major release, \
+            // one note per flag, in the order typed; `-l` is `watch`'s alone,
+            // since `wait` has no `-l`
+            let mut typed: Vec<(usize, String)> = Vec::new();
+            if let (Some((at, _)), Some(value)) = (find_short(args, 'n'), short_value(args, 'n')) {
+                typed.push((
+                    at,
+                    format!(
+                        "-n is --interval here; it becomes --limit in the next major release, \
                      as in list: write --interval {value}"
+                    ),
                 ));
             }
+            if let (Some((at, _)), Some(value)) = (
+                find_short(args, 'l').filter(|_| command == "watch"),
+                short_value(args, 'l'),
+            ) {
+                typed.push((
+                    at,
+                    format!(
+                        "-l is --limit here; the next major release stops using -l for it: \
+                         write --limit {value}"
+                    ),
+                ));
+            }
+            typed.sort_by_key(|(at, _)| *at);
+            notices.extend(typed.into_iter().map(|(_, note)| note));
         }
         "ports" => {
             if short_given(args, 'l') {
@@ -2267,8 +2703,11 @@ mod tests {
             says("pkill", &["-f", "my app"]),
             "'my app' anywhere in the command line, like pkill -f: proc stop 'my app' --cmd (proc kill 'my app' --cmd sends KILL)"
         );
-        // a signal or a user filter is a different line: no tip
-        assert_eq!(says("pkill", &["-9", "node"]), "");
+        // a signal proc has no spelling for, or a user filter, is a different
+        // line: no tip. (KILL, STOP and CONT have one since R9: `-9` gives
+        // `pkill -9 node` a tip, which this line asserted to be none)
+        assert_eq!(says("pkill", &["-HUP", "node"]), "");
+        assert_eq!(says("pkill", &["-1", "node"]), "");
         assert_eq!(says("pkill", &["-u", "root", "node"]), "");
         assert_eq!(says("killall", &["-f", "node"]), "");
         assert_eq!(says("pkill", &[]), "");
@@ -3208,5 +3647,347 @@ mod tests {
         assert!(flag_row("kill", "--signal").is_none());
         assert!(flag_row("stop", "--signal").is_none());
         assert!(flag_row("kill", "-KILL").is_some());
+    }
+
+    #[test]
+    fn a_short_cluster_reads_as_its_letters() {
+        let args = names(&["-fl", "-nP", "-ano", "-iTCP:3000", "--cmd", "-9"]);
+        let at = |i: usize| Context::after(&args[i..=i]);
+        for letter in ['f', 'l'] {
+            assert!(at(0).short(letter), "-fl has {letter}");
+        }
+        for letter in ['n', 'P'] {
+            assert!(at(1).short(letter), "-nP has {letter}");
+        }
+        for letter in ['a', 'n', 'o'] {
+            assert!(at(2).short(letter), "-ano has {letter}");
+        }
+        assert!(!at(0).short('n'), "-fl has no n");
+        // not clusters: an address, a long flag, a number
+        assert!(!at(3).short('i') && !at(3).short('T'));
+        assert!(!at(4).short('c') && !at(4).short('m'));
+        assert!(!at(5).short('9'));
+    }
+
+    #[test]
+    fn the_signal_table() {
+        for token in ["KILL", "SIGKILL", "9", "kill", "-KILL", "-sigkill", "-9"] {
+            assert_eq!(signal_reading(token), Some(SignalReading::Kill), "{token}");
+        }
+        for token in ["TERM", "SIGTERM", "15", "-TERM", "-15", "-sigterm"] {
+            assert_eq!(signal_reading(token), Some(SignalReading::Term), "{token}");
+        }
+        for token in ["STOP", "SIGSTOP", "-STOP", "-sigstop"] {
+            assert_eq!(signal_reading(token), Some(SignalReading::Stop), "{token}");
+        }
+        for token in ["CONT", "SIGCONT", "-CONT", "-sigcont"] {
+            assert_eq!(signal_reading(token), Some(SignalReading::Cont), "{token}");
+        }
+        for token in [
+            "HUP", "1", "USR1", "INT", "-HUP", "-1", "-USR1", "-INT", "", "-", "-s",
+        ] {
+            assert_eq!(signal_reading(token), None, "{token}");
+        }
+    }
+
+    #[test]
+    fn lsof_port_reads_the_i_address() {
+        for address in [
+            "TCP:3000",
+            "tcp:3000",
+            "6TCP:3000",
+            "4tcp:3000",
+            "TCP@127.0.0.1:3000",
+            "@localhost:3000",
+            ":3000",
+            "6TCP@[::1]:3000",
+        ] {
+            assert_eq!(
+                lsof_address(address).and_then(|a| a.port),
+                Some(3000),
+                "{address}"
+            );
+        }
+        assert_eq!(lsof_address("TCP").map(|a| a.port), Some(None));
+        assert_eq!(lsof_address("TCP:*"), None);
+        assert_eq!(lsof_address("/etc/hosts"), None);
+        // as written on a whole line
+        for line in [
+            names(&["-iTCP:3000"]),
+            names(&["-i", "tcp:3000"]),
+            names(&["-i6TCP:3000"]),
+            names(&["-iTCP@127.0.0.1:3000"]),
+            names(&["-i", ":3000"]),
+            names(&["-ti:3000"]),
+            names(&["-nP", "-iTCP:3000", "-sTCP:LISTEN"]),
+        ] {
+            assert_eq!(
+                lsof(&Context::after(&line)),
+                format!(
+                    "what is on port 3000: proc on :3000{}",
+                    if line[0] == "-ti:3000" {
+                        " (the PIDs are in its --json)"
+                    } else {
+                        ""
+                    }
+                ),
+                "{line:?}"
+            );
+        }
+        // no port: the listening ports; with no TCP either, nothing
+        let listening = "the listening TCP ports with their process: proc ports";
+        assert_eq!(lsof(&Context::after(&names(&["-iTCP"]))), listening);
+        assert_eq!(lsof(&Context::after(&names(&["-sTCP:LISTEN"]))), listening);
+        assert_eq!(lsof(&Context::after(&names(&["-i"]))), "");
+        assert_eq!(lsof(&Context::after(&names(&["-iUDP"]))), "");
+    }
+
+    #[test]
+    fn lsof_and_fuser_read_a_file_word() {
+        let tip = |f: fn(&Context) -> String, words: &[&str]| f(&Context::after(&names(words)));
+        for file in ["/etc/hosts", "./app.log", "app.log", "."] {
+            let said = format!("what has a file open: proc for {file}");
+            assert_eq!(tip(lsof, &[file]), said, "lsof {file}");
+            assert_eq!(tip(fuser, &[file]), said, "fuser {file}");
+        }
+        // fuser's port form is read first, and is no file
+        assert_eq!(
+            tip(fuser, &["3000/tcp"]),
+            "what holds port 3000: proc on :3000"
+        );
+        // the value of a flag is no file
+        assert_eq!(
+            tip(lsof, &["-c", "node"]),
+            "node with its open files and ports: proc info node"
+        );
+        assert_eq!(
+            tip(lsof, &["-p", "1"]),
+            "PID 1 with its open files and ports: proc info 1"
+        );
+        assert_eq!(
+            tip(lsof, &["+D", "src"]),
+            "what has a file open under a directory: proc for src --recursive"
+        );
+        // two files, a flag it cannot read, a number
+        assert_eq!(tip(lsof, &["a.log", "b.log"]), "");
+        assert_eq!(tip(lsof, &["-u", "zee", "a.log"]), "");
+        assert_eq!(tip(lsof, &["3000"]), "");
+        assert_eq!(tip(fuser, &["-k", "a.log"]), "");
+        assert_eq!(tip(fuser, &["-m", "a.log"]), "");
+        assert_eq!(
+            tip(fuser, &["-v", "a.log"]),
+            "what has a file open: proc for a.log"
+        );
+    }
+
+    #[test]
+    fn netstat_reads_its_letters() {
+        let listening = "the listening TCP ports with their process: proc ports";
+        let said = |words: &[&str]| listening_for(&names(words));
+        for words in [
+            &["-tlnp"][..],
+            &["-an"],
+            &["-ano"],
+            &["-tulpne"],
+            &["-p", "tcp"],
+            &["-anv"],
+            &["-anv", "-p", "tcp"],
+        ] {
+            assert_eq!(said(words), listening, "{words:?}");
+        }
+        for words in [
+            &["-nr"][..],
+            &["-rn"],
+            &["-r"],
+            &["-L"],
+            &["-s"],
+            &["-e"],
+            &[],
+        ] {
+            assert_eq!(said(words), "", "{words:?}");
+        }
+    }
+
+    fn listening_for(args: &[String]) -> String {
+        listening(&Context::after(args))
+    }
+
+    #[test]
+    fn a_name_killer_reads_the_signal_table() {
+        for (tool, words, said) in [
+            (
+                "killall",
+                &["-9", "node"][..],
+                "every process named node, sent KILL like killall -9: proc kill node",
+            ),
+            (
+                "pkill",
+                &["-f", "-9", "node"],
+                "node anywhere in the command line, sent KILL like pkill -f -9: proc kill node --cmd",
+            ),
+            (
+                "pkill",
+                &["-STOP", "node"],
+                "pausing is freeze: proc freeze node (proc thaw node resumes)",
+            ),
+            ("killall", &["-SIGCONT", "node"], "resuming is thaw: proc thaw node"),
+            (
+                "killall",
+                &["-i", "node"],
+                "proc stop asks before it stops anything; -y skips the question: proc stop node",
+            ),
+            (
+                "pkill",
+                &["-15", "-f", "node"],
+                "node anywhere in the command line, like pkill -f: proc stop node --cmd (proc kill node --cmd sends KILL)",
+            ),
+        ] {
+            assert_eq!(says(tool, words), said, "{tool} {words:?}");
+        }
+        // lines it cannot read: a second signal, a signal with `-i`, STOP or
+        // CONT matched on the whole command line, a flag of the other tool
+        for (tool, words) in [
+            ("killall", &["-9", "-STOP", "node"][..]),
+            ("killall", &["-i", "-9", "node"]),
+            ("pkill", &["-STOP", "-f", "node"]),
+            ("pkill", &["-i", "node"]),
+            ("killall", &["-HUP", "node"]),
+        ] {
+            assert_eq!(says(tool, words), "", "{tool} {words:?}");
+        }
+    }
+
+    #[test]
+    fn kill_reads_the_signal_of_s_and_of_the_flag() {
+        let said = |before: &[&str], args: &[&str]| {
+            let (before, args) = (names(before), names(args));
+            let context = Context {
+                args: &args,
+                before: &before,
+                cmd: "kill",
+            };
+            (kill_s(&context), kill_stop(&context), kill_cont(&context))
+        };
+        let (s, _, _) = said(&[], &["STOP", "1"]);
+        assert_eq!(s, "pausing is freeze: proc freeze 1 (proc thaw 1 resumes)");
+        // `-STOP 1`: the flag is the signal, and the words after it are targets
+        let (_, stop, cont) = said(&[], &["1"]);
+        assert_eq!(
+            stop,
+            "pausing is freeze: proc freeze 1 (proc thaw 1 resumes)"
+        );
+        assert_eq!(cont, "resuming is thaw: proc thaw 1");
+        // the signal as typed, and the targets quoted as a shell needs them
+        let (s, _, _) = said(&["my app"], &["sigterm", "1"]);
+        assert_eq!(
+            s,
+            "proc kill always sends KILL; sigterm is proc stop 'my app' 1 (or proc kill 'my app' 1 --graceful)"
+        );
+        // a flag in the signal's place, an unnamed signal, no target
+        assert_eq!(said(&["1"], &["-9"]).0, "");
+        assert_eq!(said(&[], &["HUP", "1"]).0, "");
+        assert_eq!(said(&[], &["STOP"]).0, "");
+        assert_eq!(said(&[], &[]).1, "");
+        assert_eq!(said(&[], &[]).2, "");
+    }
+
+    #[test]
+    fn ps_reads_o_ppid_with_the_pid_after_it_and_nothing_else() {
+        let said = |before: &[&str], args: &[&str]| {
+            let (before, args) = (names(before), names(args));
+            ps_o_ppid(&Context {
+                args: &args,
+                before: &before,
+                cmd: "ps",
+            })
+        };
+        assert_eq!(
+            said(&[], &["-p", "1"]),
+            "the parent of PID 1: proc info 1 (the whole chain: proc why 1)"
+        );
+        assert_eq!(
+            said(&[], &["-p", "1", "--json"]),
+            "the parent of PID 1: proc info 1 (the whole chain: proc why 1)"
+        );
+        for (before, args) in [
+            (&[][..], &[][..]),
+            (&[], &["-p", "node"]),
+            (&[], &["-q", "1"]),
+            (&[], &["-p", "1", "-w"]),
+            (&["-w"], &["-p", "1"]),
+        ] {
+            assert_eq!(said(before, args), "", "{before:?} {args:?}");
+        }
+    }
+
+    #[test]
+    fn lsof_reads_only_the_flags_it_knows() {
+        let said = |words: &[&str]| lsof(&Context::after(&names(words)));
+        for (words, tip) in [
+            (
+                &["+D", "src"][..],
+                "what has a file open under a directory: proc for src --recursive",
+            ),
+            (
+                &["+Dsrc"],
+                "what has a file open under a directory: proc for src --recursive",
+            ),
+            (&["-p1"], "PID 1 with its open files and ports: proc info 1"),
+            (
+                &["-cnode"],
+                "node with its open files and ports: proc info node",
+            ),
+            (
+                &["-iUDP:53"],
+                "what is on port 53: proc on :53; proc sees TCP ports only",
+            ),
+            (
+                &["-iTCP@host"],
+                "the listening TCP ports with their process: proc ports",
+            ),
+            (&["-iTCP@[::1]:3000"], "what is on port 3000: proc on :3000"),
+            (
+                &["-t", "app log"],
+                "what has a file open: proc for 'app log' (the PIDs are in its --json)",
+            ),
+        ] {
+            assert_eq!(said(words), tip, "{words:?}");
+        }
+        for words in [
+            &["+D"][..],
+            &["+D", "-n"],
+            &["+x"],
+            &["--json2"],
+            &["-s"],
+            &["-sUDP"],
+            &["-z"],
+            &["-p", "abc"],
+            &["-c", "123"],
+            &["-c", "/node/"],
+            &["-iFOO"],
+            &["-iTCP:70000"],
+            &["-iTCP@[::1"],
+            &["-iTCP@[::1]x"],
+            &["-iTCP@host:3000junk"],
+            &["-i", "/etc/hosts"],
+            &["-i", "tcp:3000", "-p", "1"],
+            &["-i", "tcp:3000", "app.log"],
+            &["-p"],
+            &["-c"],
+        ] {
+            assert_eq!(said(words), "", "{words:?}");
+        }
+    }
+
+    #[test]
+    fn netstat_takes_p_with_a_protocol_and_no_other_word() {
+        let said = |words: &[&str]| listening_for(&names(words));
+        let listening = "the listening TCP ports with their process: proc ports";
+        assert_eq!(said(&["-p", "UDP6"]), listening);
+        assert_eq!(said(&["-ln", "--json"]), listening);
+        assert_eq!(said(&["-p", "icmp"]), "");
+        assert_eq!(said(&["-tln", "sport"]), "");
+        assert_eq!(said(&["--listening"]), "");
+        assert_eq!(said(&["-lj"]), "");
     }
 }

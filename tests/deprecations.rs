@@ -122,6 +122,12 @@ mod with_a_process {
     /// streams a frame per refresh and never ends by itself, so the test reads
     /// the first one, which comes after every note, and stops it
     fn stderr_of_the_first_frame(args: &[&str]) -> String {
+        first_frame(args).1
+    }
+
+    /// The first JSON frame `proc` wrote and what it had written to stderr by
+    /// then
+    fn first_frame(args: &[&str]) -> (String, String) {
         let mut child = StdCommand::new(assert_cmd::cargo::cargo_bin("proc"))
             .env("NO_COLOR", "1")
             .args(args)
@@ -135,7 +141,131 @@ mod with_a_process {
         child.kill().unwrap();
         let output = child.wait_with_output().unwrap();
         assert!(read.unwrap() > 0, "no frame from proc {args:?}");
-        String::from_utf8(output.stderr).unwrap()
+        (first, String::from_utf8(output.stderr).unwrap())
+    }
+
+    fn limit_note(value: &str) -> String {
+        format!(
+            "note: -l is --limit here; the next major release stops using -l for it: \
+             write --limit {value}"
+        )
+    }
+
+    /// `proc` run to its end: its exit code, stdout and stderr
+    fn run_to_the_end(args: &[&str]) -> (i32, String, String) {
+        let output = StdCommand::new(assert_cmd::cargo::cargo_bin("proc"))
+            .env("NO_COLOR", "1")
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    }
+
+    #[test]
+    fn top_l_says_l_is_the_row_limit() {
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        let (code, stdout, stderr) = run_to_the_end(&["top", &pid, "-l", "1"]);
+        assert_eq!(code, 0);
+        assert_eq!(notes(&stderr), vec![limit_note("1")]);
+        assert!(stdout.contains("✓ Found 1 process"), "{stdout}");
+        let (code, stdout, stderr) = run_to_the_end(&["top", &pid, "-l", "0"]);
+        assert_eq!(code, 0);
+        assert_eq!(notes(&stderr), vec![limit_note("0")]);
+        assert!(stdout.contains("⚠ No processes found"), "{stdout}");
+    }
+
+    #[test]
+    fn watch_and_w_get_the_same_l_note() {
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        for verb in ["watch", "w"] {
+            let (_, stderr) = run(&[verb, &pid, "-l", "1"]);
+            assert_eq!(notes(&stderr), vec![limit_note("1")], "{verb}");
+        }
+    }
+
+    #[test]
+    fn the_l_note_reads_every_spelling() {
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        for args in [
+            vec!["top", &pid, "-l1"],
+            vec!["top", &pid, "-vl", "1"],
+            vec!["top", &pid, "-l=1"],
+        ] {
+            let (_, stderr) = run(&args);
+            assert_eq!(notes(&stderr), vec![limit_note("1")], "{args:?}");
+        }
+        // the long spelling, `--json` in either spelling, and a word after
+        // `--` are no `-l` of the line
+        let (_, stderr) = run(&["top", &pid, "--limit", "1"]);
+        assert_eq!(notes(&stderr), Vec::<&str>::new());
+        for args in [
+            vec!["top", &pid, "-l", "1", "--json"],
+            vec!["top", &pid, "-l", "1", "-j"],
+        ] {
+            let stderr = stderr_of_the_first_frame(&args);
+            assert_eq!(notes(&stderr), Vec::<&str>::new(), "{args:?}");
+        }
+        let (_, stderr) = run(&["top", "--", "-l"]);
+        assert_eq!(notes(&stderr), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_notes_come_in_the_order_the_flags_were_typed() {
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        let (_, stderr) = run(&["top", &pid, "-n", "2", "-l", "1"]);
+        assert_eq!(
+            notes(&stderr),
+            vec![interval_note("2"), limit_note("1")],
+            "-n then -l"
+        );
+        let (_, stderr) = run(&["top", &pid, "-l", "1", "-n", "2"]);
+        assert_eq!(
+            notes(&stderr),
+            vec![limit_note("1"), interval_note("2")],
+            "-l then -n"
+        );
+    }
+
+    #[test]
+    fn the_l_note_is_for_watch_and_not_wait() {
+        // `wait` has no `-l`: the line is refused, and no note is made up
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        let (_, stderr) = run(&["wait", &pid, "-l", "1"]);
+        assert_eq!(notes(&stderr), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn top_n_keeps_task_13s_note() {
+        // there is no macOS clause: the note says what proc did, and `top -n`
+        // on a Mac is not on tldr's page
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        let (_, stderr) = run(&["top", &pid, "-n", "10"]);
+        assert_eq!(notes(&stderr), vec![interval_note("10")]);
+    }
+
+    #[test]
+    fn the_l_note_changes_nothing_else() {
+        let sleeper = Sleeper::spawn();
+        let pid = sleeper.pid();
+        let keys = |frame: &str| -> Vec<String> {
+            let value: serde_json::Value = serde_json::from_str(frame).unwrap();
+            value.as_object().unwrap().keys().cloned().collect()
+        };
+        let (short, short_stderr) = first_frame(&["top", &pid, "-l", "1", "--json"]);
+        let (long, _) = first_frame(&["watch", &pid, "--limit", "1", "--json"]);
+        assert_eq!(keys(&short), keys(&long));
+        assert_eq!(short_stderr, "");
     }
 
     #[test]
