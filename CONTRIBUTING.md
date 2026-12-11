@@ -352,10 +352,10 @@ Windows verbs, switches and PowerShell parameters ignore case, so `taskkill`, `T
 | `proc kill -9` | `kill -9 1` | works: runs as `proc kill`, which always sends KILL; the note on stderr says `-9` changes nothing |
 | `proc kill --signal` | `kill --signal KILL 1` | works: signal 9 is KILL, which `proc kill` always sends; the note on stderr says so |
 | `proc stop --signal` | `kill -s 9 1` | works: `proc stop` sends the signal a number names, from 1, 2, 3, 6, 9 and 15; the note on stderr says how proc-cli writes it (`--signal KILL`) |
-| `proc list -ef` | `ps -ef` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
-| `proc list -e` | `ps -e` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
-| `proc list -A` | `ps -A` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
-| `proc list -ax` | `ps -ax` | tip: `proc list` (typed as `proc ps`: `proc ps`) already lists every process, like ps -ef |
+| `proc list -ef` | `ps -ef` | tip: `proc list` already lists every process (typed as `proc ps`, the tip says `proc ps` and adds "like ps -ef") |
+| `proc list -e` | `ps -e` | tip: `proc list` already lists every process (typed as `proc ps`, the tip says `proc ps` and adds "like ps -ef") |
+| `proc list -A` | `ps -A` | tip: `proc list` already lists every process (typed as `proc ps`, the tip says `proc ps` and adds "like ps -ef") |
+| `proc list -ax` | `ps -ax` | tip: `proc list` already lists every process (typed as `proc ps`, the tip says `proc ps` and adds "like ps -ef") |
 | `proc list -a` | `ps -a` | tip: `proc list` already lists every process |
 | `proc list --all` | `ps --all` | tip: `proc list` already lists every process |
 | `proc list -C` | `ps -C node` | tip: processes named node, like ps -C: `proc ps node` |

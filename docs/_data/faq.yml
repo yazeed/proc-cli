@@ -40,7 +40,7 @@
     It never acts on a guess. A line borrowed from another tool gets one of three answers:
 
     - **A tip.** Most lines fail as they would with any unknown command, and the error ends with the proc-cli spelling of what you meant, written with your own port, PID or name. `kill-port 3000` says `proc free :3000`, `pgrep node` says `proc by node`, `lsof -i :3000` says `proc on :3000`, and on Windows `taskkill /PID 1234 /F` says `proc kill 1234`. Nothing was run.
-    - **It works, and says so.** A few spellings mean exactly what proc-cli already does. `proc kill -9 node` sends KILL like `proc kill node` always does, and a `note:` on stderr says so. `proc ps aux` is a smaller case: proc-cli reads `aux` as a name, finds no process called that, and says so and that `proc ps` already lists every process, like `ps aux`.
+    - **It runs, and says so.** A few spellings run as proc-cli reads them, with a `note:` on stderr. `proc kill -9 node` sends KILL, as `proc kill node` always does. `proc ps aux` reads `aux` as a name and finds no process called that; the note says `proc ps` already lists every process, like `ps aux`.
     - **A plain error.** A flag with no meaning in proc-cli (`ps -u root`), or a line a tip could not read without guessing, gets no tip. A wrong tip is worse than none.
 
     Only everyday uses get a tip: the examples on a tool's tldr page, not every flag in its manual. [CONTRIBUTING.md](https://github.com/yazeed/proc-cli/blob/main/CONTRIBUTING.md#guesses-habits-from-other-tools) lists every habit and its answer.
