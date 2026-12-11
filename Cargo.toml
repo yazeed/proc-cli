@@ -20,7 +20,7 @@ path = "src/main.rs"
 
 [dependencies]
 # CLI Framework
-clap = { version = "4.5", features = ["derive", "cargo", "unicode", "env"] }
+clap = { version = "4.5", features = ["derive", "cargo", "unicode", "env", "string"] }
 clap_complete = "4.5"
 clap_mangen = "0.2"
 

@@ -524,7 +524,9 @@ A Windows cwd may appear in 8.3 short form.
 
 ## Signals
 
-For `proc stop --signal` (case-insensitive, with or without `SIG`): `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`. Numbers are rejected (exit 4). `--signal` exists only on `stop`; `--graceful` only on `kill`.
+For `proc stop --signal` (case-insensitive, with or without `SIG`): `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`. Numbers are rejected (exit 4). `--graceful` exists only on `kill`. `proc kill` always sends KILL, and `proc stop --signal` is the way to send another signal.
+
+`proc kill` also accepts, hidden from `--help`, two spellings from other tools that change nothing: `-9`, and `--signal` with `KILL`, `SIGKILL` (any case) or `9`. Each prints a `note:` on stderr (human output only; `--json` is as without it) saying that `proc kill` always sends KILL. Any other value of `kill --signal` is refused (exit 4, `invalid_input`) with proc's spelling in `error`: `TERM` (`SIGTERM`, `15`) is `proc stop <target>` or `proc kill <target> --graceful`, and another signal is `proc stop <target> -S <signal>`. Prefer the plain `proc kill <target>` in what you write.
 
 ## Older versions
 

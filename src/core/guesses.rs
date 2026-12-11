@@ -286,6 +286,24 @@ pub const GUESSES: &[Guess] = &[
     flag("stop", "--force", "stop --force node", stop_force),
     flag("stop", "-9", "stop -9 node", stop_9),
     flag("stop", "-s", "kill -s TERM 1", stop_s),
+    // Signals that run: proc kill always sends KILL, so naming KILL changes
+    // nothing, and the spelling is hidden from --help and the completions
+    works(
+        Typed::Flag {
+            cmd: "kill",
+            flag: "-9",
+        },
+        "kill -9 1",
+        kill_9,
+    ),
+    works(
+        Typed::Flag {
+            cmd: "kill",
+            flag: "--signal",
+        },
+        "kill --signal KILL 1",
+        kill_signal,
+    ),
     // List, filter, monitor
     flag("list", "-ef", "ps -ef", lists_everything),
     flag("list", "-e", "ps -e", lists_everything),
@@ -898,6 +916,71 @@ fn kill_force(context: &Context) -> String {
         return String::new();
     }
     format!("proc kill always forces (KILL): proc kill {targets}")
+}
+
+/// `kill -9 node`: the flag names what `proc kill` sends anyway
+fn kill_9(_: &Context) -> String {
+    "proc kill always sends KILL (signal 9); -9 changes nothing".to_string()
+}
+
+/// `kill --signal 9 node`, `kill --signal KILL node`: the value is as typed
+fn kill_signal(context: &Context) -> String {
+    let value = context.args.first().map_or("", String::as_str);
+    if value == "9" {
+        "signal 9 is KILL, which proc kill always sends".to_string()
+    } else {
+        format!("proc kill always sends KILL; --signal {value} changes nothing")
+    }
+}
+
+/// What a spelling that runs says it did, for the flag typed after the command
+/// and the words after it (`kill -9` has none; `kill --signal 9` has the `9`)
+pub fn works_note(cmd: &str, flag: &str, after: &[String]) -> String {
+    let context = Context {
+        args: after,
+        before: &[],
+        cmd,
+    };
+    GUESSES
+        .iter()
+        .find(|guess| {
+            guess.answer == Answer::Works
+                && matches!(guess.typed, Typed::Flag { cmd: name, flag: typed } if name == cmd && typed == flag)
+        })
+        .map_or_else(String::new, |row| (row.says)(&context))
+}
+
+/// Whether the value of `kill --signal` names KILL, the one signal `proc kill`
+/// sends: `KILL` or `SIGKILL` in any case, or `9`
+pub fn names_kill(value: &str) -> bool {
+    signal_word(value) == "KILL" || value == "9"
+}
+
+/// A signal's name as `stop --signal` reads it: upper case, without a `SIG`
+fn signal_word(value: &str) -> String {
+    let upper = value.to_uppercase();
+    upper.strip_prefix("SIG").unwrap_or(&upper).to_string()
+}
+
+/// Why `kill --signal` refuses a signal that is not KILL, and what to type for
+/// it: the value and the targets as the person typed them. TERM is `stop` (or
+/// `kill --graceful`); another signal is `stop -S`
+pub fn signal_refusal(value: &str, targets: &[String]) -> String {
+    let targets = targets
+        .iter()
+        .map(|target| shell_word(target))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if signal_word(value) == "TERM" || value == "15" {
+        format!(
+            "proc kill always sends KILL; {value} is proc stop {targets} (or proc kill {targets} --graceful)"
+        )
+    } else {
+        format!(
+            "proc kill always sends KILL; another signal is proc stop {targets} -S {}",
+            shell_word(value)
+        )
+    }
 }
 
 /// The seconds `stop` waits before KILL, as its own definition says
@@ -1574,8 +1657,10 @@ fn spells(token: &str, unknown: &str) -> bool {
 
 /// The row for a flag typed after a command
 fn flag_row(cmd: &str, flag: &str) -> Option<&'static Guess> {
+    // a spelling that runs (`kill -9`) is no tip for the error of a line
     GUESSES.iter().find(|guess| {
-        matches!(guess.typed, Typed::Flag { cmd: name, flag: typed } if name == cmd && typed == flag)
+        guess.answer == Answer::Teaches
+            && matches!(guess.typed, Typed::Flag { cmd: name, flag: typed } if name == cmd && typed == flag)
     })
 }
 
@@ -2680,5 +2765,73 @@ mod tests {
             assert_eq!(row.answer, Answer::Works, "{name}");
             assert_eq!(row.from, format!("ps {name}"));
         }
+    }
+
+    #[test]
+    fn only_kill_names_kill() {
+        for value in ["KILL", "kill", "Kill", "SIGKILL", "sigkill", "9"] {
+            assert!(names_kill(value), "{value}");
+        }
+        for value in ["TERM", "15", "SIGSIGKILL", "SIG", "KILL9", "09", "", "HUP"] {
+            assert!(!names_kill(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn the_refusal_names_the_targets_and_the_value_as_typed() {
+        let targets = [
+            "node".to_string(),
+            "my app".to_string(),
+            ":3000".to_string(),
+        ];
+        let term = "proc kill always sends KILL; TERM is proc stop node 'my app' :3000 \
+                    (or proc kill node 'my app' :3000 --graceful)";
+        assert_eq!(signal_refusal("TERM", &targets), term);
+        // every spelling of TERM, said as it was typed
+        for value in ["term", "SIGTERM", "sigterm", "15"] {
+            let said = signal_refusal(value, &targets);
+            assert!(
+                said.contains(&format!("; {value} is proc stop node")),
+                "{said}"
+            );
+        }
+        // another signal is proc stop -S, the value quoted as a shell needs it
+        assert_eq!(
+            signal_refusal("HUP", &targets[..1]),
+            "proc kill always sends KILL; another signal is proc stop node -S HUP"
+        );
+        assert_eq!(
+            signal_refusal("", &targets[..1]),
+            "proc kill always sends KILL; another signal is proc stop node -S ''"
+        );
+    }
+
+    #[test]
+    fn a_spelling_that_runs_says_so_and_no_other_flag_does() {
+        let nine = ["9".to_string()];
+        let kill = ["KILL".to_string()];
+        assert_eq!(
+            works_note("kill", "-9", &[]),
+            "proc kill always sends KILL (signal 9); -9 changes nothing"
+        );
+        assert_eq!(
+            works_note("kill", "--signal", &nine),
+            "signal 9 is KILL, which proc kill always sends"
+        );
+        assert_eq!(
+            works_note("kill", "--signal", &kill),
+            "proc kill always sends KILL; --signal KILL changes nothing"
+        );
+        // a flag whose row teaches, a flag with no row, another command
+        assert_eq!(works_note("kill", "-KILL", &[]), "");
+        assert_eq!(works_note("kill", "--graceful", &[]), "");
+        assert_eq!(works_note("stop", "-9", &[]), "");
+    }
+
+    #[test]
+    fn a_row_that_works_is_no_tip_for_the_line_around_it() {
+        assert!(flag_row("kill", "-9").is_none());
+        assert!(flag_row("kill", "--signal").is_none());
+        assert!(flag_row("kill", "-KILL").is_some());
     }
 }

@@ -5,7 +5,7 @@
 use clap::{CommandFactory, Parser};
 use clap_complete::generate;
 use colored::Colorize;
-use proc_cli::cli::{Cli, Commands};
+use proc_cli::cli::{completion_command, Cli, Commands};
 use proc_cli::core::{comma_notice, parse_error_tip, plain_usage, typed_verb, typo_tip, Process};
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
@@ -248,7 +248,7 @@ fn run() -> u8 {
         // Generated into a buffer first: the generators panic on a write error
         Commands::Completions { shell } => {
             let mut script = Vec::new();
-            generate(shell, &mut Cli::command(), "proc", &mut script);
+            generate(shell, &mut completion_command(), "proc", &mut script);
             out::write_stdout(&script);
             Ok(())
         }

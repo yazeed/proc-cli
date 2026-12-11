@@ -13,11 +13,11 @@
 //! Commas still work (`proc kill :3000,:8080`) but are deprecated.
 
 use crate::core::{
-    apply_to_each, flatten_targets, guard_targets, nothing_resolved,
-    resolve_targets_excluding_self, Guards, NameMatch, Process,
+    apply_to_each, flatten_targets, guard_targets, names_kill, nothing_resolved,
+    resolve_targets_excluding_self, signal_refusal, works_note, Guards, NameMatch, Process,
 };
-use crate::error::Result;
-use crate::ui::Printer;
+use crate::error::{ProcError, Result};
+use crate::ui::{print_note, Printer};
 use clap::Args;
 
 /// Kill process(es)
@@ -64,11 +64,45 @@ pub struct KillCommand {
     /// Match name targets and --by as a substring of the process name or full command line (like pkill -f)
     #[arg(long)]
     pub cmd: bool,
+
+    /// `kill -9`, as other tools spell it: proc kill always sends KILL, so it
+    /// changes nothing, and says so (hidden)
+    #[arg(short = '9', hide = true)]
+    pub kill_nine: bool,
+
+    /// `kill --signal KILL`, as other tools spell it: KILL, SIGKILL or 9 change
+    /// nothing and say so; any other signal is refused (hidden)
+    #[arg(long, hide = true)]
+    pub signal: Option<String>,
 }
 
 impl KillCommand {
     /// Executes the kill command, forcefully terminating matched processes.
     pub fn execute(&self) -> Result<()> {
+        // `--signal` is checked first, as `stop --signal` is, so a signal that
+        // is not KILL fails the same way with or without `--dry-run`
+        if let Some(signal) = &self.signal {
+            if !names_kill(signal) {
+                let targets = flatten_targets(&self.target);
+                return Err(ProcError::InvalidInput(signal_refusal(signal, &targets)));
+            }
+        }
+
+        // The spellings that run say what they did, before any lookup so that
+        // the note comes before an error; human output only
+        if !self.json {
+            if self.kill_nine {
+                print_note(&works_note("kill", "-9", &[]));
+            }
+            if let Some(signal) = &self.signal {
+                print_note(&works_note(
+                    "kill",
+                    "--signal",
+                    std::slice::from_ref(signal),
+                ));
+            }
+        }
+
         let printer =
             Printer::from_flags(self.json, self.verbose).scoped_to_dir(self.in_dir.is_some());
 

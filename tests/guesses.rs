@@ -894,6 +894,122 @@ const ROWS: &[Row] = &[
         never: &["tip:", "Try:", "'--yes'"],
         ..BASE
     },
+    // `kill -9` and `kill --signal KILL` run, and say what they do: proc kill
+    // always sends KILL. Any other signal is refused with proc's spelling
+    Row {
+        n: 90,
+        args: &["kill", "-9", "{name}", "--dry-run"],
+        note: &["proc kill always sends KILL (signal 9); -9 changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 90, // the target before the flag
+        args: &["kill", "{name}", "-9", "--dry-run"],
+        note: &["proc kill always sends KILL (signal 9); -9 changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 90, // in a cluster of short flags
+        args: &["kill", "-9y", "{name}", "--dry-run"],
+        note: &["proc kill always sends KILL (signal 9); -9 changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 91, // the number is no PID: the note, then the hint of row 1
+        args: &["kill", "-9", "{gone}", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        note: &["proc kill always sends KILL (signal 9); -9 changes nothing"],
+        ..NOT_FOUND
+    },
+    Row {
+        n: 95,
+        args: &["kill", "--signal", "9", "{name}", "--dry-run"],
+        note: &["signal 9 is KILL, which proc kill always sends"],
+        ..WORKS
+    },
+    Row {
+        n: 96,
+        args: &["kill", "{name}", "--signal", "9", "--dry-run"],
+        note: &["signal 9 is KILL, which proc kill always sends"],
+        ..WORKS
+    },
+    Row {
+        n: 96, // the value attached
+        args: &["kill", "{name}", "--signal=9", "--dry-run"],
+        note: &["signal 9 is KILL, which proc kill always sends"],
+        ..WORKS
+    },
+    Row {
+        n: 97,
+        args: &["kill", "--signal", "KILL", "{name}", "--dry-run"],
+        note: &["proc kill always sends KILL; --signal KILL changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 98,
+        args: &["kill", "{name}", "--signal", "KILL", "--dry-run"],
+        note: &["proc kill always sends KILL; --signal KILL changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 98, // with SIG, as typed
+        args: &["kill", "{name}", "--signal", "SIGKILL", "--dry-run"],
+        note: &["proc kill always sends KILL; --signal SIGKILL changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 98, // lower case, as typed
+        args: &["kill", "{name}", "--signal", "kill", "--dry-run"],
+        note: &["proc kill always sends KILL; --signal kill changes nothing"],
+        ..WORKS
+    },
+    Row {
+        n: 99,
+        args: &["kill", "--signal", "TERM", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; TERM is proc stop {name} (or proc kill {name} --graceful)"],
+        never: &["note:", "tip:", "Try:"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // the target first, and the value as typed
+        args: &["kill", "{name}", "--signal", "sigterm", "--dry-run"],
+        says: &["proc kill always sends KILL; sigterm is proc stop {name} (or proc kill {name} --graceful)"],
+        never: &["note:"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // the number of TERM
+        args: &["kill", "--signal", "15", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; 15 is proc stop {name} (or proc kill {name} --graceful)"],
+        never: &["note:"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // each target, quoted as a shell needs it
+        args: &["kill", "--signal", "TERM", "{name}", "my app", "--dry-run"],
+        says: &["TERM is proc stop {name} 'my app' (or proc kill {name} 'my app' --graceful)"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // another signal: proc stop sends it
+        args: &["kill", "--signal", "HUP", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; another signal is proc stop {name} -S HUP"],
+        never: &["note:", "--graceful"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // refused before the note of -9
+        args: &["kill", "-9", "--signal", "TERM", "{name}", "--dry-run"],
+        says: &["proc kill always sends KILL; TERM is proc stop {name}"],
+        never: &["note:"],
+        ..INVALID
+    },
+    Row {
+        n: 100, // the control: --graceful says nothing
+        args: &["kill", "-g", "{name}", "--dry-run"],
+        never: &["note:"],
+        ..WORKS
+    },
     Row {
         n: 101,
         args: &["kill", "--force", "node", "--dry-run"],
@@ -1460,6 +1576,21 @@ const NOT_FOUND: Row = Row {
     ..BASE
 };
 
+/// A spelling that runs: exit 0, and a `note:` on stderr says what it did
+const WORKS: Row = Row {
+    exit: 0,
+    reason: None,
+    usage: false,
+    ..BASE
+};
+
+/// proc itself refusing a value, not clap: exit 4, `invalid_input`, and no
+/// `Usage:` block
+const INVALID: Row = Row {
+    usage: false,
+    ..BASE
+};
+
 /// `proc free` refusing a target that is not a port: exit 4, `invalid_input`
 const FREE: Row = Row {
     usage: false,
@@ -1844,5 +1975,171 @@ fn a_new_name_does_not_take_a_guessed_spelling() {
                 "{verb} is a command now: move its row to its new answer"
             );
         }
+    }
+}
+
+/// What `proc <args>` printed on stdout
+fn stdout_of(args: &[&str]) -> String {
+    let out = proc_cmd().args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "proc {args:?}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// A spelling that works is hidden: `kill --help` and the completions of `kill`
+/// (the words of bash, the lines of fish) have neither `--signal` nor `-9`,
+/// which `stop --signal` keeps in its own
+#[test]
+fn every_help_hides_working_spellings() {
+    let help = stdout_of(&["kill", "--help"]);
+    assert!(!help.contains("--signal"), "{help}");
+    assert!(!help.contains("-9"), "{help}");
+
+    // bash: the options of the kill command, and of no other
+    let bash = stdout_of(&["completions", "bash"]);
+    let after = bash
+        .split("        proc__subcmd__kill)\n            opts=\"")
+        .nth(1)
+        .expect("the options of kill in the bash completions");
+    let opts = after.split('"').next().expect("the closing quote");
+    assert!(opts.split(' ').any(|opt| opt == "--graceful"), "{opts}");
+    assert!(!opts.contains("--signal"), "{opts}");
+    assert!(!opts.split(' ').any(|opt| opt == "-9"), "{opts}");
+
+    // fish: one line per flag
+    let fish = stdout_of(&["completions", "fish"]);
+    let kill_lines: Vec<&str> = fish
+        .lines()
+        .filter(|line| line.contains("__fish_proc_using_subcommand kill\""))
+        .collect();
+    assert!(kill_lines.iter().any(|line| line.contains("-l graceful")));
+    assert!(kill_lines.iter().all(|line| !line.contains("-l signal")));
+    assert!(kill_lines.iter().all(|line| !line.contains("-s 9")));
+    // stop keeps its own, which is documented
+    assert!(fish.contains("__fish_proc_using_subcommand stop\" -s S -l signal"));
+}
+
+/// The note is said before the lookup, so before the error of a target that
+/// matched nothing
+#[test]
+fn the_note_of_a_working_spelling_comes_before_the_error() {
+    let fill = Fill::for_row(&Row {
+        args: &["{gone}"],
+        ..BASE
+    });
+    let gone = fill.text("{gone}");
+    let out = proc_cmd()
+        .args(["kill", "-9", &gone, "--dry-run"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    let note = stderr.find("note: proc kill always sends KILL (signal 9)");
+    let error = stderr.find("No process found");
+    assert!(note.is_some() && error.is_some(), "{stderr}");
+    assert!(note < error, "{stderr}");
+}
+
+/// The cluster is read as clap reads any: `-yj -9` has `-j`, so it is JSON and
+/// says nothing on stderr; `-9` after `--` is a target, a name no process has
+#[test]
+fn nine_is_a_flag_in_a_cluster_and_a_name_after_the_dashes() {
+    let owned = Owned::start();
+    let pid = owned.child.id().to_string();
+    let out = proc_cmd()
+        .args(["kill", "-yj", "-9", &pid, "--dry-run"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["success"], true, "{json}");
+
+    let out = proc_cmd()
+        .args(["kill", "--dry-run", "--", "-9"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(!stderr.contains("KILL"), "{stderr}");
+    assert!(!stderr.contains("note:"), "{stderr}");
+}
+
+/// `--start-time -9` is a refused value, as it was: the digit is the value of
+/// the flag, not the short flag `-9`
+#[test]
+fn a_negative_start_time_is_still_refused() {
+    let owned = Owned::start();
+    let pid = owned.child.id().to_string();
+    let out = proc_cmd()
+        .args(["kill", &pid, "--start-time", "-9", "--dry-run"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{stderr}");
+    assert!(
+        stderr.contains("invalid value '-9' for '--start-time <SECONDS>': can't be negative"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("note:"), "{stderr}");
+}
+
+/// `-9` and `--signal KILL` change nothing about what `--yes` does: they kill
+/// the one listener the line names and no other, and the receipt has the
+/// keys of the same line without them
+#[test]
+fn the_working_spellings_send_what_kill_always_sends() {
+    let mut keys_of_a_kill = Vec::new();
+    for extra in [&[][..], &["-9"], &["--signal", "KILL"]] {
+        let mut victim = Owned::start();
+        let mut bystander = Owned::start();
+        let pid = victim.child.id().to_string();
+        let out = proc_cmd()
+            .args(["kill", &pid])
+            .args(extra)
+            .args(["--yes", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{extra:?}: {out:?}");
+        assert!(out.stderr.is_empty(), "{extra:?}: {out:?}");
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["success"], true, "{extra:?}: {json}");
+        assert_eq!(
+            json["processes"].as_array().map(Vec::len),
+            Some(1),
+            "{json}"
+        );
+        assert_eq!(json["processes"][0]["pid"], victim.child.id(), "{json}");
+        let status = victim.child.wait().unwrap();
+        #[cfg(unix)]
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(9)
+        );
+        #[cfg(not(unix))]
+        assert!(!status.success());
+        assert!(bystander.child.try_wait().unwrap().is_none(), "{extra:?}");
+        let mut found = Vec::new();
+        keys(&json, &mut found);
+        found.sort();
+        keys_of_a_kill.push(found);
+    }
+    assert_eq!(keys_of_a_kill[0], keys_of_a_kill[1]);
+    assert_eq!(keys_of_a_kill[0], keys_of_a_kill[2]);
+}
+
+/// A spelling that runs is no tip: a line that has one and fails for another
+/// reason gets the error of that reason, not the note of the spelling
+#[test]
+fn a_working_spelling_is_never_the_tip_of_another_error() {
+    for args in [
+        &["kill", "-9", "node", "--bogus"][..],
+        &["kill", "--signal", "KILL", "node", "--bogus"],
+        &["kill", "--signal=KILL", "node", "--name"],
+    ] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {stderr}");
+        assert!(!stderr.contains("changes nothing"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("note:"), "{args:?}: {stderr}");
     }
 }

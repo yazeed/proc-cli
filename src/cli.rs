@@ -9,7 +9,7 @@ use crate::commands::{
     TreeCommand, UnstickCommand, WaitCommand, WatchCommand, WhyCommand,
 };
 use clap::builder::styling::Styles;
-use clap::builder::StyledStr;
+use clap::builder::{Resettable, Str, StyledStr};
 use clap::{Parser, Subcommand};
 use clap_complete::Shell;
 
@@ -740,4 +740,44 @@ pub enum Commands {
         #[arg(long, value_name = "DIR")]
         dir: Option<std::path::PathBuf>,
     },
+}
+
+/// The command the completions describe: `proc` as clap defines it, without
+/// its hidden arguments. clap's completion generators list every argument,
+/// hidden or not, while `--help` and the man page leave a hidden one out, so
+/// a spelling that works but is not taught (`kill -9`) would be offered by
+/// the shell. Everything else is as defined: names, aliases, descriptions and
+/// the visible arguments in their order
+pub fn completion_command() -> clap::Command {
+    visible_only(&<Cli as clap::CommandFactory>::command())
+}
+
+/// A copy of the command and of every subcommand below it, with no hidden
+/// argument
+fn visible_only(command: &clap::Command) -> clap::Command {
+    clap::Command::new(command.get_name().to_string())
+        .about(Resettable::from(command.get_about().cloned()))
+        .long_about(Resettable::from(command.get_long_about().cloned()))
+        .after_help(Resettable::from(command.get_after_help().cloned()))
+        .after_long_help(Resettable::from(command.get_after_long_help().cloned()))
+        .version(Resettable::from(
+            command
+                .get_version()
+                .map(|version| Str::from(version.to_string())),
+        ))
+        .propagate_version(true)
+        .hide(command.is_hide_set())
+        .visible_aliases(
+            command
+                .get_visible_aliases()
+                .map(str::to_string)
+                .collect::<Vec<_>>(),
+        )
+        .args(
+            command
+                .get_arguments()
+                .filter(|arg| !arg.is_hide_set())
+                .cloned(),
+        )
+        .subcommands(command.get_subcommands().map(visible_only))
 }

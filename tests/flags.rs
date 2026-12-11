@@ -296,6 +296,9 @@ const CASES: &[Case] = &[
     code("kill", &["{pid}", "-y", "-i", "{dir}", "-b", "{name}"], 0),
     code("kill", &["{pid}", "--yes", "--by", "{name}"], 0),
     code("kill", &["{part}", "--cmd", "--dry-run"], 0),
+    // spellings from other tools that run (hidden from --help)
+    code("kill", &["{name}", "-9", "--dry-run"], 0),
+    code("kill", &["{name}", "--signal", "KILL", "--dry-run"], 0),
     code("kill", &["{pid}", "--yes", "--by", "{part}", "--cmd"], 0),
     code("kill", &["{pid}", "--yes", "--by", "{part}"], 2),
     code("kill", &["{pid}", "--yes", "--by", "no-such-process-name"], 2),

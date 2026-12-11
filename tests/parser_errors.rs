@@ -36,7 +36,7 @@ struct Case {
 }
 
 /// The name a missing argument is listed under: `TARGET` for a positional, the
-/// long flag for an option
+/// long flag for an option (the short one when it has no long, as `kill -9`)
 fn display_name(arg: &Arg) -> String {
     if arg.is_positional() {
         arg.get_value_names()
@@ -44,7 +44,10 @@ fn display_name(arg: &Arg) -> String {
             .map(|name| name.to_string())
             .unwrap_or_else(|| arg.get_id().as_str().to_uppercase())
     } else {
-        format!("--{}", arg.get_long().expect("an option has a long flag"))
+        arg.get_long().map_or_else(
+            || format!("-{}", arg.get_short().expect("an option has a flag")),
+            |long| format!("--{long}"),
+        )
     }
 }
 
@@ -592,8 +595,8 @@ fn no_tip_beats_a_wrong_tip() {
     }
 }
 
-/// clap writes the `Usage:` line around the flag its own tip picked (`kill
-/// --signal` printed `proc kill --in [<IN_DIR>] <TARGET>...`). The line is the
+/// clap writes the `Usage:` line around the flag its own tip picked (`kill -s`
+/// printed `proc kill --in [<IN_DIR>] <TARGET>...`). The line is the
 /// command's own, with no flag the user did not type
 #[test]
 fn the_usage_line_is_the_subcommands_own() {
@@ -603,7 +606,7 @@ fn the_usage_line_is_the_subcommands_own() {
             "Usage: proc list [OPTIONS] [NAME]...",
         ),
         (
-            &["kill", "--signal", "9", "1"],
+            &["kill", "-s", "9", "1"],
             "Usage: proc kill [OPTIONS] <TARGET>...",
         ),
         (

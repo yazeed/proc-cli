@@ -84,6 +84,10 @@ A value in the wrong form, and the message says what to write instead. `--timeou
 
 `stop --signal` takes one of those names, in any case and with or without `SIG`. Numbers aren't accepted.
 
+#### `Invalid input: proc kill always sends KILL; TERM is proc stop node (or proc kill node --graceful)`
+
+`proc kill` was given `--signal` with a signal that is not KILL. `proc kill` always sends KILL, so nothing is looked up and nothing is touched. The text is written with your own value and targets: `--signal TERM`, `SIGTERM` and `15` get `proc stop node` (or `proc kill node --graceful`), and any other signal gets `another signal is proc stop node -S HUP`. `--signal KILL`, `SIGKILL` and `9` are accepted: see the note below.
+
 #### `Invalid input: Directory not found: /path`
 
 The directory given to `--in` or `in` doesn't exist and nothing runs in it. A directory that was deleted while processes still run in it is not an error: they are listed.
@@ -151,6 +155,10 @@ A search found nothing: `list`, or `in` (`⚠ No processes found in /path`; `lis
 #### `note: -p is --path, an executable path; PID 3000 is proc info 3000`
 
 `lsof -p 3000` and `ps -p 3000` take a PID after `-p`. In `proc list` and `proc ps`, `-p` is `--path`, a filter on the executable's path, so `proc list -p 3000` looked under a directory named `3000`, found no process (`⚠ No processes found with an executable under /home/dev/my-app/3000`, exit 0) and said what `-p` was. For a PID, `proc info 3000` shows the process. The note is not said when a path named `3000` exists, for `--path`, or in `--json`.
+
+#### `note: proc kill always sends KILL (signal 9); -9 changes nothing`
+
+`kill -9` is how other tools send KILL. `proc kill -9 node` is accepted and does what `proc kill node` does, which always sends KILL; the flag is hidden from `--help`. The note goes to stderr, before the targets are looked up, and never into `--json`. `--signal 9` says `note: signal 9 is KILL, which proc kill always sends`, and `--signal KILL` or `--signal SIGKILL` says `note: proc kill always sends KILL; --signal KILL changes nothing`, with the value as you typed it. Another signal is refused: see `Invalid input: proc kill always sends KILL; …`.
 
 #### `Cancelled`
 
