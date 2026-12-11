@@ -54,6 +54,8 @@ fn a_name_that_matches_nothing_is_escaped() {
     shows_the_word_escaped(&["kill", TYPED, "--dry-run"], 2);
     shows_the_word_escaped(&["kill", "-9", TYPED, "--dry-run"], 2);
     shows_the_word_escaped(&["stop", TYPED, "--dry-run"], 2);
+    // freeze is SIGSTOP, which Windows does not have
+    #[cfg(unix)]
     shows_the_word_escaped(&["freeze", TYPED, "--dry-run"], 2);
     shows_the_word_escaped(&["info", TYPED], 2);
     shows_the_word_escaped(&["on", TYPED], 2);
@@ -74,8 +76,10 @@ fn several_targets_that_match_nothing_are_escaped() {
 #[test]
 fn a_dir_that_does_not_exist_is_escaped() {
     let dir = format!("/nonexistent/{TYPED}");
+    // `by` checks `--in` with the same resolve_in_dir and require_in_dir as
+    // `list`, but only after its name matched a process, so it is not here: no
+    // name is running on every machine the tests run on
     shows_the_word_escaped(&["list", "--in", &dir], 4);
-    shows_the_word_escaped(&["by", "node", "--in", &dir], 4);
     shows_the_word_escaped(&["kill", "nosuchname99", "--in", &dir, "--dry-run"], 4);
     shows_the_word_escaped(&["tree", "--in", &dir], 4);
     shows_the_word_escaped(&["orphans", "--in", &dir], 4);
@@ -87,6 +91,8 @@ fn a_file_that_does_not_exist_is_escaped() {
     shows_the_word_escaped(&["for", &file], 4);
 }
 
+/// `stop --signal` is refused on Windows before the value is read
+#[cfg(unix)]
 #[test]
 fn a_signal_that_is_not_one_is_escaped() {
     shows_the_word_escaped(&["stop", "--signal", TYPED, "nosuchname99"], 4);
