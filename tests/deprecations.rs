@@ -34,7 +34,7 @@ const PORTS_NOTE: &str = "note: -l is --local here; the next major release stops
                           for it: write --local";
 
 const PATH_NOTE: &str = "note: -p is --path (an executable path) here; the next major release \
-                         stops using -p for it, and a --path that names nothing will exit 4, \
+                         stops using -p for it, and a --path that does not exist will exit 4, \
                          as --in does: write --path";
 
 #[test]

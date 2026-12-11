@@ -194,4 +194,4 @@ You answered no at the `[y/N]` question. Nothing was changed.
 
 #### `note: -p is --path (an executable path) here; the next major release stops using -p for it …`
 
-`proc list -p /usr/bin` (and `proc ps -p /usr/bin`) still filters by executable path. The next major release stops using `-p` for `--path`, and a `--path` that names nothing will exit 4, as `--in` does, so write `--path`. The note goes to stderr and never into `--json`. When the value is a number, the note about PIDs (`proc info 3000`) is printed as well.
+`proc list -p /usr/bin` (and `proc ps -p /usr/bin`) still filters by executable path. The next major release stops using `-p` for `--path`, and a `--path` that does not exist will exit 4, as `--in` does, so write `--path`. The note goes to stderr and never into `--json`. When the value is a number, the note about PIDs (`proc info 3000`) is printed as well.

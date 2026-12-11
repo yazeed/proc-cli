@@ -1623,7 +1623,7 @@ pub fn deprecation_notices(matches: &clap::ArgMatches, args: &[String]) -> Vec<S
             if short_given(args, 'p') {
                 notices.push(
                     "-p is --path (an executable path) here; the next major release stops \
-                     using -p for it, and a --path that names nothing will exit 4, as --in \
+                     using -p for it, and a --path that does not exist will exit 4, as --in \
                      does: write --path"
                         .to_string(),
                 );

@@ -65,6 +65,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **NixOS has proc-cli.** The nixos-unstable channel took it in its 2026-11-17 update (at 2.4.0), so the install page now says NixOS has it there rather than that it would arrive with the channel's next update. Nothing changed in proc
 
+### Deprecated
+
+- **Three short spellings the next major release changes.** They all still work as they do today throughout 2.x, and each prints a single `note:` on stderr naming the spelling to use, in human output only (no note under `--json`, none for the long spelling, none after `--`):
+  - **`-n` of `watch`, `top` and `wait`** is `--interval` here and becomes `--limit` in the next major release, as it already is in `list`, `by`, `in`, `for` and `ports`. The interval keeps `--interval` and gets no short letter. The note shows your own value (`proc watch 1234 -n 2` says to write `--interval 2`), and sees `-n2`, `-n=2` and `-vn 2` too
+  - **`ports -l`** is `--local` here; the next major release stops using `-l` for it, so write `--local`
+  - **`list -p` and `ps -p`** is `--path` (an executable path) here; the next major release stops using `-p` for it, and a `--path` that does not exist will exit 4, as `--in` does. Write `--path`. `list -p 3000` also keeps the note that says what a number is (`proc info 3000`)
+
 ### Fixed
 
 - **On Windows, a process whose parent had exited is no longer shown as the child of an unrelated newer process.** Windows does not give a process a new parent when its parent exits, so the parent PID it keeps can be reused by a new, unrelated process. CI caught it: `proc tree --in <dir>` listed a Visual Studio helper under the test's `listener.exe`, which started 473 s after the helper. proc now drops a parent link when the parent is still running and started later than the child (the same second, an unknown start time, or a parent that is gone keeps the link). That process then has no `parent_pid` or `parent_name`, and is not counted among the newer process's children, in `tree`, `why`, the card, the tables or `--parent`. On Linux, macOS and the BSDs a process whose parent exits is given a new, live parent, so the rule never applies there
@@ -446,10 +453,6 @@ This is a major release. Read **Changed** first: a name now matches the whole pr
 
 ### Deprecated
 
-- **Three short spellings the next major release changes.** They all still work as they do today throughout 2.x, and each prints a single `note:` on stderr naming the spelling to use, in human output only (no note under `--json`, none for the long spelling, none after `--`):
-  - **`-n` of `watch`, `top` and `wait`** is `--interval` here and becomes `--limit` in the next major release, as it already is in `list`, `by`, `in`, `for` and `ports`. The interval keeps `--interval` and gets no short letter. The note shows your own value (`proc watch 1234 -n 2` says to write `--interval 2`), and sees `-n2`, `-n=2` and `-vn 2` too
-  - **`ports -l`** is `--local` here; the next major release stops using `-l` for it, so write `--local`
-  - **`list -p` and `ps -p`** is `--path` (an executable path) here; the next major release stops using `-p` for it, and a `--path` that names nothing will exit 4, as `--in` does. Write `--path`. `list -p 3000` also keeps the note that says what a number is (`proc info 3000`)
 - **Comma-separated targets** (`proc kill :3000,:8080`). They still work throughout 2.x, and a command that uses one now prints a single `note:` on stderr naming the fix, built from your own targets: `note: comma-separated targets are deprecated and will be removed in a future major release; pass them as separate arguments: proc kill :3000 :8080`. It appears in human output only, so `--json` output is unchanged on stdout and stderr; it is printed once however many commas there are, and only for the targets of `on`, `info`, `list`, `kill`, `stop`, `watch`, `unstick`, `freeze`, `thaw`, `why`, `free` and `wait` (a comma in a `--by` or `--in` value, or in the one value of `by`, `in`, `for` or `tree`, is just text). It is coloured on a terminal unless `NO_COLOR` is set. Separate arguments (`proc kill :3000 :8080`) are the recommended form and commas will be removed in a future major release
 
 ### Removed
