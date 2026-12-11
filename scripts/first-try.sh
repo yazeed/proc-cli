@@ -141,6 +141,9 @@ fi
 WORK=$(cd "$WORK" && pwd -P)
 echo "first-try: work directory $WORK"
 mkdir -p "$OUT/results" || die "cannot make $OUT/results"
+# absolute: each run is started from inside $WORK, where a relative path
+# would point somewhere else
+OUT=$(cd "$OUT" && pwd -P)
 
 cp "$LISTENER" "$WORK/listener" && made_files+=("$WORK/listener")
 cp "$LISTENER" "$WORK/sleeper" && made_files+=("$WORK/sleeper")

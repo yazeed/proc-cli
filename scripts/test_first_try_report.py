@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -141,6 +142,31 @@ class Safety(unittest.TestCase):
             rec = json.loads(log.read_text())
             self.assertEqual(rec["args"], ["kill", ":3000", "--yes"])
             self.assertEqual(rec["run"], "x-t-1")
+            self.assertEqual(rec["exit"], 0)
+
+    def test_a_call_piped_into_head_is_still_logged(self):
+        # `proc list | head` closes the pipe before the wrapper has written all
+        # of proc's output; the call must be logged all the same (it was not:
+        # the write raised BrokenPipeError before the log line)
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "log.jsonl"
+            fake = Path(d) / "real"
+            fake.write_text('#!/bin/sh\ni=0\nwhile [ $i -lt 20000 ]; do echo "row $i"; i=$((i+1)); done\n')
+            fake.chmod(0o755)
+            env = dict(os.environ, FIRST_TRY_REAL=str(fake), FIRST_TRY_LOG=str(log), FIRST_TRY_RUN="x-t-1")
+            script = Path(__file__).with_name("first_try_report.py")
+            wrapper = subprocess.Popen(
+                [sys.executable, "-I", str(script), "wrap", "list"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+            )
+            wrapper.stdout.readline()
+            wrapper.stdout.close()
+            wrapper.wait(timeout=30)
+            stderr = wrapper.stderr.read()
+            wrapper.stderr.close()
+            self.assertNotIn(b"Traceback", stderr)
+            rec = json.loads(log.read_text())
+            self.assertEqual(rec["args"], ["list"])
             self.assertEqual(rec["exit"], 0)
 
 

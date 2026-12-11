@@ -114,16 +114,23 @@ def wrap(args):
         err = (e.stderr or b"").decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         err += f"first-try: command stopped after {timeout:g}s\n"
         code = 124
-    sys.stdout.write(out)
-    sys.stdout.flush()
-    sys.stderr.write(err)
-    if real_args != list(args):
-        sys.stderr.write(DRY_RUN_NOTE + "\n")
-    sys.stderr.flush()
+    # logged before the output is passed on: `proc list | head` closes the pipe
+    # early, and a call whose output was cut short was still made
     attempt = os.environ.get("FIRST_TRY_ATTEMPT", "")
     record = {"run": run, "attempt": attempt, "args": list(args), "exit": code, "tip": first_tip(err, out)}
     with open(log, "a") as f:
         f.write(json.dumps(record) + "\n")
+    try:
+        sys.stdout.write(out)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # the reader stopped early, as `head` does: the rest goes nowhere, and
+        # stdout points at /dev/null so the exit does not raise again
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    sys.stderr.write(err)
+    if real_args != list(args):
+        sys.stderr.write(DRY_RUN_NOTE + "\n")
+    sys.stderr.flush()
     return code
 
 
