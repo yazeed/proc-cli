@@ -2150,8 +2150,7 @@ fn another_signal_is_stops_when_stop_takes_it() {
     );
 }
 
-/// `stop --signal` refuses the numbers that differ between systems, with the
-/// name to write; the refusal is the same with and without `--dry-run`, and
+/// `stop --signal` refuses the numbers it does not take, with the name to write; the refusal is the same with and without `--dry-run`, and
 /// says no note first
 #[cfg(unix)]
 #[test]
@@ -2161,11 +2160,11 @@ fn stop_refuses_the_other_numbers_and_names_the_word_to_write() {
     for (number, said) in [
         (
             "10",
-            "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1",
+            "proc takes only the signal numbers 1, 2, 3, 6, 9 and 15; write the name: --signal USR1",
         ),
         (
             "09",
-            "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1",
+            "proc takes only the signal numbers 1, 2, 3, 6, 9 and 15; write the name: --signal USR1",
         ),
         (
             "0",

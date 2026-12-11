@@ -861,7 +861,7 @@ mod unix {
             assert!(json["error"]
                 .as_str()
                 .unwrap()
-                .contains("signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems"));
+                .contains("proc takes only the signal numbers 1, 2, 3, 6, 9 and 15"));
         }
         assert!(
             sleeper.0.try_wait().unwrap().is_none(),

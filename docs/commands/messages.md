@@ -84,9 +84,9 @@ A value in the wrong form, and the message says what to write instead. `--timeou
 
 `stop --signal` takes one of those names, in any case and with or without `SIG`, or one of the numbers 1, 2, 3, 6, 9 and 15 (see the next two entries).
 
-#### `Invalid input: signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1`
+#### `Invalid input: proc takes only the signal numbers 1, 2, 3, 6, 9 and 15; write the name: --signal USR1`
 
-`stop --signal` was given a number from 4 to 64 other than 6, 9 and 15 (or `09`, which is not `9`). Most signal numbers mean one signal on Linux and another on macOS, so proc takes only the six every Unix shares and asks for the name of the rest: `--signal USR1` instead of `--signal 10`. Nothing is looked up and nothing is touched, with or without `--dry-run`.
+`stop --signal` was given a number from 4 to 64 other than 6, 9 and 15 (or `09`, which is not `9`). Most of those numbers mean one signal on Linux and another on macOS (10 is USR1 on Linux and BUS on macOS), so proc takes only the six every Unix shares and asks for the name of the rest: `--signal USR1` instead of `--signal 10`. Nothing is looked up and nothing is touched, with or without `--dry-run`.
 
 #### `Invalid input: 0 is not a signal number; write the name: --signal USR1`
 

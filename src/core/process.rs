@@ -2242,7 +2242,7 @@ pub(crate) fn fill_family(processes: &mut [Process], sys: &System) {
 }
 
 /// The signal numbers every Unix shares, with the name each one has: HUP, INT,
-/// QUIT, ABRT, KILL and TERM. The other numbers differ between macOS and Linux
+/// QUIT, ABRT, KILL and TERM. Most other numbers differ between macOS and Linux
 const SHARED_SIGNALS: [(&str, &str); 6] = [
     ("1", "HUP"),
     ("2", "INT"),
@@ -2264,8 +2264,8 @@ pub fn shared_signal_name(number: &str) -> Option<&'static str> {
 /// Parse a signal name to a nix Signal (Unix only)
 ///
 /// Accepts: "HUP", "SIGHUP", "hup", and the numbers 1, 2, 3, 6, 9 and 15, which
-/// every Unix shares. The other numbers differ between macOS and Linux, so they
-/// are refused with the name to write instead
+/// every Unix shares. The other numbers are refused with the name to write
+/// instead, since most of them differ between macOS and Linux
 #[cfg(unix)]
 pub fn parse_signal_name(name: &str) -> Result<nix::sys::signal::Signal> {
     use nix::sys::signal::Signal;
@@ -2277,7 +2277,7 @@ pub fn parse_signal_name(name: &str) -> Result<nix::sys::signal::Signal> {
             Some(shared) => shared,
             None if somewhere => {
                 return Err(ProcError::InvalidInput(
-                    "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; \
+                    "proc takes only the signal numbers 1, 2, 3, 6, 9 and 15; \
                      write the name: --signal USR1"
                         .to_string(),
                 ))
@@ -3177,9 +3177,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn other_numbers_are_refused_with_a_name() {
-        let differ = "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; \
+        let differ = "proc takes only the signal numbers 1, 2, 3, 6, 9 and 15; \
                       write the name: --signal USR1";
-        // real signals somewhere, but not the same ones on macOS and Linux;
+        // real signals somewhere, though not all the same on macOS and Linux;
         // 09 is not 9, and 064 is 64
         for number in ["4", "10", "30", "64", "09", "064"] {
             let said = parse_signal_name(number).unwrap_err().to_string();

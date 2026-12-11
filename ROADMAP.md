@@ -75,7 +75,7 @@ This takes in the candidates "Errors that name what you meant", "Signal words, n
 
 ### Signal words, not numbers
 
-`-9`, `-15` and `-HUP` are notation people copy without knowing what they mean. proc-cli takes signal names (`--signal KILL`), and now the six numbers every Unix shares (`proc stop 1234 --signal 9` sends KILL and says `signal 9 is KILL`), so a habit turns into knowledge. What is left: the other numbers differ between macOS and Linux, so they stay refused with the name to write.
+`-9`, `-15` and `-HUP` are notation people copy without knowing what they mean. proc-cli already takes signal names (`--signal KILL`), but rejects numbers: `proc stop 1234 --signal 9` is an error. The idea: accept the number people already type, act on it, and answer with the word (`9 is SIGKILL`), so a habit turns into knowledge.
 
 **Feature test:** fits the domain; makes the common case effortless for people with `kill -9` in their fingers. **Open:** whether `proc kill -9 <target>` (today: "unexpected argument") should also be accepted, and how that reads next to `kill` always meaning SIGKILL.
 
