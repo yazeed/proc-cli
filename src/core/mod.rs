@@ -30,7 +30,8 @@ pub use port::{parse_port, Exposure, PortInfo, Protocol, Unseen, UnseenPort};
 #[cfg(unix)]
 pub use process::parse_signal_name;
 pub use process::{
-    escape_control, is_thread, Ancestor, Ancestors, NameLookup, Process, ProcessStatus, RawText,
+    escape_control, is_thread, shared_signal_name, Ancestor, Ancestors, NameLookup, Process,
+    ProcessStatus, RawText,
 };
 pub use target::{
     comma_notice, find_ports_for_pid, flatten_targets, lookup_target, nothing_resolved,

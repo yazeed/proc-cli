@@ -241,7 +241,7 @@ Not every filter is on every command. `--in`, `--by` (short `-b`) and `--cmd` wo
 | `--dry-run` | | Preview without executing |
 | `--force` | `-f` | Force termination if recovery fails (`unstick`) |
 | `--graceful` | `-g` | Send SIGTERM instead of SIGKILL (`kill`) |
-| `--signal` | `-S` | First signal: HUP, INT, USR1, etc. (`stop`) |
+| `--signal` | `-S` | First signal: HUP, INT, USR1, etc., or the numbers 1, 2, 3, 6, 9, 15 (`stop`) |
 | `--kill` | `-k` | Kill the processes found (`stuck`, `orphans`) |
 | `--wait` | | Max seconds to wait for the port to free (`free`, default 10) |
 | `--interval` | `-n` | Seconds between status lines (`wait`, default 5) or refreshes (`watch`, default 2) |

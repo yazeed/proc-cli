@@ -2241,13 +2241,55 @@ pub(crate) fn fill_family(processes: &mut [Process], sys: &System) {
     }
 }
 
+/// The signal numbers every Unix shares, with the name each one has: HUP, INT,
+/// QUIT, ABRT, KILL and TERM. The other numbers differ between macOS and Linux
+const SHARED_SIGNALS: [(&str, &str); 6] = [
+    ("1", "HUP"),
+    ("2", "INT"),
+    ("3", "QUIT"),
+    ("6", "ABRT"),
+    ("9", "KILL"),
+    ("15", "TERM"),
+];
+
+/// The name of a signal number every Unix shares (`9` is `KILL`), written
+/// exactly as one of those six numbers: no sign, no leading zero
+pub fn shared_signal_name(number: &str) -> Option<&'static str> {
+    SHARED_SIGNALS
+        .iter()
+        .find(|(shared, _)| *shared == number)
+        .map(|(_, name)| *name)
+}
+
 /// Parse a signal name to a nix Signal (Unix only)
 ///
-/// Accepts: "HUP", "SIGHUP", "hup" (signal names only, not numbers —
-/// numeric signal values differ between macOS and Linux)
+/// Accepts: "HUP", "SIGHUP", "hup", and the numbers 1, 2, 3, 6, 9 and 15, which
+/// every Unix shares. The other numbers differ between macOS and Linux, so they
+/// are refused with the name to write instead
 #[cfg(unix)]
 pub fn parse_signal_name(name: &str) -> Result<nix::sys::signal::Signal> {
     use nix::sys::signal::Signal;
+
+    if !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_digit()) {
+        // 1 to 64 are signals somewhere; 0 and the rest are signals nowhere
+        let somewhere = matches!(name.parse::<u32>(), Ok(1..=64));
+        let name = match shared_signal_name(name) {
+            Some(shared) => shared,
+            None if somewhere => {
+                return Err(ProcError::InvalidInput(
+                    "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; \
+                     write the name: --signal USR1"
+                        .to_string(),
+                ))
+            }
+            None => {
+                return Err(ProcError::InvalidInput(format!(
+                    "{name} is not a signal number; write the name: --signal USR1"
+                )))
+            }
+        };
+        return parse_signal_name(name);
+    }
 
     let upper = name.to_uppercase();
     let upper = upper.trim_start_matches("SIG");
@@ -3113,6 +3155,68 @@ mod tests {
         assert_eq!(parse_signal_name("TERM").unwrap(), Signal::SIGTERM);
         assert_eq!(parse_signal_name("sigterm").unwrap(), Signal::SIGTERM);
         assert_eq!(parse_signal_name("SigTerm").unwrap(), Signal::SIGTERM);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn signal_numbers_shared_by_every_unix() {
+        use nix::sys::signal::Signal;
+
+        for (number, signal) in [
+            ("1", Signal::SIGHUP),
+            ("2", Signal::SIGINT),
+            ("3", Signal::SIGQUIT),
+            ("6", Signal::SIGABRT),
+            ("9", Signal::SIGKILL),
+            ("15", Signal::SIGTERM),
+        ] {
+            assert_eq!(parse_signal_name(number).unwrap(), signal, "{number}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_numbers_are_refused_with_a_name() {
+        let differ = "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; \
+                      write the name: --signal USR1";
+        // real signals somewhere, but not the same ones on macOS and Linux;
+        // 09 is not 9, and 064 is 64
+        for number in ["4", "10", "30", "64", "09", "064"] {
+            let said = parse_signal_name(number).unwrap_err().to_string();
+            assert!(said.ends_with(differ), "{number}: {said}");
+        }
+        // signals nowhere: zero, past 64, and more digits than a number holds
+        for number in ["0", "65", "99999", "99999999999999999999"] {
+            let said = parse_signal_name(number).unwrap_err().to_string();
+            assert!(
+                said.ends_with(&format!(
+                    "{number} is not a signal number; write the name: --signal USR1"
+                )),
+                "{number}: {said}"
+            );
+        }
+        // a number is the digits and nothing else: SIG is no prefix of one
+        for other in ["SIG9", "+9", "-9", " 9", "9 ", "1e1"] {
+            let said = parse_signal_name(other).unwrap_err().to_string();
+            assert!(said.contains("Unknown signal"), "{other:?}: {said}");
+        }
+    }
+
+    #[test]
+    fn the_shared_numbers_have_their_names() {
+        for (number, name) in [
+            ("1", "HUP"),
+            ("2", "INT"),
+            ("3", "QUIT"),
+            ("6", "ABRT"),
+            ("9", "KILL"),
+            ("15", "TERM"),
+        ] {
+            assert_eq!(shared_signal_name(number), Some(name));
+        }
+        for other in ["0", "10", "01", "09", "HUP", ""] {
+            assert_eq!(shared_signal_name(other), None, "{other:?}");
+        }
     }
 
     #[cfg(unix)]

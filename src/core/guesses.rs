@@ -7,9 +7,9 @@
 //! `Usage:` line of a command ([`plain_usage`]).
 
 use crate::cli::Cli;
-use crate::core::escape_control;
 use crate::core::port::{holders_in, PortInfo, Unseen, UnseenPort};
 use crate::core::target::shell_word;
+use crate::core::{escape_control, shared_signal_name};
 use crate::error::{ProcError, Result};
 use clap::error::ErrorKind;
 use clap::CommandFactory;
@@ -303,6 +303,15 @@ pub const GUESSES: &[Guess] = &[
         },
         "kill --signal KILL 1",
         kill_signal,
+    ),
+    // `stop --signal` takes the numbers every Unix shares and names the signal
+    works(
+        Typed::Flag {
+            cmd: "stop",
+            flag: "--signal",
+        },
+        "kill -s 9 1",
+        stop_signal,
     ),
     // List, filter, monitor
     flag("list", "-ef", "ps -ef", lists_everything),
@@ -931,6 +940,15 @@ fn kill_signal(context: &Context) -> String {
     } else {
         format!("proc kill always sends KILL; --signal {value} changes nothing")
     }
+}
+
+/// `stop --signal 9 node`: a signal number every Unix shares is taken, and the
+/// note names the signal; a name needs no note
+fn stop_signal(context: &Context) -> String {
+    let value = context.args.first().map_or("", String::as_str);
+    shared_signal_name(value).map_or_else(String::new, |name| {
+        format!("signal {value} is {name}; proc writes it --signal {name}")
+    })
 }
 
 /// What a spelling that runs says it did, for the flag typed after the command
@@ -2812,9 +2830,9 @@ mod tests {
                 "{said}"
             );
         }
-        // what stop does not take gets no spelling of it: numbers, unknown
-        // names, nothing at all
-        for value in ["2", "0", "1", "09", "FOO", ""] {
+        // what stop does not take gets no spelling of it: numbers it refuses
+        // (0 and 09 on every system), unknown names, nothing at all
+        for value in ["0", "10", "09", "FOO", ""] {
             assert_eq!(
                 signal_refusal(value, &targets[..1]),
                 "proc kill always sends KILL",
@@ -2836,6 +2854,27 @@ mod tests {
             signal_refusal("sigusr1", &node),
             "proc kill always sends KILL; another signal is proc stop node -S sigusr1"
         );
+        // a number every Unix shares is one stop takes
+        for value in ["1", "2", "3", "6"] {
+            assert_eq!(
+                signal_refusal(value, &node),
+                format!("proc kill always sends KILL; another signal is proc stop node -S {value}")
+            );
+        }
+    }
+
+    /// Windows has no signals for stop to send: no number is its spelling
+    #[cfg(not(unix))]
+    #[test]
+    fn no_signal_is_proc_stop_dash_s_where_there_are_no_signals() {
+        let node = ["node".to_string()];
+        for value in ["HUP", "2"] {
+            assert_eq!(
+                signal_refusal(value, &node),
+                "proc kill always sends KILL",
+                "{value}"
+            );
+        }
     }
 
     #[test]
@@ -2861,9 +2900,34 @@ mod tests {
     }
 
     #[test]
+    fn stop_signal_names_the_signal_of_a_shared_number_and_only_that() {
+        for (number, name) in [
+            ("1", "HUP"),
+            ("2", "INT"),
+            ("3", "QUIT"),
+            ("6", "ABRT"),
+            ("9", "KILL"),
+            ("15", "TERM"),
+        ] {
+            let value = [number.to_string()];
+            assert_eq!(
+                works_note("stop", "--signal", &value),
+                format!("signal {number} is {name}; proc writes it --signal {name}")
+            );
+        }
+        // a name needs no note; nor does a number stop refuses or no value
+        for value in ["KILL", "sigterm", "10", "09", ""] {
+            let value = [value.to_string()];
+            assert_eq!(works_note("stop", "--signal", &value), "", "{value:?}");
+        }
+        assert_eq!(works_note("stop", "--signal", &[]), "");
+    }
+
+    #[test]
     fn a_row_that_works_is_no_tip_for_the_line_around_it() {
         assert!(flag_row("kill", "-9").is_none());
         assert!(flag_row("kill", "--signal").is_none());
+        assert!(flag_row("stop", "--signal").is_none());
         assert!(flag_row("kill", "-KILL").is_some());
     }
 }

@@ -28,7 +28,7 @@ The list of what it would stop, then `Stop 2 processes? [y/N]`. After a yes, `âœ
 | `--yes` | `-y` | Skip confirmation |
 | `--dry-run` | | Show what would be stopped |
 | `--timeout <secs>` | `-t` | Whole seconds before force kill (default: 10) |
-| `--signal <name>` | `-S` | Send a different first signal instead of SIGTERM: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1 or USR2, in any case, with or without `SIG` (numbers aren't accepted; exits 4 on Windows). A process still running after `--timeout` is force-killed, so this is not a way to send a signal and leave the process running |
+| `--signal <name>` | `-S` | Send a different first signal instead of SIGTERM: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1 or USR2, in any case, with or without `SIG`, or one of the numbers 1, 2, 3, 6, 9 and 15, which every Unix shares (`--signal 9` says `note: signal 9 is KILL; proc writes it --signal KILL`). Other numbers differ between macOS and Linux and are refused with the name to write; exits 4 on Windows. A process still running after `--timeout` is force-killed, so this is not a way to send a signal and leave the process running |
 | `--in [<dir>]` | `-i` | Filter by directory. Takes the next word as its directory unless it starts with `-` (bare `--in` is the current directory, `--in=DIR` is explicit) |
 | `--by <name>` | `-b` | Filter by process name (the whole name, ignoring case) |
 | `--start-time <secs>` | | Stop only if the PID still belongs to the process that started then (its `start_time` from the JSON, to the second). One PID target. A PID a new process holds exits 2 |

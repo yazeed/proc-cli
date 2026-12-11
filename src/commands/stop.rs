@@ -10,13 +10,15 @@
 //!
 //! Commas still work (`proc stop :3000,:8080`) but are deprecated.
 
-#[cfg(unix)]
-use crate::core::parse_signal_name;
 use crate::core::{
     apply_to_each, flatten_targets, guard_targets, nothing_resolved,
     resolve_targets_excluding_self, Guards, NameMatch, Process,
 };
+#[cfg(unix)]
+use crate::core::{parse_signal_name, works_note};
 use crate::error::Result;
+#[cfg(unix)]
+use crate::ui::print_note;
 use crate::ui::Printer;
 use clap::Args;
 
@@ -65,7 +67,7 @@ pub struct StopCommand {
     #[arg(long)]
     pub cmd: bool,
 
-    /// Initial signal to send instead of SIGTERM (e.g. HUP, USR1, INT)
+    /// Initial signal to send instead of SIGTERM (e.g. HUP, USR1, INT; or the numbers 1, 2, 3, 6, 9, 15)
     #[arg(long, short = 'S')]
     pub signal: Option<String>,
 }
@@ -80,7 +82,14 @@ impl StopCommand {
         // without --dry-run, and before the confirmation prompt
         #[cfg(unix)]
         let custom_signal = if let Some(ref sig_name) = self.signal {
-            Some(parse_signal_name(sig_name)?)
+            let signal = parse_signal_name(sig_name)?;
+            // a number every Unix shares is taken, and the note names its
+            // signal; said before any lookup, so before an error; human only
+            let note = works_note("stop", "--signal", std::slice::from_ref(sig_name));
+            if !self.json && !note.is_empty() {
+                print_note(&note);
+            }
+            Some(signal)
         } else {
             None
         };

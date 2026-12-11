@@ -998,8 +998,15 @@ const ROWS: &[Row] = &[
         ..INVALID
     },
     Row {
-        n: 99, // a number stop does not take: no spelling of it
+        n: 99, // a number every Unix shares is stop's too (a Unix test below)
         args: &["kill", "--signal", "2", "{name}", "--dry-run"],
+        says: &["Invalid input: proc kill always sends KILL"],
+        never: &["note:", "--graceful"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // a number stop does not take: no spelling of it
+        args: &["kill", "--signal", "10", "{name}", "--dry-run"],
         says: &["Invalid input: proc kill always sends KILL"],
         never: &["note:", "stop", "-S", "--graceful"],
         ..INVALID
@@ -1048,6 +1055,71 @@ const ROWS: &[Row] = &[
         args: &["stop", "-9", "node", "--dry-run"],
         says: &["stop sends TERM, then KILL after --timeout; KILL now is proc kill node"],
         ..BASE
+    },
+    // `stop --signal 9`: the numbers every Unix shares are taken, and the note
+    // names the signal; Windows has no signals at all
+    Row {
+        n: 104, // the number is no PID: the note, then the hint of row 1
+        args: &["stop", "{gone}", "--signal", "9", "--dry-run"],
+        says: &["{gone} is a PID to proc; port {gone} would be :{gone}, and nothing listens on it either"],
+        note: &["signal 9 is KILL; proc writes it --signal KILL"],
+        windows_exit: Some(4),
+        ..NOT_FOUND
+    },
+    Row {
+        n: 105,
+        args: &["stop", "{pid}", "-S", "9", "--dry-run"],
+        note: &["signal 9 is KILL; proc writes it --signal KILL"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 105, // the other numbers, each with its own name
+        args: &["stop", "--signal=2", "{pid}", "--dry-run"],
+        note: &["signal 2 is INT; proc writes it --signal INT"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 105,
+        args: &["stop", "{pid}", "--signal", "15", "--dry-run"],
+        note: &["signal 15 is TERM; proc writes it --signal TERM"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 106, // the controls: a name says nothing
+        args: &["stop", "{pid}", "--signal", "KILL", "--dry-run"],
+        never: &["note:"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 107,
+        args: &["stop", "{pid}", "-S", "SIGKILL", "--dry-run"],
+        never: &["note:"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 108,
+        args: &["stop", "{pid}", "--signal", "HUP", "--dry-run"],
+        never: &["note:"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 109,
+        args: &["stop", "{pid}", "--signal", "SIGTERM", "--dry-run"],
+        never: &["note:"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 110,
+        args: &["stop", "{pid}", "--dry-run"],
+        never: &["note:"],
+        ..WORKS
     },
     Row {
         n: 111,
@@ -1838,7 +1910,8 @@ fn run_row(row: &Row) {
             "{shown} must not say {fragment:?}: {stderr}"
         );
     }
-    for fragment in row.note {
+    // where the command is not supported there is no note either
+    for fragment in row.note.iter().filter(|_| !unsupported) {
         let note = stderr.lines().find(|line| line.starts_with("note:"));
         assert!(
             note.is_some_and(|line| line.contains(fragment)),
@@ -2064,6 +2137,99 @@ fn another_signal_is_stops_when_stop_takes_it() {
         stderr.contains("proc kill always sends KILL; another signal is proc stop node -S HUP"),
         "{stderr}"
     );
+    // stop takes 2 now, so it is stop's spelling; 10 it still refuses
+    let out = proc_cmd()
+        .args(["kill", "--signal", "2", "node", "--dry-run"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{stderr}");
+    assert!(
+        stderr.contains("proc kill always sends KILL; another signal is proc stop node -S 2"),
+        "{stderr}"
+    );
+}
+
+/// `stop --signal` refuses the numbers that differ between systems, with the
+/// name to write; the refusal is the same with and without `--dry-run`, and
+/// says no note first
+#[cfg(unix)]
+#[test]
+fn stop_refuses_the_other_numbers_and_names_the_word_to_write() {
+    let owned = Owned::start();
+    let pid = owned.child.id().to_string();
+    for (number, said) in [
+        (
+            "10",
+            "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1",
+        ),
+        (
+            "09",
+            "signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1",
+        ),
+        (
+            "0",
+            "0 is not a signal number; write the name: --signal USR1",
+        ),
+        (
+            "99999",
+            "99999 is not a signal number; write the name: --signal USR1",
+        ),
+    ] {
+        for extra in ["--dry-run", "--yes"] {
+            let out = proc_cmd()
+                .args(["stop", &pid, "--signal", number, extra])
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(4), "{number} {extra}: {stderr}");
+            assert!(stderr.contains(said), "{number} {extra}: {stderr}");
+            assert!(!stderr.contains("note:"), "{number} {extra}: {stderr}");
+        }
+    }
+}
+
+/// The note of a number stop took comes before the error of a target that
+/// matched nothing
+#[cfg(unix)]
+#[test]
+fn the_note_of_a_signal_number_comes_before_the_error() {
+    let fill = Fill::for_row(&Row {
+        args: &["{gone}"],
+        ..BASE
+    });
+    let gone = fill.text("{gone}");
+    let out = proc_cmd()
+        .args(["stop", &gone, "--signal", "9", "--dry-run"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    let note = stderr.find("note: signal 9 is KILL; proc writes it --signal KILL");
+    let error = stderr.find("No process found");
+    assert!(note.is_some() && error.is_some(), "{stderr}");
+    assert!(note < error, "{stderr}");
+}
+
+/// A signal number reaches the process as its own signal: `--signal 2` is INT,
+/// `--signal 1` is HUP, and the note is human output only
+#[cfg(unix)]
+#[test]
+fn stop_sends_the_signal_a_number_names() {
+    use std::os::unix::process::ExitStatusExt;
+    for (number, signal) in [("2", 2), ("1", 1)] {
+        let mut owned = Owned::start();
+        let pid = owned.child.id().to_string();
+        let out = proc_cmd()
+            .args(["stop", &pid, "--signal", number, "--yes", "--timeout", "1"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{number}: {stderr}");
+        assert!(stderr.contains("note: signal"), "{number}: {stderr}");
+        let status = owned.child.wait().unwrap();
+        assert_eq!(status.signal(), Some(signal), "{number}: {status:?}");
+    }
 }
 
 /// The note is said before the lookup, so before the error of a target that

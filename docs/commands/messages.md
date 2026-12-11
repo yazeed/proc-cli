@@ -82,11 +82,19 @@ A value in the wrong form, and the message says what to write instead. `--timeou
 
 #### `Invalid input: Unknown signal: 'FOO'. Valid signals: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1, USR2`
 
-`stop --signal` takes one of those names, in any case and with or without `SIG`. Numbers aren't accepted.
+`stop --signal` takes one of those names, in any case and with or without `SIG`, or one of the numbers 1, 2, 3, 6, 9 and 15 (see the next two entries).
+
+#### `Invalid input: signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems; write the name: --signal USR1`
+
+`stop --signal` was given a number from 4 to 64 other than 6, 9 and 15 (or `09`, which is not `9`). Most signal numbers mean one signal on Linux and another on macOS, so proc takes only the six every Unix shares and asks for the name of the rest: `--signal USR1` instead of `--signal 10`. Nothing is looked up and nothing is touched, with or without `--dry-run`.
+
+#### `Invalid input: 0 is not a signal number; write the name: --signal USR1`
+
+`stop --signal` was given `0`, or a number above 64, which no system has as a signal. The text is written with your own value. Write the name of the signal you mean.
 
 #### `Invalid input: proc kill always sends KILL; TERM is proc stop node (or proc kill node --graceful)`
 
-`proc kill` was given `--signal` with a signal that is not KILL. `proc kill` always sends KILL, so nothing is looked up and nothing is touched. The text is written with your own value and targets: `--signal TERM`, `SIGTERM` and `15` get `proc stop node` (or `proc kill node --graceful`), and a signal `proc stop --signal` takes (a name such as `HUP`, on Linux, macOS and the BSDs) gets `another signal is proc stop node -S HUP`. Any other value, a number such as `2` or `09`, a name no signal has, or any signal on Windows, gets only `proc kill always sends KILL`. `--signal KILL`, `SIGKILL` and `9` are accepted: see the note below.
+`proc kill` was given `--signal` with a signal that is not KILL. `proc kill` always sends KILL, so nothing is looked up and nothing is touched. The text is written with your own value and targets: `--signal TERM`, `SIGTERM` and `15` get `proc stop node` (or `proc kill node --graceful`), and a signal `proc stop --signal` takes (a name such as `HUP`, or the number 1, 2, 3 or 6, on Linux, macOS and the BSDs) gets `another signal is proc stop node -S HUP`. Any other value, a number such as `10` or `09`, a name no signal has, or any signal on Windows, gets only `proc kill always sends KILL`. `--signal KILL`, `SIGKILL` and `9` are accepted: see the note below.
 
 #### `Invalid input: Directory not found: /path`
 
@@ -159,6 +167,10 @@ A search found nothing: `list`, or `in` (`⚠ No processes found in /path`; `lis
 #### `note: proc kill always sends KILL (signal 9); -9 changes nothing`
 
 `kill -9` is how other tools send KILL. `proc kill -9 node` is accepted and does what `proc kill node` does, which always sends KILL; the flag is hidden from `--help`. The note goes to stderr, before the targets are looked up, and never into `--json`. `--signal 9` says `note: signal 9 is KILL, which proc kill always sends`, and `--signal KILL` or `--signal SIGKILL` says `note: proc kill always sends KILL; --signal KILL changes nothing`, with the value as you typed it. Another signal is refused: see `Invalid input: proc kill always sends KILL; …`.
+
+#### `note: signal 9 is KILL; proc writes it --signal KILL`
+
+`proc stop node --signal 9` sends KILL, as the number says, and the note names the signal for the number you typed (`signal 2 is INT; proc writes it --signal INT`). The numbers are 1 (HUP), 2 (INT), 3 (QUIT), 6 (ABRT), 9 (KILL) and 15 (TERM), the ones every Unix shares; the note is on stderr, before the targets are looked up, and never in `--json`. A name (`--signal KILL`) says nothing. `stop` still force-kills whatever outlives `--timeout`, so `--signal 9` and `--signal 15` differ only in the first signal.
 
 #### `Cancelled`
 

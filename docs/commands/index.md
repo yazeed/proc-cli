@@ -75,7 +75,7 @@ Seconds are whole seconds everywhere except `watch --interval`: `--min-uptime 72
 | `--dry-run` | | Show what would change, change nothing | the commands that change processes |
 | `--yes` | `-y` | Don't ask; needed with `--json` or without a terminal | the commands that change processes |
 | `--kill` | `-k` | Kill the processes found | `stuck`, `orphans` |
-| `--signal <name>` | `-S` | First signal: `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1` or `USR2`, any case, with or without `SIG` (no numbers) | `stop` |
+| `--signal <name>` | `-S` | First signal: `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1` or `USR2`, any case, with or without `SIG`, or the numbers 1, 2, 3, 6, 9 and 15 (the others differ between systems) | `stop` |
 | `--timeout <secs>` | `-t` | `stop`: seconds before force-killing (default 10). `wait`: seconds before giving up (default 0, no limit) | `stop`, `wait` |
 | `--graceful` | `-g` | Send SIGTERM instead of SIGKILL | `kill` |
 | `--force` | `-f` | End the processes that stay stuck (SIGTERM, then SIGKILL) | `unstick` |

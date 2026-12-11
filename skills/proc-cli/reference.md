@@ -191,7 +191,7 @@ Short flags differ in two places: `-l` is `--limit` on `watch` but `--local` on 
 | `--min-mem` | megabytes, fractions allowed | text, `nan`, `inf`, a negative number |
 | `--limit`, `--depth`, `--parent` | a whole number (`--parent` is a PID) | a fraction, a negative number |
 | `--range` | `START-END`, from 1 to 65535 (`9000-8000` is refused with a `did you mean 8000-9000?`) | `0-10`, `70000-80000`, `8000` |
-| `--signal` | `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`, any case, with or without `SIG` | a number (`10`) or another name (`WINCH`) |
+| `--signal` | `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`, any case, with or without `SIG`; or the numbers `1`, `2`, `3`, `6`, `9`, `15` | another number (`10`, `0`) or another name (`WINCH`) |
 | `--status` | `running`, `sleeping`, `stopped`, `zombie`, `idle`, `starting`, `disk-wait` (`disk_wait` too) | `dead` and `unknown`, which only appear in output |
 | `--sort` | see the table above | another word, with the list of valid ones |
 
@@ -524,9 +524,9 @@ A Windows cwd may appear in 8.3 short form.
 
 ## Signals
 
-For `proc stop --signal` (case-insensitive, with or without `SIG`): `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`. Numbers are rejected (exit 4). `--graceful` exists only on `kill`. `proc kill` always sends KILL, and `proc stop --signal` is the way to send another signal.
+For `proc stop --signal` (case-insensitive, with or without `SIG`): `HUP`, `INT`, `QUIT`, `ABRT`, `KILL`, `TERM`, `STOP`, `CONT`, `USR1`, `USR2`, or the six numbers every Unix shares: `1` (HUP), `2` (INT), `3` (QUIT), `6` (ABRT), `9` (KILL), `15` (TERM). A number says what it is in a `note:` on stderr (human output only: `signal 9 is KILL; proc writes it --signal KILL`); any other number is refused (exit 4, `invalid_input`) with the name to write, because the numbers differ between macOS and Linux. Write the name in what you send. `--graceful` exists only on `kill`. `proc kill` always sends KILL, and `proc stop --signal` is the way to send another signal.
 
-`proc kill` also accepts, hidden from `--help`, two spellings from other tools that change nothing: `-9`, and `--signal` with `KILL`, `SIGKILL` (any case) or `9`. Each prints a `note:` on stderr (human output only; `--json` is as without it) saying that `proc kill` always sends KILL. Any other value of `kill --signal` is refused (exit 4, `invalid_input`) with proc's spelling in `error`: `TERM` (`SIGTERM`, `15`) is `proc stop <target>` or `proc kill <target> --graceful`, and a signal `proc stop --signal` takes is `proc stop <target> -S <signal>` (Unix only; any other value gets only `proc kill always sends KILL`). Prefer the plain `proc kill <target>` in what you write.
+`proc kill` also accepts, hidden from `--help`, two spellings from other tools that change nothing: `-9`, and `--signal` with `KILL`, `SIGKILL` (any case) or `9`. Each prints a `note:` on stderr (human output only; `--json` is as without it) saying that `proc kill` always sends KILL. Any other value of `kill --signal` is refused (exit 4, `invalid_input`) with proc's spelling in `error`: `TERM` (`SIGTERM`, `15`) is `proc stop <target>` or `proc kill <target> --graceful`, and a signal `proc stop --signal` takes is `proc stop <target> -S <signal>` (Unix only; the numbers 1, 2, 3 and 6 count; any other value gets only `proc kill always sends KILL`). Prefer the plain `proc kill <target>` in what you write.
 
 ## Older versions
 

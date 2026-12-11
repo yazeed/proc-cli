@@ -851,14 +851,17 @@ mod unix {
     fn stop_rejects_an_unknown_signal_even_on_dry_run() {
         let mut sleeper = Sleeper::spawn();
         for extra in [&["--dry-run"][..], &["--yes"][..]] {
-            let mut args = vec!["stop", "--signal", "9", "--json"];
+            let mut args = vec!["stop", "--signal", "10", "--json"];
             let pid = sleeper.pid();
             args.push(&pid);
             args.extend_from_slice(extra);
             let (json, code) = run_json(&args);
             assert_eq!(code, 4, "{extra:?}: {json}");
             assert_eq!(json["action"], "stop");
-            assert!(json["error"].as_str().unwrap().contains("Unknown signal"));
+            assert!(json["error"]
+                .as_str()
+                .unwrap()
+                .contains("signal numbers other than 1, 2, 3, 6, 9 and 15 differ between systems"));
         }
         assert!(
             sleeper.0.try_wait().unwrap().is_none(),
