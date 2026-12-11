@@ -315,6 +315,8 @@ No target found: exit 2 with `success: false`, `count: 0` (and `found_count: 0`)
 
 `{"action": "ports", "success": true, "count": 12, "ports": [<Port>, ...], "unseen_ports": [22, 80]}`
 
+`--local` and `--exposed` change which ports are listed and, in the human output only, the line over the table (`✓ Found 10 ports listening on this machine only (--local)`); the JSON has the same keys with and without them.
+
 `unseen_ports` (Linux and macOS): the ports in use by other users' processes, which proc-cli can't see unless it runs as root, so `ports` doesn't list them; `[]` for none. Absent on Windows and the BSDs (not checked) and with `--by`, `--in`, `--exposed` or `--local`, where proc-cli can't tell whether an unseen holder would match. A port in it is in use: never treat it as free.
 
 `hidden_by` (FreeBSD and NetBSD): the setting through which the system hides other users' sockets (`"security.bsd.see_other_uids=0"`, `"security.curtain=1"`), when it is on and proc-cli isn't root. The list then has only proc-cli's own user's ports, and proc-cli can't name the others: a port missing from it may still be in use. Absent otherwise.

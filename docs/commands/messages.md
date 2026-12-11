@@ -124,6 +124,10 @@ A command that changes processes matched the shell, terminal or agent that runs 
 
 A command that only reads listed a process proc-cli runs under. It is in the list; this line tells you which one it is.
 
+#### `✓ Found 10 ports listening on this machine only (--local)`
+
+`proc ports --local` (`-l`) and `proc ports --exposed` (`-e`) say in the line over the table which ports they list: `ports listening on this machine only (--local)` or `ports listening and reachable from other machines (--exposed)`. `-l` means other things in other tools (`ls -l` is a long listing), and here it is `--local`, so the line says what the flag chose. With none of the two the line is `✓ Found 10 listening ports`, and when nothing is left it is `⚠ No ports listening on this machine only (--local)` (or the `--exposed` words). Both flags together list nothing, since a port is one or the other, and the line says `--local`. The JSON has no such line and is the same with and without the flags.
+
 #### `⚠ 2 ports in use by other users' processes, which proc can't see: 22, 80 (run with sudo to see them)`
 
 `ports` lists only the listeners it can trace to a process. These ports are taken by other users' processes; `sudo proc ports` lists them in full.
@@ -134,11 +138,19 @@ Under a card (`on`, `info`, `why`, `for`): the system showed proc-cli this proce
 
 #### `⚠ No processes found`
 
-A search found nothing: `list`, or `in` (`⚠ No processes found in /path`). That is an answer, so the exit code is 0, as it is for `✓ No stuck processes found` and `✓ No orphaned processes found`. When `list` or `watch` was given a name that some command lines have, the lines under it say how many and the command that shows them, as the exit 2 error does.
+A search found nothing: `list`, or `in` (`⚠ No processes found in /path`; `list --path /usr/lib` says `⚠ No processes found with an executable under /usr/lib`). That is an answer, so the exit code is 0, as it is for `✓ No stuck processes found` and `✓ No orphaned processes found`. When `list` or `watch` was given a name that some command lines have, the lines under it say how many and the command that shows them, as the exit 2 error does.
 
 #### `⚠ No processes named 'aux'`
 
 `list` was given names and none of them is the name of a process. It says which (`'a', 'b'` for several), and the exit code is 0 as for any empty list. `proc list aux --json` has `count: 0` and `"not_found": ["aux"]`. The lines about command lines come under it, as under `⚠ No processes found`. If some names matched, the table is printed and the ones that didn't are named above it as `⚠ Not found: aux`.
+
+#### `note: 'aux' is read as a name; proc ps already lists every process, like ps aux`
+
+`ps aux`, `ps ax`, `ps axu`, `ps auxf` and `ps auxww` are flags in the `ps` of Unix, where they list every process. In proc-cli a word is a name, so `proc ps aux` looked for a process named `aux`, found none and said so (`⚠ No processes named 'aux'`, exit 0), and this note on stderr says why: `proc ps` and `proc list` already list every process, so leave the word out. It is said only when the name matched nothing, and it is the word you typed in the note (`proc list aux` says `proc list`). Nothing changed in what ran, and `--json` has no note: `not_found` already names the word. `proc by aux` is an error, exit 2, as for any name no process has, and has the line after the lines about command lines: `'aux' is read as a name; proc list lists every process, like ps aux`.
+
+#### `note: -p is --path, an executable path; PID 3000 is proc info 3000`
+
+`lsof -p 3000` and `ps -p 3000` take a PID after `-p`. In `proc list` and `proc ps`, `-p` is `--path`, a filter on the executable's path, so `proc list -p 3000` looked under a directory named `3000`, found no process (`⚠ No processes found with an executable under /home/dev/my-app/3000`, exit 0) and said what `-p` was. For a PID, `proc info 3000` shows the process. The note is not said when a path named `3000` exists, for `--path`, or in `--json`.
 
 #### `Cancelled`
 

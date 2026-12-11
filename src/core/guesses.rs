@@ -13,6 +13,7 @@ use crate::core::target::shell_word;
 use crate::error::{ProcError, Result};
 use clap::error::ErrorKind;
 use clap::CommandFactory;
+use std::path::Path;
 
 /// What proc does with a guess
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +159,16 @@ const fn teaches(typed: Typed, from: &'static str, says: fn(&Context) -> String)
     }
 }
 
+/// A row that works: the spelling runs and proc says what it did
+const fn works(typed: Typed, from: &'static str, says: fn(&Context) -> String) -> Guess {
+    Guess {
+        typed,
+        answer: Answer::Works,
+        from,
+        says,
+    }
+}
+
 /// A row for a flag typed after a command: `kill --port 3000`
 const fn flag(
     cmd: &'static str,
@@ -292,6 +303,13 @@ pub const GUESSES: &[Guess] = &[
     flag("info", "-p", "lsof -p 1", pid_is_a_target_info),
     flag("watch", "-p", "top -p 1", pid_is_a_target_watch),
     value("watch", "-o", "cpu", "top -o cpu", top_o_cpu),
+    // A name that is no process: what `ps` takes as its flags, read by proc as a
+    // name (`list` and `by` say so under the answer they already give)
+    works(Typed::Name("aux"), "ps aux", ps_flags_as_a_name),
+    works(Typed::Name("ax"), "ps ax", ps_flags_as_a_name),
+    works(Typed::Name("axu"), "ps axu", ps_flags_as_a_name),
+    works(Typed::Name("auxf"), "ps auxf", ps_flags_as_a_name),
+    works(Typed::Name("auxww"), "ps auxww", ps_flags_as_a_name),
 ];
 
 /// What the first word that names something points at, as typed
@@ -790,6 +808,20 @@ fn no_port_filter(context: &Context) -> String {
         context.cmd,
         tcp_only(context)
     )
+}
+
+/// `ps aux`, `ps ax`, `ps axu`, `ps auxf`, `ps auxww`: the word is read as a
+/// name. `list` already lists every process, and `by` is the one that does not
+fn ps_flags_as_a_name(context: &Context) -> String {
+    let name = context.name().unwrap_or_default();
+    if context.cmd == "by" {
+        format!("'{name}' is read as a name; proc list lists every process, like ps {name}")
+    } else {
+        format!(
+            "'{name}' is read as a name; proc {} already lists every process, like ps {name}",
+            context.cmd
+        )
+    }
 }
 
 /// `list --listening`, `by --listening`
@@ -1297,6 +1329,47 @@ pub fn miss_hint(target: &str, error: &ProcError, ports: &mut PortReading) -> Op
         }
         _ => target_hint(target, ports),
     }
+}
+
+/// The word the person typed for the command: the first argument that is no
+/// flag (`ps`, `list`, `l`), before clap resolves an alias to the command's
+/// name. With no such word it is `proc`, the program itself
+pub fn typed_verb(args: &[String]) -> String {
+    args.iter()
+        .find(|arg| !arg.starts_with('-'))
+        .cloned()
+        .unwrap_or_else(|| "proc".to_string())
+}
+
+/// What a name that matched nothing was probably meant as: a spelling of `ps`
+/// (`aux`, `ax`), read as a name. `command` is the word typed (`ps`, `list`,
+/// `l`) or `by`. It is `None` for any other name: no tip beats a wrong tip.
+/// Only said when the name found nothing, never when it found a process
+pub fn name_hint(name: &str, command: &str) -> Option<String> {
+    let args = [name.to_string()];
+    let context = Context {
+        args: &args,
+        before: &[],
+        cmd: command,
+    };
+    GUESSES
+        .iter()
+        .find(|guess| matches!(guess.typed, Typed::Name(row) if row == name))
+        .map(|row| (row.says)(&context))
+}
+
+/// What a value given to a flag was probably meant as: `list -p 3000` is
+/// `lsof -p 3000` to someone who knows it, and `-p` is `--path` here. It says
+/// so when the value is a number and no such path exists, and is `None` for
+/// everything else, a number that is a path included
+pub fn value_note(cmd: &str, flag: &str, value: &str) -> Option<String> {
+    let is_number = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
+    if !matches!(cmd, "list" | "ps") || flag != "-p" || !is_number || Path::new(value).exists() {
+        return None;
+    }
+    Some(format!(
+        "-p is --path, an executable path; PID {value} is proc info {value}"
+    ))
 }
 
 /// Edit distance between two words: single-character insertions, deletions
@@ -2532,5 +2605,80 @@ mod tests {
             None
         );
         assert_eq!(ports.reads(), before);
+    }
+
+    #[test]
+    fn typed_verb_is_the_first_word_that_is_no_flag() {
+        assert_eq!(typed_verb(&names(&["ps", "aux"])), "ps");
+        assert_eq!(typed_verb(&names(&["l", "aux"])), "l");
+        assert_eq!(typed_verb(&names(&["--json", "list", "aux"])), "list");
+        // no word at all: the program's own name, as `action_name` says it
+        assert_eq!(typed_verb(&names(&["-j"])), "proc");
+        assert_eq!(typed_verb(&[]), "proc");
+    }
+
+    #[test]
+    fn name_hint_covers_each_ps_word() {
+        for name in ["aux", "ax", "axu", "auxf", "auxww"] {
+            for verb in ["ps", "list", "l"] {
+                assert_eq!(
+                    name_hint(name, verb),
+                    Some(format!(
+                        "'{name}' is read as a name; proc {verb} already lists every process, like ps {name}"
+                    ))
+                );
+            }
+            // `by` lists nothing but what matches: proc list is the one that does
+            assert_eq!(
+                name_hint(name, "by"),
+                Some(format!(
+                    "'{name}' is read as a name; proc list lists every process, like ps {name}"
+                ))
+            );
+        }
+        // a name that is no spelling of ps: no hint
+        assert_eq!(name_hint("node", "ps"), None);
+        assert_eq!(name_hint("AUXX", "ps"), None);
+    }
+
+    #[test]
+    fn value_note_only_for_digits_and_a_missing_path() {
+        let note = "-p is --path, an executable path; PID 3000 is proc info 3000";
+        // a number that is no path here, for both spellings of the command
+        assert_eq!(value_note("list", "-p", "3000").as_deref(), Some(note));
+        assert_eq!(value_note("ps", "-p", "3000").as_deref(), Some(note));
+        // not a number: a path as it was meant
+        assert_eq!(value_note("list", "-p", "/usr/bin"), None);
+        assert_eq!(value_note("list", "-p", "30a0"), None);
+        assert_eq!(value_note("list", "-p", ""), None);
+        // another flag, or another command
+        assert_eq!(value_note("list", "-i", "3000"), None);
+        assert_eq!(value_note("kill", "-p", "3000"), None);
+        // a number that is a directory here is a path as it was meant: the
+        // integration test of `list -p` runs it in a directory named 3000
+    }
+
+    #[test]
+    fn the_works_constructor_says_the_row_works() {
+        fn says(_: &Context) -> String {
+            "note".to_string()
+        }
+        let row = works(Typed::Name("aux"), "ps aux", says);
+        assert_eq!(row.answer, Answer::Works);
+        assert_eq!(row.from, "ps aux");
+        assert_eq!(row.typed, Typed::Name("aux"));
+        assert_eq!((row.says)(&Context::after(&[])), "note");
+    }
+
+    #[test]
+    fn each_spelling_of_ps_is_a_row_that_works() {
+        for name in ["aux", "ax", "axu", "auxf", "auxww"] {
+            let row = GUESSES
+                .iter()
+                .find(|guess| guess.typed == Typed::Name(name))
+                .unwrap_or_else(|| panic!("no row for {name}"));
+            assert_eq!(row.answer, Answer::Works, "{name}");
+            assert_eq!(row.from, format!("ps {name}"));
+        }
     }
 }

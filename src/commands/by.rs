@@ -9,12 +9,30 @@
 
 use crate::core::target::{includes_note, left_out_warning};
 use crate::core::{
-    resolve_in_dir, sort_processes, Ancestors, NameMatch, Process, SortKey, StatusFilter,
+    name_hint, resolve_in_dir, sort_processes, Ancestors, NameMatch, Process, SortKey, StatusFilter,
 };
-use crate::error::Result;
+use crate::error::{ProcError, Result};
 use crate::ui::Printer;
 use clap::Args;
 use std::path::PathBuf;
+
+/// A name that matched nothing, with a line of what it was read as when it is
+/// a spelling of another tool's (`by aux`). Exit code and `reason` stay the
+/// error's. A name that found a process proc runs under found something: its
+/// error says so itself and gets no line
+fn read_as_a_name(error: ProcError, name: &str) -> ProcError {
+    let missed = matches!(
+        error,
+        ProcError::NameNotFound { .. } | ProcError::ProcessNotFound(_)
+    );
+    match name_hint(name, "by") {
+        Some(hint) if missed => ProcError::WithHint {
+            error: Box::new(error),
+            hint,
+        },
+        _ => error,
+    }
+}
 
 /// Filter processes by name
 #[derive(Args, Debug)]
@@ -83,7 +101,8 @@ impl ByCommand {
         // name matches; a match in its command line (which holds proc's own
         // arguments) is left out, and named
         let lookup =
-            Process::lookup_name(&self.name, NameMatch::from_flag(self.cmd), Ancestors::Mark)?;
+            Process::lookup_name(&self.name, NameMatch::from_flag(self.cmd), Ancestors::Mark)
+                .map_err(|error| read_as_a_name(error, &self.name))?;
         if let Some(warning) = left_out_warning(&lookup.left_out) {
             printer.warning(&warning);
         }
@@ -188,6 +207,34 @@ impl ByCommand {
 mod tests {
     use super::*;
     use crate::core::ProcessStatus;
+
+    #[test]
+    fn a_miss_of_a_ps_spelling_says_what_it_was_read_as() {
+        use crate::error::ExitCode;
+        let hint = "'aux' is read as a name; proc list lists every process, like ps aux";
+        // in a command line, and in none: both are misses, both get the line
+        for miss in [
+            ProcError::name_not_found("aux", 2),
+            ProcError::name_not_found("aux", 0),
+        ] {
+            let exit = ExitCode::from(&miss);
+            let reason = miss.reason();
+            let said = read_as_a_name(miss, "aux");
+            assert!(said.to_string().ends_with(&format!("\n  {hint}")), "{said}");
+            assert_eq!(ExitCode::from(&said), exit);
+            assert_eq!(said.reason(), reason);
+        }
+        // any other name: the error as it was
+        let other = read_as_a_name(ProcError::name_not_found("node", 2), "node");
+        assert!(!other.to_string().contains("read as"), "{other}");
+        // a name that found a process proc runs under found something: no line
+        let ancestors = ProcError::AncestorsOnly {
+            name: "aux".to_string(),
+            ancestors: Vec::new(),
+        };
+        let left = read_as_a_name(ancestors, "aux");
+        assert!(matches!(left, ProcError::AncestorsOnly { .. }), "{left}");
+    }
 
     fn command() -> ByCommand {
         ByCommand {

@@ -1117,6 +1117,78 @@ fn ports_with_no_match_says_so() {
     assert_eq!(json["ports"].as_array().unwrap().len(), 0);
 }
 
+/// Row 60: `ports -l` is `--local` here, not `lsof -l`; the headline says which
+/// ports it lists. The listener binds 127.0.0.1, so it is local and not exposed
+#[test]
+fn ports_l_and_e_name_what_they_list_in_the_headline() {
+    let p = Owned::listener();
+    for flag in ["-l", "--local"] {
+        let (out, _, code) = run_text(&["ports", "--by", &p.name, flag]);
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.starts_with("✓ Found 1 port listening on this machine only (--local)\n"),
+            "{flag}: {out}"
+        );
+    }
+    // exposed: nothing of this one is, and the empty line says what was asked
+    for flag in ["-e", "--exposed"] {
+        let (out, _, code) = run_text(&["ports", "--by", &p.name, flag]);
+        assert_eq!(code, 0, "{out}");
+        assert!(
+            out.starts_with("⚠ No ports listening and reachable from other machines (--exposed)"),
+            "{flag}: {out}"
+        );
+    }
+    // both flags: the table is empty whatever the order, and the local one is named
+    let (out, _, code) = run_text(&["ports", "--by", &p.name, "-l", "-e"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.starts_with("⚠ No ports listening on this machine only (--local)"),
+        "{out}"
+    );
+    // no flag: the headline it always had
+    let (out, _, code) = run_text(&["ports", "--by", &p.name]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.starts_with("✓ Found 1 listening port\n"), "{out}");
+}
+
+#[test]
+fn ports_l_names_the_count_in_the_plural() {
+    let name = format!("pcp{}lo", std::process::id());
+    let a = Owned::named(&name);
+    let b = Owned::named(&name);
+    let (out, _, code) = run_text(&["ports", "--by", &name, "-l"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.starts_with("✓ Found 2 ports listening on this machine only (--local)\n"),
+        "{out}"
+    );
+    drop((a, b));
+}
+
+/// The headline is words for people: the JSON has the same keys with the flag as without
+#[test]
+fn ports_l_changes_no_key_of_the_json() {
+    let p = Owned::listener();
+    let keys = |json: &Value| -> Vec<String> {
+        let mut keys: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let plain = ports_by(&p.name, &[]);
+    for flag in ["-l", "--local"] {
+        let json = ports_by(&p.name, &[flag]);
+        assert_eq!(keys(&json), keys(&plain), "{flag}");
+        assert_eq!(json["count"], 1, "{json}");
+        // a row has the same keys (its uptime moves from one run to the next)
+        assert_eq!(keys(&json["ports"][0]), keys(&plain["ports"][0]), "{flag}");
+        assert!(!json.to_string().contains("--local"), "{json}");
+    }
+    let exposed = ports_by(&p.name, &["-e"]);
+    assert_eq!(keys(&exposed), keys(&plain));
+    assert!(!exposed.to_string().contains("--exposed"), "{exposed}");
+}
+
 #[test]
 fn ports_json_describes_each_listener() {
     let p = Owned::listener();

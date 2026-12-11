@@ -51,6 +51,17 @@ pub enum ProcError {
         in_command_line: usize,
     },
 
+    /// An error with one more line under its own: what the input was probably
+    /// meant as. The message adds the line; the exit code and `reason` are
+    /// `error`'s, so what a script reads does not change
+    #[error("{error}\n  {hint}")]
+    WithHint {
+        /// The error as it was
+        error: Box<ProcError>,
+        /// The line that says what the input was read as
+        hint: String,
+    },
+
     /// A target exists but its guards (`--by`, `--in`, `--start-time`) ruled
     /// out everything it matched. The target sits in the quotes and the guards
     /// that ruled it out follow them.
@@ -326,7 +337,9 @@ impl ProcError {
             | ProcError::Timeout(_)
             | ProcError::ParseError(_)
             | ProcError::SignalError(_) => Some(REASON_SYSTEM_ERROR),
-            ProcError::NoneFound { error, .. } => error.reason(),
+            ProcError::NoneFound { error, .. } | ProcError::WithHint { error, .. } => {
+                error.reason()
+            }
             ProcError::Reported { .. } => None,
         }
     }
@@ -435,7 +448,9 @@ impl From<&ProcError> for ExitCode {
             | ProcError::NotSupported(_)
             | ProcError::ConfirmationRequired { .. } => ExitCode::InvalidInput,
             ProcError::Reported { exit_code, .. } => *exit_code,
-            ProcError::NoneFound { error, .. } => ExitCode::from(error.as_ref()),
+            ProcError::NoneFound { error, .. } | ProcError::WithHint { error, .. } => {
+                ExitCode::from(error.as_ref())
+            }
             _ => ExitCode::GeneralError,
         }
     }
@@ -557,6 +572,27 @@ mod tests {
                 "sshd (PID 1329) matches 'sshd', but proc runs under it, so it's left out",
                 2,
                 Some("ruled_out"),
+            ),
+            (
+                ProcError::WithHint {
+                    error: Box::new(ProcError::NameNotFound {
+                        name: "aux".to_string(),
+                        in_command_line: 1,
+                    }),
+                    hint: "'aux' is read as a name".to_string(),
+                },
+                "No process found matching 'aux'\n  1 process has 'aux' in its command line (add --cmd to match those)\n  Try: proc by aux --cmd to see them\n  'aux' is read as a name",
+                2,
+                Some("command_line_only"),
+            ),
+            (
+                ProcError::WithHint {
+                    error: Box::new(ProcError::ProcessNotFound("ax".to_string())),
+                    hint: "'ax' is read as a name".to_string(),
+                },
+                "No process found matching 'ax'\n  Try: proc list to list all processes\n  'ax' is read as a name",
+                2,
+                Some("not_found"),
             ),
             (
                 ProcError::AncestorsOnly {

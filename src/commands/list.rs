@@ -14,13 +14,21 @@
 use crate::core::filters::resolve_dir;
 use crate::core::target::{includes_note, left_out_warning};
 use crate::core::{
-    flatten_targets, resolve_in_dir, sort_processes, Ancestor, Ancestors, NameMatch, Process,
-    SortKey, StatusFilter,
+    flatten_targets, name_hint, resolve_in_dir, sort_processes, typed_verb, value_note, Ancestor,
+    Ancestors, NameMatch, Process, SortKey, StatusFilter,
 };
 use crate::error::{ProcError, Result};
-use crate::ui::Printer;
+use crate::ui::{print_note, Printer};
 use clap::Args;
 use std::path::PathBuf;
+
+/// The arguments the program was started with, after its name, as text
+fn typed_args() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
+}
 
 /// List processes
 #[derive(Args, Debug)]
@@ -99,6 +107,9 @@ impl ListCommand {
         let mut command_line: Vec<(String, usize)> = Vec::new();
         // the names that match nothing at all: said in the output, not an error
         let mut not_found: Vec<String> = Vec::new();
+        // what the answer does not say by itself: said on stderr, for people
+        let typed = typed_args();
+        let mut notes: Vec<String> = Vec::new();
         let mut processes = if !self.name.is_empty() {
             let names = flatten_targets(&self.name);
             let mut all = Vec::new();
@@ -117,6 +128,8 @@ impl ListCommand {
                     Err(error) => {
                         not_found.push(n.clone());
                         command_line.extend(error.command_line_match());
+                        // `ps aux`: a name that found nothing, and what it was read as
+                        notes.extend(name_hint(n, &typed_verb(&typed)));
                     }
                 }
             }
@@ -168,12 +181,37 @@ impl ListCommand {
             processes.truncate(limit);
         }
 
-        // Build context string for output (e.g., "in /path/to/dir")
-        let context = in_dir_filter
+        // Build context string for output (e.g., "in /path/to/dir"); a list
+        // that is empty says which executable path it looked under
+        let in_context = in_dir_filter
             .as_ref()
             .map(|p| format!("in {}", p.display()));
+        let under_context = path_filter
+            .as_ref()
+            .filter(|_| processes.is_empty())
+            .map(|p| format!("with an executable under {}", p.display()));
+        let context = match (in_context, under_context) {
+            (Some(inside), Some(under)) => Some(format!("{inside} {under}")),
+            (inside, under) => inside.or(under),
+        };
+
+        // `list -p 3000`: `-p` is `--path` here. Only the short spelling is a guess
+        let typed_p = typed
+            .iter()
+            .take_while(|arg| *arg != "--")
+            .any(|arg| arg == "-p");
+        if typed_p {
+            notes.extend(
+                self.path
+                    .as_deref()
+                    .and_then(|path| value_note("list", "-p", path)),
+            );
+        }
 
         printer.print_processes_with_context(&processes, context.as_deref());
+        if !self.json {
+            notes.iter().for_each(|note| print_note(note));
+        }
         // only a name chose these: a full list shows proc's ancestors anyway
         if !self.name.is_empty() {
             if let Some(note) = includes_note(&processes) {

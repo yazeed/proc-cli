@@ -47,7 +47,14 @@ struct Owned(Child);
 
 impl Owned {
     fn start_in(dir: &Path) -> Self {
+        Self::start_with(dir, &[])
+    }
+
+    /// The same, given extra words on its command line (the listener reads only
+    /// the flags it knows, so a word such as `aux` is only text in its command line)
+    fn start_with(dir: &Path, words: &[&str]) -> Self {
         let mut child = Command::new(listener_path())
+            .args(words)
             .current_dir(dir)
             .stdout(Stdio::piped())
             .stdin(Stdio::null())
@@ -156,6 +163,262 @@ fn a_list_of_names_that_matches_nothing_says_which_names() {
     assert!(text.contains(&format!("Not found: {aux}")), "{text}");
     assert!(text.contains("Found "), "{text}");
     assert!(text.contains("PID"), "{text}");
+}
+
+/// The `note:` lines of proc's stderr
+fn notes(stderr: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(stderr)
+        .lines()
+        .filter(|line| line.starts_with("note:"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Rows 113 and 114: what `ps aux` gets says what ran. The answer is the same
+/// as ever (exit 0, nothing listed); the note on stderr says why
+#[test]
+fn ps_aux_says_the_word_is_read_as_a_name() {
+    for verb in ["ps", "list", "l"] {
+        for name in ["aux", "ax", "axu", "auxf", "auxww"] {
+            let out = proc_cmd().args([verb, name]).output().unwrap();
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert_eq!(out.status.code(), Some(0), "{verb} {name}: {text}");
+            assert!(
+                text.contains(&format!("⚠ No processes named '{name}'")),
+                "{verb} {name}: {text}"
+            );
+            assert_eq!(
+                notes(&out.stderr),
+                [format!(
+                    "note: '{name}' is read as a name; proc {verb} already lists every process, like ps {name}"
+                )],
+                "{verb} {name}"
+            );
+            // stdout is the answer and only the answer
+            assert!(!text.contains("is read as a name"), "{text}");
+
+            // --json: the same answer as before, and no note
+            let out = proc_cmd().args([verb, name, "--json"]).output().unwrap();
+            let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+            contract::check(&json, 0, &[verb, name, "--json"]);
+            assert_eq!(json["not_found"], serde_json::json!([name]), "{json}");
+            assert_eq!(notes(&out.stderr), Vec::<String>::new(), "{verb} {name}");
+        }
+    }
+}
+
+/// Row 115: `ps aux node`: the name that found something is not a note
+#[test]
+fn ps_aux_with_a_name_that_matched_says_which_did_not() {
+    let (_tmp, dir) = fresh_dir();
+    let _listener = Owned::start_in(&dir);
+    let name = listener_path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .to_string();
+
+    let out = proc_cmd().args(["ps", &name, "aux"]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("⚠ Not found: aux"), "{text}");
+    assert_eq!(
+        notes(&out.stderr),
+        ["note: 'aux' is read as a name; proc ps already lists every process, like ps aux"]
+    );
+
+    // the word that found a process says nothing about ps
+    let out = proc_cmd().args(["ps", &name]).output().unwrap();
+    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+}
+
+/// A name that is no spelling of ps gets no note, and a name left out for being
+/// an ancestor of proc is no miss either
+#[test]
+fn a_name_that_is_no_ps_spelling_gets_no_note() {
+    let out = proc_cmd()
+        .args(["list", "no-such-process-name-9d4f"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+}
+
+/// Row 117: `by aux` stays an error (exit 2), keeps the `--cmd` lines and adds
+/// the line that says what `aux` was read as, after them
+#[test]
+fn by_aux_says_the_word_is_read_as_a_name() {
+    let (_tmp, dir) = fresh_dir();
+    // a process with `aux` in its command line only: the `--cmd` hint is there
+    let _holder = Owned::start_with(&dir, &["aux"]);
+    let hint = "'aux' is read as a name; proc list lists every process, like ps aux";
+
+    let out = proc_cmd().args(["by", "aux"]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{text}");
+    let at = |needle: &str| {
+        text.find(needle)
+            .unwrap_or_else(|| panic!("{needle:?} missing: {text}"))
+    };
+    assert!(
+        at("Try: proc by aux --cmd to see them") < at(hint),
+        "{text}"
+    );
+    assert!(
+        at("command line (add --cmd to match those)") < at(hint),
+        "{text}"
+    );
+
+    let (json, code) = run_json(&["by", "aux", "--json"]);
+    assert_eq!(code, 2, "{json}");
+    assert_eq!(json["reason"], "command_line_only", "{json}");
+    let error = json["error"].as_str().unwrap();
+    assert!(error.contains("--cmd") && error.contains(hint), "{json}");
+    assert!(
+        error.find("--cmd").unwrap() < error.find(hint).unwrap(),
+        "{json}"
+    );
+
+    // a name of no command line at all: the same line, under the error it has
+    let out = proc_cmd().args(["by", "axu", "--json"]).output().unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2), "{json}");
+    assert_eq!(json["reason"], "not_found", "{json}");
+    assert!(
+        json["error"]
+            .as_str()
+            .unwrap()
+            .contains("'axu' is read as a name; proc list lists every process, like ps axu"),
+        "{json}"
+    );
+
+    // any other name: the error as it was
+    let out = proc_cmd()
+        .args(["by", "no-such-process-name-9d4f"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{text}");
+    assert!(!text.contains("is read as a name"), "{text}");
+}
+
+/// The canonical form of `dir` joined with `name`, as proc prints a path it
+/// resolved (Windows reports a path without its `\\?\` prefix)
+fn resolved(dir: &Path, name: &str) -> String {
+    let real = dir.canonicalize().unwrap().join(name);
+    let text = real.to_string_lossy().to_string();
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
+/// Rows 67 and 71: `list -p 3000` filters by executable path; it says so
+#[test]
+fn list_p_with_a_number_says_p_is_a_path() {
+    let (_tmp, dir) = fresh_dir();
+    let note = "note: -p is --path, an executable path; PID 3000 is proc info 3000";
+    for verb in ["list", "ps"] {
+        let out = proc_cmd()
+            .current_dir(&dir)
+            .args([verb, "-p", "3000"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{verb}: {text}");
+        assert!(
+            text.contains(&format!(
+                "⚠ No processes found with an executable under {}",
+                resolved(&dir, "3000")
+            )),
+            "{verb}: {text}"
+        );
+        assert_eq!(notes(&out.stderr), [note], "{verb}");
+
+        // --json: the same document as before, and no note
+        let out = proc_cmd()
+            .current_dir(&dir)
+            .args([verb, "-p", "3000", "--json"])
+            .output()
+            .unwrap();
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(0), "{json}");
+        assert_eq!(json["count"], 0, "{json}");
+        assert!(!json.to_string().contains("--path"), "{json}");
+        assert_eq!(notes(&out.stderr), Vec::<String>::new(), "{verb}");
+    }
+
+    // the long spelling is the filter itself: no note
+    let out = proc_cmd()
+        .current_dir(&dir)
+        .args(["list", "--path", "3000"])
+        .output()
+        .unwrap();
+    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+
+    // a path that exists, even one made of digits: no note
+    std::fs::create_dir(dir.join("3000")).unwrap();
+    let out = proc_cmd()
+        .current_dir(&dir)
+        .args(["list", "-p", "3000"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+    std::fs::remove_dir(dir.join("3000")).unwrap();
+
+    // with --in too, the empty line says both
+    let out = proc_cmd()
+        .current_dir(&dir)
+        .args(["list", "--in", ".", "--path", "3000"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains(&format!(
+            "⚠ No processes found in {} with an executable under {}",
+            resolved(&dir, "").trim_end_matches(std::path::MAIN_SEPARATOR),
+            resolved(&dir, "3000")
+        )),
+        "{text}"
+    );
+
+    // a path as it was meant
+    let out = proc_cmd()
+        .current_dir(&dir)
+        .args(["list", "-p"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains(&format!(
+            "⚠ No processes found with an executable under {}",
+            resolved(&dir, "").trim_end_matches(std::path::MAIN_SEPARATOR)
+        )),
+        "{text}"
+    );
+    assert_eq!(notes(&out.stderr), Vec::<String>::new());
+}
+
+/// Row 150: `top -n 1 -j` is unchanged by all of this: it prints `watch`
+#[test]
+fn top_n_1_j_still_prints_watch() {
+    // `top` is `watch`, a stream: read its first frame, then stop it (killed and
+    // reaped when the guard drops, on every path out of the test)
+    let child = Command::new(assert_cmd::cargo::cargo_bin("proc"))
+        .args(["top", "-n", "1", "-j"])
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn proc top");
+    let mut watching = Owned(child);
+    let mut first = String::new();
+    BufReader::new(watching.0.stdout.take().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    let json: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(json["action"], "watch", "{first}");
 }
 
 #[test]

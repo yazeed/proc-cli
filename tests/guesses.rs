@@ -1797,6 +1797,41 @@ fn every_table_entry_has_a_row() {
     }
 }
 
+/// A row of a name that works (`ps aux`): proc answers as it always did (exit 0,
+/// nothing listed, the name in `not_found`), says on stderr what it read the
+/// word as, and says nothing of it in the JSON. The rows are in the table, so a
+/// new one is tried here without a line of its own
+#[test]
+fn every_name_row_works_and_says_what_ran() {
+    let mut tried = 0;
+    for guess in GUESSES {
+        let Typed::Name(name) = guess.typed else {
+            continue;
+        };
+        tried += 1;
+        assert_eq!(guess.from, format!("ps {name}"));
+        let note = format!(
+            "note: '{name}' is read as a name; proc ps already lists every process, like ps {name}"
+        );
+        let out = proc_cmd().args(["ps", name]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "ps {name}: {stderr}");
+        assert_eq!(stderr.trim_end(), note, "ps {name}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(&format!("No processes named '{name}'")),
+            "ps {name}"
+        );
+
+        let out = proc_cmd().args(["ps", name, "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "ps {name} --json");
+        assert!(out.stderr.is_empty(), "ps {name} --json");
+        let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["not_found"], serde_json::json!([name]), "{json}");
+        assert!(!json.to_string().contains("read as"), "{json}");
+    }
+    assert_eq!(tried, 5, "aux, ax, axu, auxf, auxww");
+}
+
 /// When someone adds `find`, `who` or `htop` as a command, the test fails until
 /// the row moves to its new answer
 #[test]

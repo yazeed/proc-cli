@@ -239,6 +239,18 @@ impl PortsCommand {
         Ok(())
     }
 
+    /// What the flag that chose the ports says about them, for the headline: the
+    /// `--local` one when both were given (the table is empty then anyway)
+    fn scope(&self) -> Option<&'static str> {
+        if self.local {
+            Some("listening on this machine only (--local)")
+        } else if self.exposed {
+            Some("listening and reachable from other machines (--exposed)")
+        } else {
+            None
+        }
+    }
+
     fn print_human(
         &self,
         out: &mut impl Write,
@@ -247,14 +259,22 @@ impl PortsCommand {
         left: LeftOut,
     ) -> std::io::Result<()> {
         if rows.is_empty() {
-            writeln!(out, "{} No listening ports found", "⚠".yellow().bold())?;
+            let what = match self.scope() {
+                Some(scope) => format!("No ports {scope}"),
+                None => "No listening ports found".to_string(),
+            };
+            writeln!(out, "{} {what}", "⚠".yellow().bold())?;
         } else {
+            let noun = if rows.len() == 1 { "port" } else { "ports" };
+            let what = match self.scope() {
+                Some(scope) => format!("{noun} {scope}"),
+                None => format!("listening {noun}"),
+            };
             writeln!(
                 out,
-                "{} Found {} listening port{}",
+                "{} Found {} {what}",
                 "✓".green().bold(),
                 rows.len().to_string().cyan().bold(),
-                if rows.len() == 1 { "" } else { "s" }
             )?;
             writeln!(out)?;
 
@@ -584,6 +604,62 @@ mod tests {
         assert_eq!(
             printed(&listing(false), &[]),
             "⚠ No listening ports found\n"
+        );
+    }
+
+    #[test]
+    fn the_headline_names_the_flag_that_chose_the_ports() {
+        colored::control::set_override(false);
+        let port = listed("x");
+        let holder = process(None, Some("/bin/x"));
+        let row = || PortRow {
+            port: &port,
+            process: Some(&holder),
+        };
+        let local = PortsCommand {
+            local: true,
+            ..listing(false)
+        };
+        let exposed = PortsCommand {
+            exposed: true,
+            ..listing(false)
+        };
+        let both = PortsCommand {
+            local: true,
+            exposed: true,
+            ..listing(false)
+        };
+        let headline = |cmd: &PortsCommand, rows: &[PortRow]| {
+            printed(cmd, rows).lines().next().unwrap().to_string()
+        };
+        assert_eq!(
+            headline(&local, &[row()]),
+            "✓ Found 1 port listening on this machine only (--local)"
+        );
+        assert_eq!(
+            headline(&local, &[row(), row()]),
+            "✓ Found 2 ports listening on this machine only (--local)"
+        );
+        assert_eq!(
+            headline(&exposed, &[row()]),
+            "✓ Found 1 port listening and reachable from other machines (--exposed)"
+        );
+        assert_eq!(
+            headline(&local, &[]),
+            "⚠ No ports listening on this machine only (--local)"
+        );
+        assert_eq!(
+            headline(&exposed, &[]),
+            "⚠ No ports listening and reachable from other machines (--exposed)"
+        );
+        assert_eq!(
+            headline(&both, &[]),
+            "⚠ No ports listening on this machine only (--local)"
+        );
+        // no flag: the headline it always had
+        assert_eq!(
+            headline(&listing(false), &[row(), row()]),
+            "✓ Found 2 listening ports"
         );
     }
 

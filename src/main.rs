@@ -6,7 +6,7 @@ use clap::{CommandFactory, Parser};
 use clap_complete::generate;
 use colored::Colorize;
 use proc_cli::cli::{Cli, Commands};
-use proc_cli::core::{comma_notice, parse_error_tip, plain_usage, typo_tip, Process};
+use proc_cli::core::{comma_notice, parse_error_tip, plain_usage, typed_verb, typo_tip, Process};
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
 use proc_cli::ui::print_note;
@@ -384,14 +384,11 @@ fn print_json_error(
 /// Canonical command name for the JSON `action` field, resolving aliases
 /// (e.g. `proc k` → "kill"). Falls back to the raw argument, or "proc".
 fn action_name() -> String {
-    let first = raw_args().into_iter().find(|a| !a.starts_with('-'));
-    match first {
-        Some(arg) => Cli::command()
-            .find_subcommand(&arg)
-            .map(|cmd| cmd.get_name().to_string())
-            .unwrap_or(arg),
-        None => "proc".to_string(),
-    }
+    let arg = typed_verb(&raw_args());
+    Cli::command()
+        .find_subcommand(&arg)
+        .map(|cmd| cmd.get_name().to_string())
+        .unwrap_or(arg)
 }
 
 /// Check if --json or -j was passed in the command line arguments

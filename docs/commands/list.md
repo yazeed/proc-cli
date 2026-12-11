@@ -58,6 +58,8 @@ One process is always one line. COMMAND takes the width the other columns leave 
 
 `⚠ No processes named 'aux'`, exit 0: an empty list is still an answer, and it says which names matched nothing (`'a', 'b'` for several). When other names matched, the table comes under `⚠ Not found: aux`. With no names, or when a filter such as `--min-cpu` leaves nothing, it is `⚠ No processes found`. A name that no process has but some command lines do gets a line saying how many (`1 process has 'serve' in its command line (add --cmd to match those)`) and `Try: proc by serve --cmd to see them`. [Messages](messages) explains each message.
 
+Two habits from other tools say what ran on stderr (a `note:` line, human output only): `proc ps aux` looked for a process named `aux` (`ps aux` lists everything, and `proc ps` already does), and `proc list -p 3000` filtered by an executable path named `3000` (`-p` is `--path` here, and PID 3000 is `proc info 3000`). An empty list under `--path` says where it looked: `⚠ No processes found with an executable under /home/dev/my-app/3000`.
+
 ## JSON
 
 ```text
