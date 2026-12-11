@@ -1186,27 +1186,23 @@ pub(crate) fn proc_ancestors() -> &'static std::collections::HashSet<u32> {
     static ANCESTORS: OnceLock<std::collections::HashSet<u32>> = OnceLock::new();
     ANCESTORS.get_or_init(|| {
         let me = std::process::id();
-        let mut ancestors = std::collections::HashSet::new();
-        let mut current = Pid::from_u32(me);
         let mut sys = System::new();
-        for _ in 0..10 {
-            sysinfo_locked(|| {
-                sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[current]), true)
-            });
-            // the parent is read too, to compare its start time (a stale link
-            // is no ancestor)
-            if let Some(parent) = sys.process(current).and_then(|p| p.parent()) {
+        // each process the climb asks about is read when it is asked about:
+        // a parent's start time is how a stale link is told
+        let ancestors = ancestors_of(
+            me,
+            |pid| {
+                let pid = Pid::from_u32(pid);
                 sysinfo_locked(|| {
-                    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[parent]), true)
+                    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true)
                 });
-            }
-            match sys.process(current).and_then(|p| live_parent(&sys, p)) {
-                Some(parent) if parent.as_u32() != me && ancestors.insert(parent.as_u32()) => {
-                    current = parent;
-                }
-                _ => break,
-            }
-        }
+                sys.process(pid)
+                    .map(|p| (p.parent().map(|x| x.as_u32()), p.start_time()))
+            },
+            10,
+        )
+        .into_iter()
+        .collect();
         ancestors
     })
 }
@@ -1259,18 +1255,17 @@ impl ProcessDetails {
 /// lines hold proc's own arguments (`zsh -c 'proc by node'`).
 pub(crate) fn self_and_ancestors(sys: &System) -> std::collections::HashSet<Pid> {
     let self_pid = Pid::from_u32(std::process::id());
-    let mut pids = std::collections::HashSet::new();
-    pids.insert(self_pid);
-    let mut current = self_pid;
-    for _ in 0..10 {
-        if let Some(parent) = sys.process(current).and_then(|p| live_parent(sys, p)) {
-            pids.insert(parent);
-            current = parent;
-        } else {
-            break;
-        }
-    }
-    pids
+    let chain = ancestors_of(
+        self_pid.as_u32(),
+        |pid| {
+            sys.process(Pid::from_u32(pid))
+                .map(|p| (p.parent().map(|x| x.as_u32()), p.start_time()))
+        },
+        10,
+    );
+    std::iter::once(self_pid)
+        .chain(chain.into_iter().map(Pid::from_u32))
+        .collect()
 }
 
 /// The text of a process that name matching reads, as the OS gave it: control
@@ -2147,22 +2142,67 @@ fn open_files_read(count: Option<usize>) -> Option<u64> {
 /// is still running and started strictly later than the child, so the PID is
 /// not the child's real parent's (that one exited and the PID was reused).
 /// Windows does not re-parent a process whose parent exited, so there its
-/// parent PID can name a newer process; Unix re-parents orphans to PID 1. A
+/// parent PID can name a newer process; elsewhere a process whose parent exits
+/// is given a new, live parent, so this never holds. A
 /// start time of 0 is unknown (sysinfo reports 0 when it can't read it), and
 /// an unknown time on either side keeps the link, as does the same second.
 pub(crate) fn parent_link_is_stale(parent_start: u64, child_start: u64) -> bool {
     parent_start > 0 && child_start > 0 && parent_start > child_start
 }
 
-/// The parent of `proc` in the table `sys`, unless the link is stale (see
-/// [`parent_link_is_stale`]). A parent that is not in `sys` keeps the link: its
-/// start time can't be compared.
-fn live_parent(sys: &System, proc: &sysinfo::Process) -> Option<Pid> {
-    let parent = proc.parent()?;
-    let stale = sys
-        .process(parent)
-        .is_some_and(|p| parent_link_is_stale(p.start_time(), proc.start_time()));
+/// The parent a process is read to have, unless the link is stale (see
+/// [`parent_link_is_stale`]). `start_of` gives the start time of a process that
+/// is in the table; a parent that is not keeps the link, as its start time
+/// can't be compared. Every place that reads a parent decides through this.
+fn live_parent_of(
+    parent: Option<u32>,
+    child_start: u64,
+    start_of: impl FnOnce(u32) -> Option<u64>,
+) -> Option<u32> {
+    let parent = parent?;
+    let stale = start_of(parent).is_some_and(|start| parent_link_is_stale(start, child_start));
     (!stale).then_some(parent)
+}
+
+/// How many children each PID has, from `rows` of (PID, parent PID, start
+/// time), leaving out the links that are stale
+fn child_counts(rows: &[(u32, Option<u32>, u64)]) -> std::collections::HashMap<u32, u32> {
+    let starts: std::collections::HashMap<u32, u64> =
+        rows.iter().map(|&(pid, _, start)| (pid, start)).collect();
+    let mut children = std::collections::HashMap::new();
+    for &(_, parent, start) in rows {
+        if let Some(parent) = live_parent_of(parent, start, |pid| starts.get(&pid).copied()) {
+            *children.entry(parent).or_insert(0) += 1;
+        }
+    }
+    children
+}
+
+/// The PIDs above `start`, nearest first, as far as `levels`, following live
+/// parent links only. `row_of` gives a PID's (parent PID, start time), or
+/// `None` for a process that is not in the table; the climb ends at one, at a
+/// PID it has seen, and at `start` again.
+fn ancestors_of(
+    start: u32,
+    mut row_of: impl FnMut(u32) -> Option<(Option<u32>, u64)>,
+    levels: usize,
+) -> Vec<u32> {
+    let mut chain = Vec::new();
+    let mut current = start;
+    for _ in 0..levels {
+        let Some((parent, child_start)) = row_of(current) else {
+            break;
+        };
+        let live = live_parent_of(parent, child_start, |pid| row_of(pid).map(|row| row.1));
+        match live {
+            Some(parent) if parent != start && !chain.contains(&parent) => {
+                chain.push(parent);
+                current = parent;
+            }
+            _ => break,
+        }
+    }
+    chain
 }
 
 /// Fill `parent_name` and `child_count` of `processes` from the full process
@@ -2172,26 +2212,28 @@ fn live_parent(sys: &System, proc: &sysinfo::Process) -> Option<Pid> {
 /// link that is stale ([`parent_link_is_stale`]) is dropped from the records
 /// (`parent_pid` becomes `None`), from the counts, and from `parent_name`.
 pub(crate) fn fill_family(processes: &mut [Process], sys: &System) {
-    let mut children: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
     // proc itself is the child of whatever ran it, but it is no part of what
     // `tree` lists, so it is left out of the count as it is left out of the list
     let own = std::process::id();
-    for proc in sys
+    let rows: Vec<(u32, Option<u32>, u64)> = sys
         .processes()
         .values()
         .filter(|p| !is_thread(p) && p.pid().as_u32() != own)
-    {
-        if let Some(parent) = live_parent(sys, proc) {
-            *children.entry(parent.as_u32()).or_insert(0) += 1;
-        }
-    }
+        .map(|p| {
+            (
+                p.pid().as_u32(),
+                p.parent().map(|x| x.as_u32()),
+                p.start_time(),
+            )
+        })
+        .collect();
+    let children = child_counts(&rows);
     for process in processes {
         process.child_count = Some(children.get(&process.pid).copied().unwrap_or(0));
-        let child_start = process.start_time.unwrap_or(0);
-        process.parent_pid = process.parent_pid.filter(|&parent| {
-            !sys.process(Pid::from_u32(parent))
-                .is_some_and(|p| parent_link_is_stale(p.start_time(), child_start))
-        });
+        process.parent_pid =
+            live_parent_of(process.parent_pid, process.start_time.unwrap_or(0), |pid| {
+                sys.process(Pid::from_u32(pid)).map(|p| p.start_time())
+            });
         process.parent_name = process
             .parent_pid
             .and_then(|parent| sys.process(Pid::from_u32(parent)))
@@ -3198,6 +3240,50 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_link_is_no_child_in_the_counts() {
+        // (PID, parent, start): 20 started at 100, 10 at 500 (a reused PID), so
+        // 20's link to 10 is stale; 30 is 10's real child, 40 has no parent known
+        let rows = [
+            (10, Some(1), 500),
+            (20, Some(10), 100),
+            (30, Some(10), 600),
+            (40, None, 0),
+            (50, Some(99), 700), // a parent that is not in the table keeps the link
+        ];
+        let counts = child_counts(&rows);
+        assert_eq!(counts.get(&10), Some(&1), "{counts:?}");
+        assert_eq!(counts.get(&99), Some(&1), "{counts:?}");
+    }
+
+    #[test]
+    fn the_climb_to_the_ancestors_stops_at_a_stale_link() {
+        // 4 under 3 under 2 under 1; 3 started before its parent 2 (2's PID was
+        // reused), so the climb from 4 reaches 3 and goes no further
+        let table = |pid: u32| match pid {
+            4 => Some((Some(3), 400)),
+            3 => Some((Some(2), 300)),
+            2 => Some((Some(1), 900)),
+            1 => Some((None, 100)),
+            _ => None,
+        };
+        assert_eq!(ancestors_of(4, table, 10), vec![3]);
+        // with the real order of starts, the whole chain
+        let fresh = |pid: u32| match pid {
+            4 => Some((Some(3), 400)),
+            3 => Some((Some(2), 300)),
+            2 => Some((Some(1), 200)),
+            1 => Some((None, 100)),
+            _ => None,
+        };
+        assert_eq!(ancestors_of(4, fresh, 10), vec![3, 2, 1]);
+        // the same second keeps the link, and a link to a PID already seen ends it
+        assert_eq!(ancestors_of(5, |_| Some((Some(7), 50)), 10), vec![7]);
+        // a loop in the links ends at the start
+        let looped = |pid: u32| Some((Some(if pid == 1 { 2 } else { 1 }), 10));
+        assert_eq!(ancestors_of(1, looped, 10), vec![2]);
+    }
+
+    #[test]
     fn a_parent_that_started_after_its_child_is_no_parent() {
         // Windows does not re-parent a process whose parent exited, so a PID that
         // was reused makes the child look like a child of an unrelated newer
@@ -3207,7 +3293,6 @@ mod tests {
         let me = Pid::from_u32(std::process::id());
         let mut stale = [Process::from_sysinfo(me, sys.process(me).unwrap())];
         let started = stale[0].start_time.expect("a start time for this process");
-        assert!(started > 1, "{started}");
         stale[0].start_time = Some(1);
         stale[0].parent_pid = Some(me.as_u32());
         fill_family(&mut stale, &sys);
