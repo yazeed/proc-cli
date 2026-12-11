@@ -30,8 +30,10 @@
 #                          new attempt id; the report counts its last attempt
 #   FIRST_TRY_AGENT        a command to run instead of claude, called as
 #                          `$FIRST_TRY_AGENT <model> <prompt>`, for a stub
-#   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped; the listener ends by
-#                          itself after 120 seconds, so the default is 110
+#   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped, the agent and every
+#                          process it started (its process group) with it; the
+#                          listener ends by itself after 120 seconds, so the
+#                          default is 110
 #   FIRST_TRY_CMD_TIMEOUT  seconds before one proc call is stopped (default 20)
 set -u
 
@@ -86,12 +88,32 @@ stop_fixture() {
   fixture_pids=()
 }
 
+# Stop the agent and everything it started. The agent runs as the leader of its
+# own process group (see `set -m` below), so its group id is its PID: the group
+# is stopped by that id, never by a name pattern. Its children (the `proc`
+# wrappers, `uv`, the real proc) are in the group. TERM first, KILL for what
+# ignores it, then a check that the group is gone.
+stop_agent() {
+  local pid=$1 i
+  kill -TERM -- "-$pid" 2>/dev/null
+  i=0
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+  kill -0 "$pid" 2>/dev/null && kill -KILL -- "-$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  # members that outlived the leader
+  if kill -0 -- "-$pid" 2>/dev/null; then
+    kill -KILL -- "-$pid" 2>/dev/null
+    sleep 0.2
+  fi
+  if kill -0 -- "-$pid" 2>/dev/null; then
+    echo "first-try: agent process group $pid is still running" >&2
+  fi
+}
+
 cleanup() {
   trap - EXIT INT TERM HUP
-  if [ -n "$agent_pid" ] && kill -0 "$agent_pid" 2>/dev/null; then
-    kill "$agent_pid" 2>/dev/null
-    sleep 0.5
-    kill -0 "$agent_pid" 2>/dev/null && kill -9 "$agent_pid" 2>/dev/null
+  if [ -n "$agent_pid" ]; then
+    stop_agent "$agent_pid"
   fi
   stop_fixture
   local f
@@ -188,6 +210,9 @@ for model in ${MODELS//,/ }; do
     export FIRST_TRY_ATTEMPT="$(date +%s)-$$-$RANDOM"
     echo "first-try: run $run"
     start=$SECONDS
+    # job control for the next job only: the agent becomes the leader of its own
+    # process group, so a timeout can stop it and all its children by that id
+    set -m
     if [ -n "${FIRST_TRY_AGENT:-}" ]; then
       (cd "$WORK" && exec env PATH="$WORK:$PATH" "$FIRST_TRY_AGENT" "$model" "$prompt" </dev/null >"$part") &
     else
@@ -196,20 +221,20 @@ for model in ${MODELS//,/ }; do
         --tools Bash --allowedTools "Bash(proc:*)" <<<"$prompt" >"$part") &
     fi
     agent_pid=$!
+    set +m
     waited=0
     while kill -0 "$agent_pid" 2>/dev/null && [ "$waited" -lt "$RUN_TIMEOUT" ]; do
       sleep 1
       waited=$((waited + 1))
     done
     if kill -0 "$agent_pid" 2>/dev/null; then
-      kill "$agent_pid" 2>/dev/null
-      sleep 1
-      kill -0 "$agent_pid" 2>/dev/null && kill -9 "$agent_pid" 2>/dev/null
-      wait "$agent_pid" 2>/dev/null
+      stop_agent "$agent_pid"
       code=timeout
     else
       wait "$agent_pid"
       code=$?
+      # a run that ended by itself may have left children in its group
+      stop_agent "$agent_pid"
     fi
     agent_pid=""
     stop_fixture
