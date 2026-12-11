@@ -309,10 +309,10 @@ pub const GUESSES: &[Guess] = &[
     flag("list", "--name", "list --name node", name_is_a_target),
     flag("by", "--name", "by --name node", name_is_a_target),
     // PowerShell's aliases: kill is Stop-Process, ps is Get-Process
-    flag("kill", "-Id", "kill -Id 1234", pid_is_the_number),
+    flag("kill", "-Id", "kill -Id 1234", kill_id_parameter),
     flag("kill", "-Name", "kill -Name node", kill_name_parameter),
     flag("list", "-Name", "ps -Name node", list_name_parameter),
-    flag("list", "-Id", "ps -Id 1234", pid_is_a_target_info),
+    flag("list", "-Id", "ps -Id 1234", list_id_parameter),
     flag("kill", "--all", "kill --all node", all_is_a_name),
     flag("kill", "-f", "pkill -f node", whole_command_line),
     flag("by", "-f", "pgrep -f node", whole_command_line),
@@ -1365,6 +1365,10 @@ fn get_process(context: &Context) -> String {
         if arg.eq_ignore_ascii_case("-includeusername") {
             user = true;
         } else if arg.eq_ignore_ascii_case("-id") {
+            // a repeated -Id has no single reading, as a repeated -Name has none
+            if id.is_some() {
+                return String::new();
+            }
             id = args.next().and_then(|value| windows_pid(value));
             if id.is_none() {
                 return String::new();
@@ -1417,6 +1421,42 @@ fn kill_name_parameter(context: &Context) -> String {
         ""
     };
     format!("a name is a target: proc kill {}{clause}", shell_word(name))
+}
+
+/// `kill -Id 1234`: PowerShell's `kill` is `Stop-Process`, and `-Id` is the
+/// number itself to proc. `-Force`, `-Confirm` and `-PassThru` add nothing; any
+/// other parameter gives no tip
+fn kill_id_parameter(context: &Context) -> String {
+    let mut args = context.args.iter().filter(|arg| !is_proc_flag(arg));
+    let Some(pid) = args.next().and_then(|value| windows_pid(value)) else {
+        return String::new();
+    };
+    let known = |arg: &String| {
+        ["-force", "-confirm", "-passthru"]
+            .iter()
+            .any(|name| arg.eq_ignore_ascii_case(name))
+    };
+    if args.all(known) {
+        format!("a PID is a target, the number itself: proc kill {pid}")
+    } else {
+        String::new()
+    }
+}
+
+/// `list -Id 1234`, `ps -Id 1234`: `-Id` is a PID, a target to `proc info`. Any
+/// other parameter gives no tip
+fn list_id_parameter(context: &Context) -> String {
+    let args: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !is_proc_flag(arg))
+        .collect();
+    match args.as_slice() {
+        [pid] => windows_pid(pid).map_or_else(String::new, |pid| {
+            format!("a PID is a target: proc info {pid}")
+        }),
+        _ => String::new(),
+    }
 }
 
 /// `list -Name node`, `ps -Name node`: PowerShell's `ps` is `Get-Process`, and
@@ -2349,7 +2389,9 @@ fn holds_the_other(a: &str, b: &str) -> bool {
 /// `cpu` and `min-cpu`). A single letter has no spelling to be close to, so it
 /// gets nothing. Leading dashes are not part of the spelling.
 pub fn typo_tip(typed: &str, candidates: &[String]) -> Vec<String> {
-    let word = typed.trim_start_matches('-');
+    // commands are lowercase: a typo in the case alone is still the typo (`Port`)
+    let lowered = typed.trim_start_matches('-').to_ascii_lowercase();
+    let word = lowered.as_str();
     if word.len() < 2 {
         return Vec::new();
     }
@@ -2441,7 +2483,11 @@ fn verb_tip(args: &[String], verb: &str) -> Option<String> {
         // and no distance tip either (`who am i`, bare `who`, bare `pkill`).
         // Only the typos the spec keeps fall through to the gate, typed alone
         let alone = after.iter().all(|arg| is_proc_flag(arg));
-        return if alone && KEPT_TYPOS.contains(&verb) {
+        return if alone
+            && KEPT_TYPOS
+                .iter()
+                .any(|kept| kept.eq_ignore_ascii_case(verb))
+        {
             None
         } else {
             Some(tip)
@@ -3275,6 +3321,20 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_typo_keeps_its_did_you_mean_in_any_case() {
+        for verb in ["port", "Port", "PORT"] {
+            let args = names(&[verb]);
+            assert_eq!(verb_tip(&args, verb), None, "{verb}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_id_of_get_process_has_no_reading() {
+        assert_eq!(says("get-process", &["-Id", "1", "-Id", "2"]), "");
+        assert_eq!(says("get-process", &["-Name", "a", "-Name", "b"]), "");
+    }
+
+    #[test]
     fn powershell_style_is_the_only_case_free_flag() {
         for flag in ["-Id", "-Name", "-Force", "-Confirm", "-IncludeUserName"] {
             assert!(is_powershell_style(flag), "{flag}");
@@ -3504,6 +3564,17 @@ mod tests {
             says_after("kill", "-Id", &["1234"]),
             "a PID is a target, the number itself: proc kill 1234"
         );
+        assert_eq!(
+            says_after(
+                "kill",
+                "-Id",
+                &["1234", "-force", "-Confirm", "-PassThru", "--json"]
+            ),
+            "a PID is a target, the number itself: proc kill 1234"
+        );
+        for after in [&["1234", "-WhatIf"][..], &["node"], &["1234", "5"], &[]] {
+            assert_eq!(says_after("kill", "-Id", after), "", "{after:?}");
+        }
         // `ps` reaches the entry of `list` and still says proc list
         let args = names(&["node"]);
         let ps = Context {
@@ -3525,6 +3596,13 @@ mod tests {
             says_after("list", "-Id", &["1234"]),
             "a PID is a target: proc info 1234"
         );
+        assert_eq!(
+            says_after("list", "-Id", &["1234", "--json"]),
+            "a PID is a target: proc info 1234"
+        );
+        for after in [&["1234", "-Module"][..], &["node"], &["1234", "5"], &[]] {
+            assert_eq!(says_after("list", "-Id", after), "", "{after:?}");
+        }
     }
 
     /// A tool that only reads (`tasklist`, `Get-Process`) must never teach an
@@ -3555,7 +3633,7 @@ mod tests {
                 ],
             ),
         ];
-        let mut tried = 0;
+        let mut exercised = Vec::new();
         for guess in GUESSES {
             let Typed::Verb(verb) = guess.typed else {
                 continue;
@@ -3563,6 +3641,7 @@ mod tests {
             if !(guess.from.starts_with("tasklist") || guess.from.starts_with("Get-Process")) {
                 continue;
             }
+            let mut tried = 0;
             let (_, rows) = lines
                 .iter()
                 .find(|(name, _)| *name == verb)
@@ -3575,8 +3654,11 @@ mod tests {
                 }
                 tried += 1;
             }
+            assert!(tried > 0, "{verb} was not exercised");
+            exercised.push(verb);
         }
-        assert_eq!(tried, 10);
+        // every reading entry of the table was exercised, and each has lines here
+        assert_eq!(exercised.len(), lines.len(), "{exercised:?}");
     }
 
     fn holder(port: u16, pid: u32, name: &str) -> PortInfo {

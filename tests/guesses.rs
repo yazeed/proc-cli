@@ -2527,6 +2527,24 @@ const ROWS: &[Row] = &[
         never: &["did you mean"],
         ..BASE
     },
+    Row {
+        n: 239, // a parameter that is in no brief example
+        args: &["kill", "-Id", "1234", "-WhatIf"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 263,
+        args: &["list", "-Id", "1234", "-Module"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 53, // a kept typo keeps its "did you mean" in any case
+        args: &["Port"],
+        says: &["did you mean 'ports'"],
+        ..BASE
+    },
     // The control: a .exe name is a name, with no hint
     Row {
         n: 238,
