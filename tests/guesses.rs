@@ -1998,6 +1998,12 @@ const ROWS: &[Row] = &[
         ..BASE
     },
     Row {
+        n: 222, // two files: no tip
+        args: &["fuser", "/etc/hosts", "/etc/passwd", "--dry-run"],
+        never: &["tip:", "Try:"],
+        ..BASE
+    },
+    Row {
         n: 222,
         args: &["fuser", "-m", "/etc/hosts", "--dry-run"],
         never: &["tip:", "Try:"],

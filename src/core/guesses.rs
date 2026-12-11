@@ -625,9 +625,8 @@ fn send_term(context: &Context, tool: &str, takes_f: bool) -> String {
     };
     match signal {
         Some(SignalReading::Stop | SignalReading::Cont) if whole_line => String::new(),
-        Some(signal @ (SignalReading::Stop | SignalReading::Cont)) => {
-            pause_or_resume(signal, &name).unwrap_or_default()
-        }
+        Some(SignalReading::Stop) => freeze_says(&name),
+        Some(SignalReading::Cont) => thaw_says(&name),
         Some(SignalReading::Kill) if whole_line => format!(
             "{name} anywhere in the command line, sent KILL like {}: proc kill {name} --cmd",
             typed(true)
@@ -1230,31 +1229,32 @@ pub fn signal_reading(token: &str) -> Option<SignalReading> {
 }
 
 /// What `proc freeze` and `proc thaw` are for the targets a signal was sent to:
-/// STOP is freeze, CONT is thaw, anything else is no sentence of theirs
-fn pause_or_resume(signal: SignalReading, targets: &str) -> Option<String> {
-    match signal {
-        SignalReading::Stop => Some(format!(
-            "pausing is freeze: proc freeze {targets} (proc thaw {targets} resumes)"
-        )),
-        SignalReading::Cont => Some(format!("resuming is thaw: proc thaw {targets}")),
-        SignalReading::Kill | SignalReading::Term => None,
-    }
+/// STOP is freeze
+fn freeze_says(targets: &str) -> String {
+    format!("pausing is freeze: proc freeze {targets} (proc thaw {targets} resumes)")
+}
+
+/// CONT is thaw
+fn thaw_says(targets: &str) -> String {
+    format!("resuming is thaw: proc thaw {targets}")
 }
 
 /// `kill -STOP 1234`, `kill -SIGSTOP 1234`: the flag is the signal
 fn kill_stop(context: &Context) -> String {
     let targets = words_around(context, 0);
-    pause_or_resume(SignalReading::Stop, &targets)
-        .filter(|_| !targets.is_empty())
-        .unwrap_or_default()
+    if targets.is_empty() {
+        return String::new();
+    }
+    freeze_says(&targets)
 }
 
 /// `kill -CONT 1234`, `kill -SIGCONT 1234`: the flag is the signal
 fn kill_cont(context: &Context) -> String {
     let targets = words_around(context, 0);
-    pause_or_resume(SignalReading::Cont, &targets)
-        .filter(|_| !targets.is_empty())
-        .unwrap_or_default()
+    if targets.is_empty() {
+        return String::new();
+    }
+    thaw_says(&targets)
 }
 
 /// `kill -KILL node`
@@ -1293,7 +1293,8 @@ fn kill_s(context: &Context) -> String {
                 .collect();
             signal_refusal(value, &words)
         }
-        Some(signal) => pause_or_resume(signal, &targets).unwrap_or_default(),
+        Some(SignalReading::Stop) => freeze_says(&targets),
+        Some(SignalReading::Cont) => thaw_says(&targets),
         None => String::new(),
     }
 }
