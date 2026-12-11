@@ -871,21 +871,21 @@ const ROWS: &[Row] = &[
     Row {
         n: 93,
         args: &["kill", "-s", "KILL", "node", "--dry-run"],
-        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        says: &["--signal takes only KILL, and proc kill always sends KILL: proc kill node"],
         never: &["'--yes'"],
         ..BASE
     },
     Row {
         n: 94,
         args: &["kill", "-s", "9", "node", "--dry-run"],
-        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        says: &["--signal takes only KILL, and proc kill always sends KILL: proc kill node"],
         never: &["'--yes'"],
         ..BASE
     },
     Row {
         n: 94, // the target before the flag
         args: &["kill", "node", "-s", "9", "--dry-run"],
-        says: &["the signal flag is --signal, and proc kill always sends KILL: proc kill node"],
+        says: &["--signal takes only KILL, and proc kill always sends KILL: proc kill node"],
         ..BASE
     },
     Row {
@@ -991,10 +991,31 @@ const ROWS: &[Row] = &[
         ..INVALID
     },
     Row {
-        n: 99, // another signal: proc stop sends it
+        n: 99, // another signal: stop's -S where stop takes it (a Unix test below)
         args: &["kill", "--signal", "HUP", "{name}", "--dry-run"],
-        says: &["proc kill always sends KILL; another signal is proc stop {name} -S HUP"],
+        says: &["proc kill always sends KILL"],
         never: &["note:", "--graceful"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // a number stop does not take: no spelling of it
+        args: &["kill", "--signal", "2", "{name}", "--dry-run"],
+        says: &["Invalid input: proc kill always sends KILL"],
+        never: &["note:", "stop", "-S", "--graceful"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // a name no signal has
+        args: &["kill", "--signal", "FOO", "{name}", "--dry-run"],
+        says: &["Invalid input: proc kill always sends KILL"],
+        never: &["note:", "stop", "-S", "--graceful"],
+        ..INVALID
+    },
+    Row {
+        n: 99, // 09 is not 9: refused, and stop takes no number
+        args: &["kill", "--signal", "09", "{name}", "--dry-run"],
+        says: &["Invalid input: proc kill always sends KILL"],
+        never: &["note:", "stop", "-S", "--graceful"],
         ..INVALID
     },
     Row {
@@ -2016,6 +2037,33 @@ fn every_help_hides_working_spellings() {
     assert!(kill_lines.iter().all(|line| !line.contains("-s 9")));
     // stop keeps its own, which is documented
     assert!(fish.contains("__fish_proc_using_subcommand stop\" -s S -l signal"));
+
+    // every shell, and the man page: the words that describe the two hidden
+    // arguments are nowhere, though the words of the visible ones are
+    for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
+        let script = stdout_of(&["completions", shell]);
+        assert!(script.contains("graceful"), "{shell}");
+        assert!(!script.contains("as other tools spell it"), "{shell}");
+    }
+    let man = stdout_of(&["manpage"]);
+    assert!(man.contains("graceful"));
+    assert!(!man.contains("as other tools spell it"));
+}
+
+/// Another signal is `proc stop -S` where stop takes it, which Windows doesn't
+#[cfg(unix)]
+#[test]
+fn another_signal_is_stops_when_stop_takes_it() {
+    let out = proc_cmd()
+        .args(["kill", "--signal", "HUP", "node", "--dry-run"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{stderr}");
+    assert!(
+        stderr.contains("proc kill always sends KILL; another signal is proc stop node -S HUP"),
+        "{stderr}"
+    );
 }
 
 /// The note is said before the lookup, so before the error of a target that

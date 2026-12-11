@@ -86,7 +86,7 @@ A value in the wrong form, and the message says what to write instead. `--timeou
 
 #### `Invalid input: proc kill always sends KILL; TERM is proc stop node (or proc kill node --graceful)`
 
-`proc kill` was given `--signal` with a signal that is not KILL. `proc kill` always sends KILL, so nothing is looked up and nothing is touched. The text is written with your own value and targets: `--signal TERM`, `SIGTERM` and `15` get `proc stop node` (or `proc kill node --graceful`), and any other signal gets `another signal is proc stop node -S HUP`. `--signal KILL`, `SIGKILL` and `9` are accepted: see the note below.
+`proc kill` was given `--signal` with a signal that is not KILL. `proc kill` always sends KILL, so nothing is looked up and nothing is touched. The text is written with your own value and targets: `--signal TERM`, `SIGTERM` and `15` get `proc stop node` (or `proc kill node --graceful`), and a signal `proc stop --signal` takes (a name such as `HUP`, on Linux, macOS and the BSDs) gets `another signal is proc stop node -S HUP`. Any other value, a number such as `2` or `09`, a name no signal has, or any signal on Windows, gets only `proc kill always sends KILL`. `--signal KILL`, `SIGKILL` and `9` are accepted: see the note below.
 
 #### `Invalid input: Directory not found: /path`
 

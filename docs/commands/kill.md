@@ -41,7 +41,7 @@ The list of what it would kill, then `Kill 2 processes? [y/N]`. After a yes, `âœ
 - **A name is the whole process name**, ignoring case: `node` leaves `Claude Helper` alone. `--cmd` matches any part of the name or the command line, like `pkill -f`; preview it with `--dry-run`. A path is not a name: use [`proc for <file>`](for).
 - **Several targets** are separate arguments. Comma-separated lists (`:3000,:8080`) still work but are deprecated.
 - **For a polite stop**, [`proc stop`](stop) sends SIGTERM and forces it only after a timeout.
-- **`-9` and `--signal KILL`** (also `SIGKILL`, `kill` and `9`) are accepted as in other tools, hidden from `--help`, and change nothing: `proc kill` always sends KILL, and a `note:` on stderr says so. Any other `--signal` is refused (exit 4) with the proc spelling: `--signal TERM` is `proc stop node` or `proc kill node --graceful`, and another signal is `proc stop node -S HUP`. [Messages](messages) lists the texts.
+- **`-9` and `--signal KILL`** (also `SIGKILL`, `kill` and `9`) are accepted as in other tools, hidden from `--help`, and change nothing: `proc kill` always sends KILL, and a `note:` on stderr says so. Any other `--signal` is refused (exit 4) with the proc spelling: `--signal TERM` is `proc stop node` or `proc kill node --graceful`, and a signal `proc stop` takes is `proc stop node -S HUP` (Unix only). [Messages](messages) lists the texts.
 - **Child processes are not signalled**: a server's workers may keep running, and keep its port. [`proc free`](free) checks the port afterwards.
 
 ## When nothing matches

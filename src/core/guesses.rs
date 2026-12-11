@@ -906,7 +906,7 @@ fn kill_s(context: &Context) -> String {
     if targets.is_empty() {
         return String::new();
     }
-    format!("the signal flag is --signal, and proc kill always sends KILL: proc kill {targets}")
+    format!("--signal takes only KILL, and proc kill always sends KILL: proc kill {targets}")
 }
 
 /// `kill --force node`
@@ -962,9 +962,24 @@ fn signal_word(value: &str) -> String {
     upper.strip_prefix("SIG").unwrap_or(&upper).to_string()
 }
 
+/// Whether `stop --signal` takes this value on this system: the parser `stop`
+/// uses decides, and Windows has no signals to send
+#[cfg(unix)]
+fn stop_takes(value: &str) -> bool {
+    crate::core::parse_signal_name(value).is_ok()
+}
+
+/// Whether `stop --signal` takes this value on this system: Windows has no
+/// signals to send
+#[cfg(not(unix))]
+fn stop_takes(_value: &str) -> bool {
+    false
+}
+
 /// Why `kill --signal` refuses a signal that is not KILL, and what to type for
 /// it: the value and the targets as the person typed them. TERM is `stop` (or
-/// `kill --graceful`); another signal is `stop -S`
+/// `kill --graceful`); another signal is `stop -S` only when `stop` takes that
+/// exact value here, else the refusal says no more than that `kill` sends KILL
 pub fn signal_refusal(value: &str, targets: &[String]) -> String {
     let targets = targets
         .iter()
@@ -973,13 +988,16 @@ pub fn signal_refusal(value: &str, targets: &[String]) -> String {
         .join(" ");
     if signal_word(value) == "TERM" || value == "15" {
         format!(
-            "proc kill always sends KILL; {value} is proc stop {targets} (or proc kill {targets} --graceful)"
+            "proc kill always sends KILL; {} is proc stop {targets} (or proc kill {targets} --graceful)",
+            shell_word(value)
         )
-    } else {
+    } else if stop_takes(value) {
         format!(
             "proc kill always sends KILL; another signal is proc stop {targets} -S {}",
             shell_word(value)
         )
+    } else {
+        "proc kill always sends KILL".to_string()
     }
 }
 
@@ -2758,10 +2776,9 @@ mod tests {
     #[test]
     fn each_spelling_of_ps_is_a_row_that_works() {
         for name in ["aux", "ax", "axu", "auxf", "auxww"] {
-            let row = GUESSES
-                .iter()
-                .find(|guess| guess.typed == Typed::Name(name))
-                .unwrap_or_else(|| panic!("no row for {name}"));
+            let found = GUESSES.iter().find(|g| g.typed == Typed::Name(name));
+            assert!(found.is_some(), "no row for {name}");
+            let row = found.unwrap();
             assert_eq!(row.answer, Answer::Works, "{name}");
             assert_eq!(row.from, format!("ps {name}"));
         }
@@ -2795,14 +2812,29 @@ mod tests {
                 "{said}"
             );
         }
-        // another signal is proc stop -S, the value quoted as a shell needs it
+        // what stop does not take gets no spelling of it: numbers, unknown
+        // names, nothing at all
+        for value in ["2", "0", "1", "09", "FOO", ""] {
+            assert_eq!(
+                signal_refusal(value, &targets[..1]),
+                "proc kill always sends KILL",
+                "{value:?}"
+            );
+        }
+    }
+
+    /// Another signal is proc stop -S where stop takes it: not on Windows
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_stop_takes_is_proc_stop_dash_s() {
+        let node = ["node".to_string()];
         assert_eq!(
-            signal_refusal("HUP", &targets[..1]),
+            signal_refusal("HUP", &node),
             "proc kill always sends KILL; another signal is proc stop node -S HUP"
         );
         assert_eq!(
-            signal_refusal("", &targets[..1]),
-            "proc kill always sends KILL; another signal is proc stop node -S ''"
+            signal_refusal("sigusr1", &node),
+            "proc kill always sends KILL; another signal is proc stop node -S sigusr1"
         );
     }
 
