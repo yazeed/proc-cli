@@ -3259,23 +3259,28 @@ mod tests {
     fn the_climb_to_the_ancestors_stops_at_a_stale_link() {
         // 4 under 3 under 2 under 1; 3 started before its parent 2 (2's PID was
         // reused), so the climb from 4 reaches 3 and goes no further
-        let table = |pid: u32| match pid {
-            4 => Some((Some(3), 400)),
-            3 => Some((Some(2), 300)),
-            2 => Some((Some(1), 900)),
-            1 => Some((None, 100)),
-            _ => None,
-        };
-        assert_eq!(ancestors_of(4, table, 10), vec![3]);
+        // (maps, not match arms: an arm no climb reaches would be a line no
+        // test runs, and CI gates on line coverage)
+        let table: std::collections::HashMap<u32, (Option<u32>, u64)> = [
+            (4, (Some(3), 400)),
+            (3, (Some(2), 300)),
+            (2, (Some(1), 900)),
+            (1, (None, 100)),
+        ]
+        .into();
+        assert_eq!(ancestors_of(4, |pid| table.get(&pid).copied(), 10), vec![3]);
         // with the real order of starts, the whole chain
-        let fresh = |pid: u32| match pid {
-            4 => Some((Some(3), 400)),
-            3 => Some((Some(2), 300)),
-            2 => Some((Some(1), 200)),
-            1 => Some((None, 100)),
-            _ => None,
-        };
-        assert_eq!(ancestors_of(4, fresh, 10), vec![3, 2, 1]);
+        let fresh: std::collections::HashMap<u32, (Option<u32>, u64)> = [
+            (4, (Some(3), 400)),
+            (3, (Some(2), 300)),
+            (2, (Some(1), 200)),
+            (1, (None, 100)),
+        ]
+        .into();
+        assert_eq!(
+            ancestors_of(4, |pid| fresh.get(&pid).copied(), 10),
+            vec![3, 2, 1]
+        );
         // the same second keeps the link, and a link to a PID already seen ends it
         assert_eq!(ancestors_of(5, |_| Some((Some(7), 50)), 10), vec![7]);
         // a loop in the links ends at the start
