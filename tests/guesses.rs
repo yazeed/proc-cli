@@ -2387,11 +2387,11 @@ fn a_leading_port_is_the_port_lookup() {
         "{stdout}"
     );
     assert!(!stderr.contains("note:"), "{stderr}");
-    // the card is the same but for its uptime, which ticks between two runs
+    // the card is the same but for its uptime and its resource use, which both change between two runs
     let card = |out: &[u8]| {
         String::from_utf8_lossy(out)
             .lines()
-            .filter(|line| !line.contains("Started:"))
+            .filter(|line| !line.contains("Started:") && !line.contains("Resources:"))
             .collect::<Vec<_>>()
             .join("\n")
     };
