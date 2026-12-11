@@ -2112,6 +2112,435 @@ const ROWS: &[Row] = &[
         says: &["sorted by CPU: proc watch --sort cpu"],
         ..BASE
     },
+    // I. Windows habits (design 9.I, decided by R9). Only the switches on a
+    // tool's tldr page, or in Microsoft's own examples for a PowerShell cmdlet,
+    // get a tip. taskkill (tldr: /pid, /im, /f, /t)
+    Row {
+        n: 228,
+        args: &["taskkill", "/PID", "1234", "/F"],
+        says: &["taskkill /F is proc kill: proc kill 1234 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 228, // lowercase, as tldr writes it
+        args: &["taskkill", "/pid", "1234", "/f"],
+        says: &["taskkill /F is proc kill: proc kill 1234 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 228, // the verb ignores case too
+        args: &["TASKKILL", "/PID", "1234", "/F"],
+        says: &["taskkill /F is proc kill: proc kill 1234 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 228, // several targets are joined with a space, in the order typed
+        args: &["taskkill", "/PID", "1234", "/IM", "node.exe", "/PID", "5678", "/F"],
+        says: &["taskkill /F is proc kill: proc kill 1234 node.exe 5678 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 229,
+        args: &["taskkill", "/PID", "1234"],
+        says: &["without /F, taskkill asks the program to close, like proc stop: proc stop 1234 (proc kill 1234 forces)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 230, // the user's own value stays, .exe included
+        args: &["taskkill", "/IM", "node.exe", "/F"],
+        says: &["taskkill /F is proc kill: proc kill node.exe (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 231,
+        args: &["taskkill", "/IM", "node.exe"],
+        says: &["without /F, taskkill asks the program to close, like proc stop: proc stop node.exe (proc kill node.exe forces)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 232,
+        args: &["taskkill", "/IM", "node.exe", "/T"],
+        says: &["proc stop node.exe stops node.exe only, not its children; to see them: proc tree node.exe"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 232,
+        args: &["taskkill", "/PID", "1234", "/T"],
+        says: &["proc stop 1234 stops PID 1234 only, not its children; to see them: proc tree 1234"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 232,
+        args: &["taskkill", "/IM", "node.exe", "/T", "/F"],
+        says: &["proc kill node.exe kills node.exe only, not its children; to see them: proc tree node.exe"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    // taskkill: a switch or a value that is not on tldr's page, or that proc reads
+    // as something else, gets no tip (R9, R1, R4)
+    Row {
+        n: 233,
+        args: &["taskkill"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 233,
+        args: &["taskkill", "/F", "/FI", "IMAGENAME eq node.exe"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234,
+        args: &["taskkill", "/FI", "PID ge 1000", "/IM", "*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234,
+        args: &["taskkill", "/IM", "*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234,
+        args: &["taskkill", "/IM", "node*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234, // a number after /IM is a PID to proc, not a name
+        args: &["taskkill", "/IM", "1234"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234,
+        args: &["taskkill", "/PID", "node"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234, // a switch with no value
+        args: &["taskkill", "/PID"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 234,
+        args: &["taskkill", "/S", "server", "/PID", "1234"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    // tasklist (tldr: /fo)
+    Row {
+        n: 245,
+        args: &["tasklist"],
+        says: &["every process: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 250,
+        args: &["tasklist", "/FO", "CSV"],
+        says: &["every process as data: proc list --json (JSON, not CSV)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 250, // as tldr writes it
+        args: &["tasklist", "/fo", "csv"],
+        says: &["every process as data: proc list --json (JSON, not CSV)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 245,
+        args: &["tasklist", "/FO", "TABLE"],
+        says: &["every process: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 245,
+        args: &["tasklist", "/fo", "list"],
+        says: &["every process: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 246,
+        args: &["tasklist", "/V"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 247,
+        args: &["tasklist", "/FI", "IMAGENAME eq node.exe"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 249,
+        args: &["tasklist", "/FI", "STATUS eq not responding"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 250,
+        args: &["tasklist", "/FO", "XML"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    // Stop-Process (Microsoft examples 1-2; a bare value is -Id, position 0)
+    Row {
+        n: 243,
+        args: &["Stop-Process", "-Name", "node", "-Force"],
+        says: &["Stop-Process is KILL, like proc kill: proc kill node (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244,
+        args: &["stop-process", "1234"],
+        says: &["Stop-Process is KILL, like proc kill: proc kill 1234 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244,
+        args: &["Stop-Process", "-Id", "1234", "-Confirm", "-PassThru"],
+        says: &["Stop-Process is KILL, like proc kill: proc kill 1234 (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // the parameters ignore case, the value is echoed as typed
+        args: &["STOP-PROCESS", "-name", "Node.exe"],
+        says: &["Stop-Process is KILL, like proc kill: proc kill Node.exe (proc asks first; --yes skips the question)"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // a bare name: PowerShell's position 0 is -Id, so it is an error there too
+        args: &["Stop-Process", "node"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // a comma list
+        args: &["Stop-Process", "-Name", "node,python"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // a wildcard
+        args: &["Stop-Process", "-Name", "node*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // no target
+        args: &["Stop-Process", "-Force"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 244, // a parameter that is in no example
+        args: &["Stop-Process", "-Id", "1234", "-WhatIf"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    // Get-Process (Microsoft examples; a bare word is -Name, position 0)
+    Row {
+        n: 258,
+        args: &["Get-Process"],
+        says: &["every process: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 258, // the verb ignores case
+        args: &["get-process"],
+        says: &["every process: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 259,
+        args: &["Get-Process", "-Name", "node"],
+        says: &["processes named node: proc by node"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 259,
+        args: &["Get-Process", "node"],
+        says: &["processes named node: proc by node"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 259, // proc always shows the user
+        args: &["Get-Process", "-Name", "node", "-IncludeUserName"],
+        says: &["processes named node: proc by node"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 260,
+        args: &["Get-Process", "-Id", "1234"],
+        says: &["everything about PID 1234: proc info 1234"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 261,
+        args: &["Get-Process", "-IncludeUserName"],
+        says: &["every process, with its user: proc list"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 259,
+        args: &["Get-Process", "-Name", "node*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 259,
+        args: &["Get-Process", "-Module"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 260, // a PID that is no number
+        args: &["Get-Process", "-Id", "node"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    // Get-NetTCPConnection is under the tool bar: no entry, and whatever it answers
+    // today names no acting verb
+    Row {
+        n: 255,
+        args: &["Get-NetTCPConnection", "-LocalPort", "3000"],
+        never: &["proc kill", "proc stop", "proc free"],
+        ..BASE
+    },
+    // PowerShell's aliases reaching proc's own verbs: kill is Stop-Process, ps is
+    // Get-Process
+    Row {
+        n: 239,
+        args: &["kill", "-Id", "1234"],
+        says: &["a PID is a target, the number itself: proc kill 1234"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 240,
+        args: &["kill", "-Name", "node", "-Force"],
+        says: &["a name is a target: proc kill node; proc kill always forces"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 240,
+        args: &["kill", "-Name", "node"],
+        says: &["a name is a target: proc kill node"],
+        never: &["did you mean", "always forces", "asks before"],
+        ..BASE
+    },
+    Row {
+        n: 240, // the parameter ignores case
+        args: &["kill", "-name", "node"],
+        says: &["a name is a target: proc kill node"],
+        never: &["did you mean", "always forces", "asks before"],
+        ..BASE
+    },
+    Row {
+        n: 240,
+        args: &["kill", "-NAME", "node.exe", "-force"],
+        says: &["a name is a target: proc kill node.exe; proc kill always forces"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 241, // -WhatIf is in no Microsoft example
+        args: &["kill", "-Name", "node", "-WhatIf"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 242,
+        args: &["kill", "-Name", "node", "-Confirm"],
+        says: &["a name is a target: proc kill node; proc kill asks before it kills anything"],
+        never: &["did you mean", "always forces"],
+        ..BASE
+    },
+    Row {
+        n: 242, // -Confirm wins when both are typed
+        args: &["kill", "-Name", "node", "-Force", "-Confirm"],
+        says: &["a name is a target: proc kill node; proc kill asks before it kills anything"],
+        never: &["did you mean", "always forces"],
+        ..BASE
+    },
+    Row {
+        n: 242, // a wildcard is never every process
+        args: &["kill", "-Name", "node*"],
+        never: &["tip:", "Try:", "did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 262,
+        args: &["list", "-Name", "node"],
+        says: &["a name is a target: proc list node"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 262, // ps reaches the same entry, and still says proc list
+        args: &["ps", "-Name", "node"],
+        says: &["a name is a target: proc list node"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 263,
+        args: &["list", "-Id", "1234"],
+        says: &["a PID is a target: proc info 1234"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    Row {
+        n: 263,
+        args: &["ps", "-Id", "1234"],
+        says: &["a PID is a target: proc info 1234"],
+        never: &["did you mean"],
+        ..BASE
+    },
+    // The control: a .exe name is a name, with no hint
+    Row {
+        n: 238,
+        args: &["kill", "nosuchproc-238.exe", "--dry-run"],
+        never: &["taskkill", "/F", "tip:"],
+        ..NOT_FOUND
+    },
+    // Pins: today's right text, kept
+    Row {
+        n: 252,
+        args: &["ports", "-ano"],
+        says: &["every port proc ports lists is a listening port: proc ports"],
+        ..BASE
+    },
 ];
 
 /// A target that matches nothing, in a command that takes targets: exit 2,
@@ -2448,7 +2877,8 @@ fn row_uses(typed: &Typed, row: &Row) -> bool {
         .map(|command| command.get_name().to_string());
     let after = |cmd: &str| command.as_deref() == Some(cmd);
     match typed {
-        Typed::Verb(verb) => first == *verb,
+        // a verb is matched ignoring ASCII case (`Stop-Process`, `stop-process`)
+        Typed::Verb(verb) => first.eq_ignore_ascii_case(verb),
         Typed::Flag { cmd, flag } => after(cmd) && spells(flag),
         Typed::Value { cmd, flag, value } => {
             let joined = format!("{flag}={value}");

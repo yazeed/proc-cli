@@ -257,6 +257,21 @@ pub const GUESSES: &[Guess] = &[
     teaches(Typed::Verb("pstree"), "pstree", tree),
     teaches(Typed::Verb("procs"), "procs node", procs),
     teaches(Typed::Verb("portview"), "portview 3000", portview),
+    // Windows: only the switches of each tool's tldr page, and for the
+    // PowerShell cmdlets the parameters of Microsoft's examples. Verbs match
+    // ignoring case
+    teaches(Typed::Verb("taskkill"), "taskkill /PID 1234 /F", taskkill),
+    teaches(Typed::Verb("tasklist"), "tasklist", tasklist),
+    teaches(
+        Typed::Verb("stop-process"),
+        "Stop-Process -Name node -Force",
+        stop_process,
+    ),
+    teaches(
+        Typed::Verb("get-process"),
+        "Get-Process -Name node",
+        get_process,
+    ),
     // Bare forms
     teaches(Typed::Bare(Shape::Number), "proc 3000", lookup),
     teaches(Typed::Bare(Shape::Name), "proc node", lookup),
@@ -293,6 +308,11 @@ pub const GUESSES: &[Guess] = &[
     flag("kill", "--name", "kill --name node", name_is_a_target),
     flag("list", "--name", "list --name node", name_is_a_target),
     flag("by", "--name", "by --name node", name_is_a_target),
+    // PowerShell's aliases: kill is Stop-Process, ps is Get-Process
+    flag("kill", "-Id", "kill -Id 1234", pid_is_the_number),
+    flag("kill", "-Name", "kill -Name node", kill_name_parameter),
+    flag("list", "-Name", "ps -Name node", list_name_parameter),
+    flag("list", "-Id", "ps -Id 1234", pid_is_a_target_info),
     flag("kill", "--all", "kill --all node", all_is_a_name),
     flag("kill", "-f", "pkill -f node", whole_command_line),
     flag("by", "-f", "pgrep -f node", whole_command_line),
@@ -1197,6 +1217,223 @@ fn whole_command_line(context: &Context) -> String {
         "matching the whole command line ({tool} -f) is --cmd{given}: proc {} {name} --cmd",
         context.cmd
     )
+}
+
+/// A name a Windows line gives to a tool, as proc can take it: one plain word,
+/// `.exe` and all. A number is a PID to proc, a wildcard or a comma list is
+/// never "every process" (R1, R4), and a path or a switch is no name
+fn windows_name(word: &str) -> Option<&str> {
+    let plain = shape_of(word) == Shape::Name
+        && !is_a_path(word)
+        && !word.starts_with('-')
+        && !word.contains(['*', '?', ',']);
+    plain.then_some(word)
+}
+
+/// A PID a Windows line gives to a tool: digits only, as proc takes it
+fn windows_pid(word: &str) -> Option<&str> {
+    matches!(shape_of(word), Shape::Number | Shape::BigNumber).then_some(word)
+}
+
+/// `taskkill /PID 1234 /F`, `taskkill /IM node.exe /T`: only the switches on
+/// tldr's page (`/pid`, `/im`, `/f`, `/t`, in any case) are read. `/F` is the
+/// difference between asking the program to close (`proc stop`) and forcing it
+/// (`proc kill`); `/T` is children, which `proc tree` shows. Any other switch,
+/// a wildcard or no target gives no tip
+fn taskkill(context: &Context) -> String {
+    let mut targets: Vec<String> = Vec::new();
+    let mut only_pids = true;
+    let (mut force, mut tree) = (false, false);
+    let mut args = context.args.iter().filter(|arg| !is_proc_flag(arg));
+    while let Some(arg) = args.next() {
+        if arg.eq_ignore_ascii_case("/f") {
+            force = true;
+        } else if arg.eq_ignore_ascii_case("/t") {
+            tree = true;
+        } else if arg.eq_ignore_ascii_case("/pid") {
+            let Some(pid) = args.next().and_then(|value| windows_pid(value)) else {
+                return String::new();
+            };
+            targets.push(pid.to_string());
+        } else if arg.eq_ignore_ascii_case("/im") {
+            let Some(name) = args.next().and_then(|value| windows_name(value)) else {
+                return String::new();
+            };
+            only_pids = false;
+            targets.push(shell_word(name));
+        } else {
+            return String::new();
+        }
+    }
+    if targets.is_empty() {
+        return String::new();
+    }
+    let said = targets.join(" ");
+    match (tree, force) {
+        (true, _) => {
+            let (verb, does) = if force {
+                ("kill", "kills")
+            } else {
+                ("stop", "stops")
+            };
+            let subject = if only_pids {
+                format!("PID {said}")
+            } else {
+                said.clone()
+            };
+            format!("proc {verb} {said} {does} {subject} only, not its children; to see them: proc tree {said}")
+        }
+        (false, true) => format!(
+            "taskkill /F is proc kill: proc kill {said} (proc asks first; --yes skips the question)"
+        ),
+        (false, false) => format!(
+            "without /F, taskkill asks the program to close, like proc stop: proc stop {said} (proc kill {said} forces)"
+        ),
+    }
+}
+
+/// `tasklist`, `tasklist /FO CSV`: every process. Only `/fo` is read (tldr's
+/// page); CSV is data, which is `--json` to proc, and TABLE and LIST are what
+/// `proc list` already prints. Any other switch or format gives no tip
+fn tasklist(context: &Context) -> String {
+    let args: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !is_proc_flag(arg))
+        .collect();
+    match args.as_slice() {
+        [] => "every process: proc list".to_string(),
+        [switch, format] if switch.eq_ignore_ascii_case("/fo") => {
+            if format.eq_ignore_ascii_case("csv") {
+                "every process as data: proc list --json (JSON, not CSV)".to_string()
+            } else if format.eq_ignore_ascii_case("table") || format.eq_ignore_ascii_case("list") {
+                "every process: proc list".to_string()
+            } else {
+                String::new()
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// `Stop-Process -Name node -Force`, `Stop-Process 1234`: KILL, which is `proc
+/// kill`. The parameters of Microsoft's examples are read: `-Name`, `-Id` and a
+/// bare number (PowerShell's position 0 is `-Id`) name the target; `-Force`,
+/// `-Confirm` and `-PassThru` add nothing. Any other parameter, a bare name, a
+/// comma list or a wildcard gives no tip
+fn stop_process(context: &Context) -> String {
+    let mut targets: Vec<String> = Vec::new();
+    let mut args = context.args.iter().filter(|arg| !is_proc_flag(arg));
+    while let Some(arg) = args.next() {
+        if arg.eq_ignore_ascii_case("-name") {
+            let Some(name) = args.next().and_then(|value| windows_name(value)) else {
+                return String::new();
+            };
+            targets.push(shell_word(name));
+        } else if arg.eq_ignore_ascii_case("-id") {
+            let Some(pid) = args.next().and_then(|value| windows_pid(value)) else {
+                return String::new();
+            };
+            targets.push(pid.to_string());
+        } else if let Some(pid) = windows_pid(arg) {
+            targets.push(pid.to_string());
+        } else if !["-force", "-confirm", "-passthru"]
+            .iter()
+            .any(|known| arg.eq_ignore_ascii_case(known))
+        {
+            return String::new();
+        }
+    }
+    if targets.is_empty() {
+        return String::new();
+    }
+    let said = targets.join(" ");
+    format!(
+        "Stop-Process is KILL, like proc kill: proc kill {said} (proc asks first; --yes skips the question)"
+    )
+}
+
+/// `Get-Process`, `Get-Process -Name node`, `Get-Process -Id 1234`,
+/// `Get-Process -IncludeUserName`: what it lists, and never an acting verb. A
+/// bare word is `-Name`, PowerShell's position 0. `proc` always shows the user.
+/// Any other parameter, a wildcard, a number as a name or two readings give no
+/// tip
+fn get_process(context: &Context) -> String {
+    let (mut name, mut id, mut user) = (None, None, false);
+    let mut args = context.args.iter().filter(|arg| !is_proc_flag(arg));
+    while let Some(arg) = args.next() {
+        if arg.eq_ignore_ascii_case("-includeusername") {
+            user = true;
+        } else if arg.eq_ignore_ascii_case("-id") {
+            id = args.next().and_then(|value| windows_pid(value));
+            if id.is_none() {
+                return String::new();
+            }
+        } else {
+            let word = if arg.eq_ignore_ascii_case("-name") {
+                args.next()
+            } else {
+                Some(arg)
+            };
+            match word.and_then(|word| windows_name(word)) {
+                Some(word) if name.is_none() => name = Some(shell_word(word)),
+                _ => return String::new(),
+            }
+        }
+    }
+    match (name, id) {
+        (None, None) if user => "every process, with its user: proc list".to_string(),
+        (None, None) => "every process: proc list".to_string(),
+        (Some(name), None) => format!("processes named {name}: proc by {name}"),
+        (None, Some(pid)) => format!("everything about PID {pid}: proc info {pid}"),
+        (Some(_), Some(_)) => String::new(),
+    }
+}
+
+/// `kill -Name node`, `kill -Name node -Force`, `kill -Name node -Confirm`:
+/// PowerShell's `kill` is `Stop-Process`, and `-Name` is a plain target to proc.
+/// `-Confirm` is the clause said when both are typed. Any other parameter gives
+/// no tip
+fn kill_name_parameter(context: &Context) -> String {
+    let mut args = context.args.iter().filter(|arg| !is_proc_flag(arg));
+    let Some(name) = args.next().and_then(|value| windows_name(value)) else {
+        return String::new();
+    };
+    let (mut force, mut confirm) = (false, false);
+    for arg in args {
+        if arg.eq_ignore_ascii_case("-force") {
+            force = true;
+        } else if arg.eq_ignore_ascii_case("-confirm") {
+            confirm = true;
+        } else {
+            return String::new();
+        }
+    }
+    let clause = if confirm {
+        "; proc kill asks before it kills anything"
+    } else if force {
+        "; proc kill always forces"
+    } else {
+        ""
+    };
+    format!("a name is a target: proc kill {}{clause}", shell_word(name))
+}
+
+/// `list -Name node`, `ps -Name node`: PowerShell's `ps` is `Get-Process`, and
+/// `-Name` is a plain target to proc. It says `proc list` for `ps` too. Any
+/// other parameter gives no tip
+fn list_name_parameter(context: &Context) -> String {
+    let args: Vec<&String> = context
+        .args
+        .iter()
+        .filter(|arg| !is_proc_flag(arg))
+        .collect();
+    match args.as_slice() {
+        [name] => windows_name(name).map_or_else(String::new, |name| {
+            format!("a name is a target: proc list {}", shell_word(name))
+        }),
+        _ => String::new(),
+    }
 }
 
 /// What proc does for a signal another tool was told to send: the one signal
@@ -2189,9 +2426,12 @@ const KEPT_TYPOS: &[&str] = &["port", "pstree"];
 fn verb_tip(args: &[String], verb: &str) -> Option<String> {
     let at = args.iter().position(|arg| arg == verb)?;
     let after = &args[at + 1..];
+    // a verb matches ignoring ASCII case, as Windows commands and PowerShell
+    // cmdlets do (`Stop-Process`, `stop-process`, `TASKKILL`); the table keeps
+    // one lowercase spelling of each
     let row = GUESSES
         .iter()
-        .find(|guess| matches!(guess.typed, Typed::Verb(name) if name == verb));
+        .find(|guess| matches!(guess.typed, Typed::Verb(name) if name.eq_ignore_ascii_case(verb)));
     if let Some(row) = row {
         let tip = (row.says)(&Context::after(after));
         if !tip.is_empty() {
@@ -2274,12 +2514,30 @@ fn spells(token: &str, unknown: &str) -> bool {
         || (token.starts_with('-') && !token.starts_with("--") && token.get(..2) == Some(unknown))
 }
 
-/// The row for a flag typed after a command
+/// Whether a flag is spelled as a PowerShell parameter: `-` then an uppercase
+/// letter, then at least one lowercase letter (`-Id`, `-Name`, `-Force`).
+/// PowerShell ignores the case of its parameters; `-KILL`, `-A` and `-ef` are
+/// not of this style
+fn is_powershell_style(flag: &str) -> bool {
+    let mut letters = flag.strip_prefix('-').unwrap_or_default().chars();
+    letters
+        .next()
+        .is_some_and(|first| first.is_ascii_uppercase())
+        && letters
+            .next()
+            .is_some_and(|second| second.is_ascii_lowercase())
+}
+
+/// The row for a flag typed after a command. A row whose flag is a PowerShell
+/// parameter matches ignoring ASCII case (`-name`, `-NAME`); every other row is
+/// exact, so `-I` is not `-i`
 fn flag_row(cmd: &str, flag: &str) -> Option<&'static Guess> {
     // a spelling that runs (`kill -9`) is no tip for the error of a line
     GUESSES.iter().find(|guess| {
         guess.answer == Answer::Teaches
-            && matches!(guess.typed, Typed::Flag { cmd: name, flag: typed } if name == cmd && typed == flag)
+            && matches!(guess.typed, Typed::Flag { cmd: name, flag: typed }
+                if name == cmd
+                    && (typed == flag || (is_powershell_style(typed) && typed.eq_ignore_ascii_case(flag))))
     })
 }
 
@@ -2981,6 +3239,344 @@ mod tests {
                 assert!(cli.find_subcommand(verb).is_none(), "{verb}");
             }
         }
+    }
+
+    /// Two spellings of a verb that differ only by case would be one verb, found
+    /// first-come: the table keeps one lowercase spelling of each
+    #[test]
+    fn no_two_verbs_differ_only_by_case() {
+        let verbs: Vec<&str> = GUESSES
+            .iter()
+            .filter_map(|guess| match guess.typed {
+                Typed::Verb(verb) => Some(verb),
+                _ => None,
+            })
+            .collect();
+        for (at, verb) in verbs.iter().enumerate() {
+            assert_eq!(*verb, verb.to_ascii_lowercase(), "{verb} is not lowercase");
+            for other in &verbs[at + 1..] {
+                assert!(!verb.eq_ignore_ascii_case(other), "{verb} and {other}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_verb_is_found_ignoring_case() {
+        let args = names(&["Stop-Process", "1234"]);
+        let tip = verb_tip(&args, "Stop-Process").expect("a tip");
+        assert!(tip.starts_with("Stop-Process is KILL"), "{tip}");
+        let args = names(&["TASKKILL", "/PID", "1234"]);
+        assert!(verb_tip(&args, "TASKKILL").is_some());
+        let args = names(&["LSOF", "-i", ":3000"]);
+        assert_eq!(
+            verb_tip(&args, "LSOF").as_deref(),
+            Some("what is on port 3000: proc on :3000")
+        );
+    }
+
+    #[test]
+    fn powershell_style_is_the_only_case_free_flag() {
+        for flag in ["-Id", "-Name", "-Force", "-Confirm", "-IncludeUserName"] {
+            assert!(is_powershell_style(flag), "{flag}");
+        }
+        for flag in ["-KILL", "-A", "-C", "-ef", "-I", "-id", "--Name", "-", "Id"] {
+            assert!(!is_powershell_style(flag), "{flag}");
+        }
+        // a PowerShell parameter matches in any case
+        assert!(flag_row("kill", "-name").is_some());
+        assert!(flag_row("kill", "-NAME").is_some());
+        assert!(flag_row("list", "-id").is_some());
+        // every other entry is exact
+        assert!(flag_row("kill", "-KILL").is_some());
+        assert!(flag_row("kill", "-kill").is_none());
+        assert!(flag_row("list", "-ef").is_some());
+        assert!(flag_row("list", "-EF").is_none());
+        assert!(flag_row("kill", "-I").is_none());
+        // and the whole table: no flag outside the style is found by its other case
+        for guess in GUESSES {
+            let Typed::Flag { cmd, flag } = guess.typed else {
+                continue;
+            };
+            let swapped: String = flag
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_uppercase() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        c.to_ascii_uppercase()
+                    }
+                })
+                .collect();
+            let taken = GUESSES
+                .iter()
+                .any(|other| matches!(other.typed, Typed::Flag { cmd: c, flag: f } if c == cmd && f == swapped));
+            if !is_powershell_style(flag) && !taken {
+                assert!(flag_row(cmd, &swapped).is_none(), "{cmd} {flag}");
+            }
+        }
+    }
+
+    #[test]
+    fn taskkill_reads_only_its_tldr_switches() {
+        assert_eq!(
+            says("taskkill", &["/PID", "1234"]),
+            "without /F, taskkill asks the program to close, like proc stop: proc stop 1234 (proc kill 1234 forces)"
+        );
+        assert_eq!(
+            says("taskkill", &["/pid", "1234", "/f"]),
+            "taskkill /F is proc kill: proc kill 1234 (proc asks first; --yes skips the question)"
+        );
+        assert_eq!(
+            says("taskkill", &["/IM", "node.exe", "/T"]),
+            "proc stop node.exe stops node.exe only, not its children; to see them: proc tree node.exe"
+        );
+        assert_eq!(
+            says("taskkill", &["/PID", "1234", "/T", "/F"]),
+            "proc kill 1234 kills PID 1234 only, not its children; to see them: proc tree 1234"
+        );
+        assert_eq!(
+            says("taskkill", &["/PID", "1234", "/IM", "node.exe", "/PID", "5678", "/F"]),
+            "taskkill /F is proc kill: proc kill 1234 node.exe 5678 (proc asks first; --yes skips the question)"
+        );
+        // proc's own flags, which a test or a script adds, are not the tool's
+        assert_eq!(
+            says("taskkill", &["/PID", "1234", "/F", "--json"]),
+            "taskkill /F is proc kill: proc kill 1234 (proc asks first; --yes skips the question)"
+        );
+        for tokens in [
+            &["/FI", "x"][..],
+            &["/S", "s"],
+            &["/IM", "*"],
+            &["/IM", "node*"],
+            &["/IM", "a,b"],
+            &["/IM", "1234"],
+            &["/IM", "./node"],
+            &["/IM"],
+            &["/PID", "node"],
+            &["/PID"],
+            &["node"],
+            &["/F"],
+            &[],
+        ] {
+            assert_eq!(says("taskkill", tokens), "", "{tokens:?}");
+        }
+    }
+
+    #[test]
+    fn tasklist_reads_only_its_format() {
+        assert_eq!(says("tasklist", &[]), "every process: proc list");
+        for format in ["TABLE", "list", "List"] {
+            assert_eq!(
+                says("tasklist", &["/FO", format]),
+                "every process: proc list",
+                "{format}"
+            );
+        }
+        assert_eq!(
+            says("tasklist", &["/fo", "csv"]),
+            "every process as data: proc list --json (JSON, not CSV)"
+        );
+        for tokens in [
+            &["/V"][..],
+            &["/FO", "XML"],
+            &["/FO"],
+            &["/FI", "IMAGENAME eq node.exe"],
+            &["/FO", "CSV", "/V"],
+        ] {
+            assert_eq!(says("tasklist", tokens), "", "{tokens:?}");
+        }
+    }
+
+    #[test]
+    fn stop_process_reads_only_the_parameters_of_microsofts_examples() {
+        let kill = |target: &str| {
+            format!(
+                "Stop-Process is KILL, like proc kill: proc kill {target} (proc asks first; --yes skips the question)"
+            )
+        };
+        assert_eq!(
+            says("stop-process", &["-Name", "node", "-Force"]),
+            kill("node")
+        );
+        assert_eq!(
+            says("stop-process", &["-name", "Node.exe"]),
+            kill("Node.exe")
+        );
+        assert_eq!(says("stop-process", &["1234"]), kill("1234"));
+        assert_eq!(
+            says("stop-process", &["-Id", "1234", "-Confirm", "-PassThru"]),
+            kill("1234")
+        );
+        assert_eq!(
+            says("stop-process", &["-Id", "1234", "-Name", "node"]),
+            kill("1234 node")
+        );
+        for tokens in [
+            &["node"][..],
+            &["-Name", "node,python"],
+            &["-Name", "node*"],
+            &["-Name", "1234"],
+            &["-Name"],
+            &["-Id", "node"],
+            &["-Id"],
+            &["-Force"],
+            &["-Id", "1234", "-WhatIf"],
+            &[],
+        ] {
+            assert_eq!(says("stop-process", tokens), "", "{tokens:?}");
+        }
+    }
+
+    #[test]
+    fn get_process_reads_only_the_parameters_of_microsofts_examples() {
+        assert_eq!(says("get-process", &[]), "every process: proc list");
+        assert_eq!(
+            says("get-process", &["-IncludeUserName"]),
+            "every process, with its user: proc list"
+        );
+        for tokens in [
+            &["-Name", "node"][..],
+            &["node"],
+            &["-Name", "node", "-IncludeUserName"],
+            &["-includeusername", "node"],
+        ] {
+            assert_eq!(
+                says("get-process", tokens),
+                "processes named node: proc by node",
+                "{tokens:?}"
+            );
+        }
+        assert_eq!(
+            says("get-process", &["-Id", "1234"]),
+            "everything about PID 1234: proc info 1234"
+        );
+        for tokens in [
+            &["-Name", "node*"][..],
+            &["-Module"],
+            &["-Id", "node"],
+            &["-Id"],
+            &["-Name"],
+            &["-Name", "node", "other"],
+            &["-Name", "node", "-Id", "1"],
+            &["1234"],
+        ] {
+            assert_eq!(says("get-process", tokens), "", "{tokens:?}");
+        }
+    }
+
+    #[test]
+    fn the_powershell_parameters_of_proc_s_own_verbs_read_the_line_around_them() {
+        let says_after = |cmd: &'static str, flag: &'static str, after: &[&str]| {
+            let args = names(after);
+            let row = flag_row(cmd, flag).expect("a row for the flag");
+            (row.says)(&Context {
+                args: &args,
+                before: &[],
+                cmd,
+            })
+        };
+        assert_eq!(
+            says_after("kill", "-Name", &["node"]),
+            "a name is a target: proc kill node"
+        );
+        assert_eq!(
+            says_after("kill", "-Name", &["node", "-force"]),
+            "a name is a target: proc kill node; proc kill always forces"
+        );
+        assert_eq!(
+            says_after("kill", "-Name", &["node", "-Force", "-Confirm"]),
+            "a name is a target: proc kill node; proc kill asks before it kills anything"
+        );
+        assert_eq!(
+            says_after("kill", "-Name", &["node", "--json"]),
+            "a name is a target: proc kill node"
+        );
+        for after in [
+            &["node", "-WhatIf"][..],
+            &["node", "other"],
+            &["node*"],
+            &["1234"],
+            &[],
+        ] {
+            assert_eq!(says_after("kill", "-Name", after), "", "{after:?}");
+        }
+        assert_eq!(
+            says_after("kill", "-Id", &["1234"]),
+            "a PID is a target, the number itself: proc kill 1234"
+        );
+        // `ps` reaches the entry of `list` and still says proc list
+        let args = names(&["node"]);
+        let ps = Context {
+            args: &args,
+            before: &[],
+            cmd: "ps",
+        };
+        let row = flag_row("list", "-Name").expect("a row for -Name");
+        assert_eq!((row.says)(&ps), "a name is a target: proc list node");
+        for after in [
+            &["node", "-IncludeUserName"][..],
+            &["node*"],
+            &["1234"],
+            &[],
+        ] {
+            assert_eq!(says_after("list", "-Name", after), "", "{after:?}");
+        }
+        assert_eq!(
+            says_after("list", "-Id", &["1234"]),
+            "a PID is a target: proc info 1234"
+        );
+    }
+
+    /// A tool that only reads (`tasklist`, `Get-Process`) must never teach an
+    /// acting verb
+    #[test]
+    fn windows_reading_habits_name_no_acting_verb() {
+        let acting = [
+            "proc kill",
+            "proc stop",
+            "proc free",
+            "proc freeze",
+            "proc unstick",
+        ];
+        let lines: [(&str, &[&[&str]]); 2] = [
+            (
+                "tasklist",
+                &[&[], &["/FO", "CSV"], &["/FO", "TABLE"], &["/fo", "list"]],
+            ),
+            (
+                "get-process",
+                &[
+                    &[],
+                    &["-IncludeUserName"],
+                    &["-Name", "node"],
+                    &["node"],
+                    &["-Id", "1234"],
+                    &["-Name", "node", "-IncludeUserName"],
+                ],
+            ),
+        ];
+        let mut tried = 0;
+        for guess in GUESSES {
+            let Typed::Verb(verb) = guess.typed else {
+                continue;
+            };
+            if !(guess.from.starts_with("tasklist") || guess.from.starts_with("Get-Process")) {
+                continue;
+            }
+            let (_, rows) = lines
+                .iter()
+                .find(|(name, _)| *name == verb)
+                .expect("lines for the verb");
+            for tokens in *rows {
+                let said = says(verb, tokens);
+                assert!(!said.is_empty(), "{verb} {tokens:?}");
+                for verb_said in acting {
+                    assert!(!said.contains(verb_said), "{verb} {tokens:?}: {said}");
+                }
+                tried += 1;
+            }
+        }
+        assert_eq!(tried, 10);
     }
 
     fn holder(port: u16, pid: u32, name: &str) -> PortInfo {
