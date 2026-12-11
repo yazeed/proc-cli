@@ -628,8 +628,6 @@ mod tests {
         assert_eq!(shell_word(""), "''");
     }
 
-    /// A control character is written out, never echoed: the word is quoted
-    /// with it escaped, so a line a script passed in cannot move the cursor
     #[test]
     fn the_warning_writes_a_typed_word_out_and_not_found_keeps_it() {
         let resolved = Resolved {
@@ -644,6 +642,8 @@ mod tests {
         assert_eq!(resolved.not_found, vec!["a\u{1b}[31mb"]);
     }
 
+    /// A control character is written out, never echoed: the word is quoted
+    /// with it escaped, so a line a script passed in cannot move the cursor
     #[test]
     fn shell_words_never_hold_a_control_character() {
         assert_eq!(shell_word("a\u{1b}[31mb"), r"'a\x1b[31mb'");

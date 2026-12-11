@@ -281,7 +281,7 @@ impl ForCommand {
             out,
             "{} Found 1 process for {}",
             "✓".green().bold(),
-            self.file.cyan().bold()
+            crate::core::escape_control(&self.file).cyan().bold()
         )?;
         writeln!(out)?;
         write_process_card(out, process, ports, opts)
@@ -289,7 +289,7 @@ impl ForCommand {
 
     /// Several processes: the standard process table, then who listens where
     fn print_human(&self, results: &[(Process, Option<Vec<PortInfo>>)]) {
-        let file_display = &self.file;
+        let file_display = crate::core::escape_control(&self.file);
         let processes: Vec<Process> = results.iter().map(|(p, _)| p.clone()).collect();
         Printer::from_flags(false, self.verbose)
             .wide(self.wide)

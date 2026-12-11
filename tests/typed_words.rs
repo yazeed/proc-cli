@@ -138,3 +138,88 @@ fn json_keeps_the_typed_value_as_data() {
         "{error:?}"
     );
 }
+
+#[test]
+fn a_newline_in_a_typed_value_cannot_start_a_line_of_its_own() {
+    // as the word is typed: "a", a newline, "b"
+    let (_, stderr, code) = run(&["a\nb"]);
+    assert_eq!(code, 4);
+    assert!(stderr.contains("a\\nb"), "{stderr:?}");
+    assert!(
+        !stderr.lines().any(|line| line.starts_with("b'")),
+        "{stderr:?}"
+    );
+
+    // a typed `Usage:` line cannot pass for clap's, and the JSON keeps it all
+    let typed = "a\n\nUsage: fake";
+    let (stdout, stderr, code) = run(&["list", "--status", typed]);
+    assert_eq!(code, 4);
+    assert!(
+        !stderr.lines().any(|line| line == "Usage: fake"),
+        "{stderr:?}"
+    );
+    let _ = stdout;
+    let (stdout, _, code) = run(&["list", "--status", typed, "--json"]);
+    assert_eq!(code, 4);
+    let json: Value = serde_json::from_str(&stdout).expect("one JSON document");
+    let error = json["error"].as_str().unwrap();
+    assert!(error.contains("a\\n\\nUsage: fake"), "{error:?}");
+}
+
+/// A process that holds a file open: `sleep` with the file as its stdin, killed
+/// and waited on when dropped
+#[cfg(unix)]
+struct Holder(std::process::Child);
+
+#[cfg(unix)]
+impl Drop for Holder {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `proc for` on a file that exists echoes the typed path: written out too. The
+/// file is in a temp directory that is removed when the test ends, and the
+/// holder is a `sleep` of this test, killed and waited on at the end
+#[cfg(unix)]
+#[test]
+fn a_file_that_exists_is_escaped_in_the_headline() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("f\u{1b}[31mg");
+    let handle = std::fs::File::create(&file).unwrap();
+    let mut holder = Holder(
+        std::process::Command::new("sleep")
+            .arg("60")
+            .stdin(handle)
+            .spawn()
+            .unwrap(),
+    );
+    let path = file.to_str().unwrap();
+    // `lsof` lists the holder once it has exec'd and holds the file
+    let mut shown = None;
+    for _ in 0..50 {
+        let (stdout, stderr, code) = run(&["for", path]);
+        if code == 0 {
+            shown = Some(format!("{stdout}{stderr}"));
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let shown = shown.expect("proc for found the holder within 5 seconds");
+    assert!(!shown.contains('\u{1b}'), "{shown:?}");
+    assert!(shown.contains("f\\x1b[31mg"), "{shown:?}");
+    // the exact PID, stopped and checked
+    let pid = holder.0.id();
+    holder.0.kill().unwrap();
+    holder.0.wait().unwrap();
+    assert!(
+        !std::process::Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .output()
+            .unwrap()
+            .status
+            .success(),
+        "the holder is gone"
+    );
+}

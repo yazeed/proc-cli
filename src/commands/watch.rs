@@ -526,7 +526,7 @@ impl WatchCommand {
         let target_label = if self.target.is_empty() {
             "all".to_string()
         } else {
-            self.target.join(" ")
+            crate::core::escape_control(&self.target.join(" ")).into_owned()
         };
 
         // Header line
@@ -884,6 +884,17 @@ mod tests {
         );
         let none = plain(&watch_args().render_frame(&[], screen(120), 40));
         assert!(!none.contains("Left out"), "{none}");
+    }
+
+    #[test]
+    fn the_header_writes_a_typed_target_out() {
+        let watch = WatchCommand {
+            target: vec!["a\u{1b}[31mb".to_string()],
+            ..watch_args()
+        };
+        // `plain` strips colour sequences, so a raw typed one would be gone
+        let frame = plain(&watch.render_frame(&[], screen(120), 40));
+        assert!(frame.contains(r"Watching a\x1b[31mb |"), "{frame:?}");
     }
 
     #[test]

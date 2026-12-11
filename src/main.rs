@@ -142,7 +142,7 @@ fn run() -> u8 {
 
             // clap's tips go: its own "to pass '--x' as a value" one misleads,
             // and its "a similar ... exists" ones become proc's suggestion
-            let msg = e.to_string();
+            let msg = newlines_written_out(e.to_string(), &raw_args());
             let parts = split_clap(&msg);
 
             let args = raw_args();
@@ -509,6 +509,30 @@ struct ClapMessage<'a> {
     similar: Vec<String>,
     /// The `Usage:` block and the `--help` pointer, as clap wrote them
     rest: Vec<&'a str>,
+}
+
+/// clap's message with a newline in a typed value written as `\n`. The message
+/// is read line by line, so a typed newline would start a line of its own and
+/// could pass for one of clap's (`Usage:`, `  tip:`). A newline is escaped only
+/// inside the arguments typed (whole, or the value after `=`, with or without
+/// the ESC clap drops), so clap's own line breaks stay.
+fn newlines_written_out(mut msg: String, args: &[String]) -> String {
+    let mut typed: Vec<String> = Vec::new();
+    for arg in args.iter().filter(|arg| arg.contains('\n')) {
+        let bare = arg.replace('\x1b', "");
+        for word in [arg.as_str(), bare.as_str()] {
+            typed.push(word.to_string());
+            if let Some((_, value)) = word.split_once('=') {
+                typed.push(value.to_string());
+            }
+        }
+    }
+    // longest first, so a value is not cut by a shorter piece of itself
+    typed.sort_by_key(|word| std::cmp::Reverse(word.len()));
+    for word in typed {
+        msg = msg.replace(&word, &word.replace('\n', "\\n"));
+    }
+    msg
 }
 
 fn split_clap(msg: &str) -> ClapMessage<'_> {
