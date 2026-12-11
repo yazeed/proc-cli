@@ -419,6 +419,32 @@ fn list_names_can_be_separate_arguments() {
 }
 
 #[test]
+fn list_with_a_name_that_matches_nothing_reports_not_found() {
+    let owned = Owned::listener();
+    let aux = nobody();
+
+    // nothing matches: exit 0, an empty list, and the name is said
+    let (json, code) = run_json(&["list", &aux, "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["count"], 0, "{json}");
+    assert_eq!(json["not_found"], serde_json::json!([aux]), "{json}");
+
+    // one name matches and one does not: only the miss is named
+    let (json, code) = run_json(&["list", &owned.name, &aux, "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert!(json["count"].as_u64().unwrap() >= 1, "{json}");
+    assert_eq!(json["not_found"], serde_json::json!([aux]), "{json}");
+
+    // every name matches: the key is there, and empty
+    let (json, _) = run_json(&["list", &owned.name, "--json"]);
+    assert_eq!(json["not_found"], serde_json::json!([]), "{json}");
+
+    // no names: no key
+    let (json, _) = run_json(&["list", "--json"]);
+    assert!(json.get("not_found").is_none(), "{json}");
+}
+
+#[test]
 fn list_path_keeps_the_processes_running_that_executable() {
     let owned = Owned::listener();
     let (json, code) = run_json(&["list", "--path", &owned.exe().to_string_lossy(), "--json"]);

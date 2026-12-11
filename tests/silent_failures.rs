@@ -132,6 +132,33 @@ fn tree_of_a_name_that_matches_nothing_is_not_found() {
 }
 
 #[test]
+fn a_list_of_names_that_matches_nothing_says_which_names() {
+    let (_tmp, dir) = fresh_dir();
+    let _listener = Owned::start_in(&dir);
+    let name = listener_path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .to_string();
+    let aux = "no-such-process-name-9d4f";
+
+    let out = proc_cmd().args(["list", aux]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains(&format!("No processes named '{aux}'")),
+        "{text}"
+    );
+
+    let out = proc_cmd().args(["list", &name, aux]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains(&format!("Not found: {aux}")), "{text}");
+    assert!(text.contains("Found "), "{text}");
+    assert!(text.contains("PID"), "{text}");
+}
+
+#[test]
 fn an_empty_target_is_invalid_input() {
     for target in ["", ",", " , "] {
         for command in ["watch", "kill", "on", "info"] {

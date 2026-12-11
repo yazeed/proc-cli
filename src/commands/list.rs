@@ -97,6 +97,8 @@ impl ListCommand {
         let mut left_out: Vec<Ancestor> = Vec::new();
         // the names that match no process by name but are in command lines
         let mut command_line: Vec<(String, usize)> = Vec::new();
+        // the names that match nothing at all: said in the output, not an error
+        let mut not_found: Vec<String> = Vec::new();
         let mut processes = if !self.name.is_empty() {
             let names = flatten_targets(&self.name);
             let mut all = Vec::new();
@@ -112,7 +114,10 @@ impl ListCommand {
                         left_out.extend(found.left_out);
                     }
                     Err(ProcError::AncestorsOnly { ancestors, .. }) => left_out.extend(ancestors),
-                    Err(error) => command_line.extend(error.command_line_match()),
+                    Err(error) => {
+                        not_found.push(n.clone());
+                        command_line.extend(error.command_line_match());
+                    }
                 }
             }
             all
@@ -127,6 +132,12 @@ impl ListCommand {
         let printer = printer
             .with_left_out(&left_out)
             .with_command_line(&command_line);
+        // `not_found` is in the JSON only when names were given
+        let printer = if self.name.is_empty() {
+            printer
+        } else {
+            printer.with_not_found(&not_found)
+        };
 
         // Real CPU readings for the table, --min-cpu and --sort cpu
         Process::measure_cpu(&mut processes);

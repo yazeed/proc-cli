@@ -283,6 +283,7 @@ impl Printer {
                 count: processes.len(),
                 processes,
                 left_out: Some(&self.left_out),
+                not_found: self.not_found.as_deref(),
             }),
         }
     }
@@ -319,10 +320,18 @@ impl Printer {
         context: Option<&str>,
         whole_command: bool,
     ) -> std::io::Result<()> {
+        let missing = self.not_found.as_deref().unwrap_or_default();
         if processes.is_empty() {
+            // names were given and some matched nothing: the empty line says which
+            let what = if missing.is_empty() {
+                "No processes found".to_string()
+            } else {
+                let quoted: Vec<String> = missing.iter().map(|n| format!("'{n}'")).collect();
+                format!("No processes named {}", quoted.join(", "))
+            };
             let mut msg = match context {
-                Some(ctx) => format!("No processes found {}", ctx),
-                None => "No processes found".to_string(),
+                Some(ctx) => format!("{what} {ctx}"),
+                None => what,
             };
             if !self.command_line.is_empty() {
                 msg.push('\n');
@@ -331,6 +340,9 @@ impl Printer {
             return self.write_warning(out, &msg);
         }
 
+        if !missing.is_empty() {
+            self.write_warning(out, &format!("Not found: {}", missing.join(", ")))?;
+        }
         let context_str = context.map(|c| format!(" {}", c)).unwrap_or_default();
         writeln!(
             out,
@@ -688,6 +700,9 @@ struct ProcessListOutput<'a> {
     processes: &'a [Process],
     #[serde(skip_serializing_if = "none_left_out")]
     left_out: Option<&'a [crate::core::Ancestor]>,
+    /// Present only when names were given: the ones that matched nothing
+    #[serde(skip_serializing_if = "Option::is_none")]
+    not_found: Option<&'a [String]>,
 }
 
 #[derive(Serialize)]
@@ -987,6 +1002,77 @@ mod tests {
             out,
             "⚠ No processes found\n  2 processes have 'serve' in their command line (add --cmd to match those)\n  Try: proc by serve --cmd to see them\n"
         );
+    }
+
+    #[test]
+    fn the_empty_list_names_the_filter() {
+        let one = human().with_not_found(&["aux".to_string()]);
+        let out = written(|w| one.write_processes_human(w, screen(120), &[], None, false));
+        assert_eq!(out, "⚠ No processes named 'aux'\n");
+
+        let two = human().with_not_found(&["a".to_string(), "b".to_string()]);
+        let out =
+            written(|w| two.write_processes_human(w, screen(120), &[], Some("in /srv"), false));
+        assert_eq!(out, "⚠ No processes named 'a', 'b' in /srv\n");
+
+        // the command lines a name is in stay under the new first line
+        let with_lines = human()
+            .with_not_found(&["serve".to_string()])
+            .with_command_line(&[("serve".to_string(), 2)]);
+        let out = written(|w| with_lines.write_processes_human(w, screen(120), &[], None, false));
+        assert!(
+            out.starts_with("⚠ No processes named 'serve'\n  2 processes have"),
+            "{out}"
+        );
+
+        // every name matched, and the filters left nothing: as before
+        let none_missing = human().with_not_found(&[]);
+        let out = written(|w| none_missing.write_processes_human(w, screen(120), &[], None, false));
+        assert_eq!(out, "⚠ No processes found\n");
+    }
+
+    #[test]
+    fn a_list_names_what_matched_nothing_before_the_table() {
+        let printer = human().with_not_found(&["aux".to_string()]);
+        let found = [process(42, "node")];
+        let out = written(|w| printer.write_processes_human(w, screen(120), &found, None, false));
+        assert!(
+            out.starts_with("⚠ Not found: aux\n✓ Found 1 process\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_list_with_no_names_has_no_not_found_key() {
+        let found = [process(42, "node")];
+        let list = |not_found| ProcessListOutput {
+            action: "list",
+            success: true,
+            count: 1,
+            processes: &found,
+            left_out: None,
+            not_found,
+        };
+        let mut err = Vec::new();
+        let mut out = Vec::new();
+        json().write_json(&mut out, &mut err, &list(None)).unwrap();
+        assert!(!String::from_utf8(out).unwrap().contains("not_found"));
+
+        let names = ["aux".to_string()];
+        let mut out = Vec::new();
+        json()
+            .write_json(&mut out, &mut err, &list(Some(&names)))
+            .unwrap();
+        assert!(String::from_utf8(out)
+            .unwrap()
+            .contains("\"not_found\": [\n    \"aux\"\n  ]"));
+        let mut out = Vec::new();
+        json()
+            .write_json(&mut out, &mut err, &list(Some(&[])))
+            .unwrap();
+        assert!(String::from_utf8(out)
+            .unwrap()
+            .contains("\"not_found\": []"));
     }
 
     #[test]

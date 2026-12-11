@@ -359,6 +359,24 @@ fn by_lists_the_process_as_json() {
     assert!(lists(&json, "processes", p.pid()), "{json}");
 }
 
+/// `not_found` is `list`'s alone: `by`, `in` and `for` never name the targets
+/// that matched nothing in their JSON
+#[test]
+fn by_in_and_for_json_have_no_not_found_key() {
+    let p = Owned::listener();
+    let dir = p.dir();
+    let exe = p.exe();
+    for args in [
+        vec!["by", &p.name, "--json"],
+        vec!["in", &dir, "--by", &p.name, "--json"],
+        vec!["for", &exe, "--json"],
+    ] {
+        let (json, code) = run_json(&args);
+        assert_eq!(code, 0, "{args:?}: {json}");
+        assert!(json.get("not_found").is_none(), "{args:?}: {json}");
+    }
+}
+
 /// A name nothing runs, for this call alone
 fn unused_word() -> String {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -470,7 +488,13 @@ fn a_name_only_in_a_command_line_gets_the_same_answer_everywhere() {
             .unwrap();
         let text = String::from_utf8_lossy(&output.stdout);
         assert_eq!(output.status.code(), Some(0), "{command}: {text}");
-        assert!(text.contains("No processes found"), "{command}: {text}");
+        // `list` names the word; `watch` is not in the design and says it as before
+        let first_line = if command == "list" {
+            format!("No processes named '{word}'")
+        } else {
+            "No processes found".to_string()
+        };
+        assert!(text.contains(&first_line), "{command}: {text}");
         assert_eq!(text.matches(&hint).count(), 1, "{command}: {text}");
         assert!(text.contains(&try_line), "{command}: {text}");
     }

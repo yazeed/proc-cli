@@ -58,7 +58,7 @@ On failure with `--json`, stdout carries the five fields below. `action` is the 
 
 A number, a port spelled as another tool does (`3000/tcp`, `tcp:3000`, `localhost:3000`) or a range (`3000-3005`) that matches no process gets a line in `error` saying what it would be as a port and who holds it, as above; for a port nobody holds it says `port 3000 would be :3000, and nothing listens on it either`. The line is text for people and agents to read: it is never a key, `reason` stays `not_found`, and nothing in it runs by itself. A hint is a suggestion about what the user may have meant. Preview it (`proc on :3000 --json`, or `--dry-run`) and show the user; never run the command in it with `--yes`.
 
-`on`, `by`, `why` and `tree` say so when a name matches no process name but appears in some command lines: `reason` is `command_line_only` and the error text says `2 processes have 'serve' in their command line (add --cmd to match those)` and `Try: proc by serve --cmd to see them`. The commands that change processes (and `wait` and `info`) report `reason: "not_found"`; their error text names the command lines too, but branch on `reason`: run `proc by <name> --json` to get `command_line_only`. `list` and `watch` exit 0 with an empty list and say it in the human output only.
+`on`, `by`, `why` and `tree` say so when a name matches no process name but appears in some command lines: `reason` is `command_line_only` and the error text says `2 processes have 'serve' in their command line (add --cmd to match those)` and `Try: proc by serve --cmd to see them`. The commands that change processes (and `wait` and `info`) report `reason: "not_found"`; their error text names the command lines too, but branch on `reason`: run `proc by <name> --json` to get `command_line_only`. `list` and `watch` exit 0 with an empty list and say it in the human output only; `list` also names the names that matched nothing as `not_found` in its JSON (see "When nothing matches").
 
 A command that changes processes (`kill`, `stop`, `freeze`, `thaw`, `free`, `unstick`, `orphans --kill`, `stuck --kill`) run with `--json` or with no terminal, and without `--yes`, changes nothing and exits 4:
 
@@ -74,7 +74,7 @@ A command that changes processes (`kill`, `stop`, `freeze`, `thaw`, `free`, `uns
 }
 ```
 
-`processes` is what a retry would touch, with CPU measured. Only this case has a `needs_confirmation` key, and it is always `true`: every other error, exit 4 included, has no such key. To tell the exit-4 cases apart, read `reason` (next section) instead; `needs_confirmation` stays for agents written against 2.0.0. `not_found` is on commands that take targets (`kill`, `stop`, `freeze`, `thaw`, `unstick`, `free`) and is `[]` when every target was found. `orphans` and `stuck` take no targets and have no `not_found`. If every target is missing, the result is the exit 2 error (`reason: "not_found"`) with every target in `not_found`, as typed, a comma list split. A hint for a missed number is a line of that error's `error` text, not a key of `not_found`. A target its guards ruled out was found, so that error (`ruled_out`) has no `not_found`. With a terminal and no `--json`, the command asks `[y/N]` instead.
+`processes` is what a retry would touch, with CPU measured. Only this case has a `needs_confirmation` key, and it is always `true`: every other error, exit 4 included, has no such key. To tell the exit-4 cases apart, read `reason` (next section) instead; `needs_confirmation` stays for agents written against 2.0.0. `not_found` is on commands that take targets (`kill`, `stop`, `freeze`, `thaw`, `unstick`, `free`) and is `[]` when every target was found; `list` has it too when names were given (see "list, by, in, stuck, orphans"). `orphans` and `stuck` take no targets and have no `not_found`. If every target is missing, the result is the exit 2 error (`reason: "not_found"`) with every target in `not_found`, as typed, a comma list split. A hint for a missed number is a line of that error's `error` text, not a key of `not_found`. A target its guards ruled out was found, so that error (`ruled_out`) has no `not_found`. With a terminal and no `--json`, the command asks `[y/N]` instead.
 
 How to respond is in SKILL.md, rule 6: show `processes` to the user, and re-run with `--yes` only after approval, by the PIDs you showed.
 
@@ -279,13 +279,16 @@ The same machine gives the same order on every run, so a list can be compared wi
 
 `action` is the command name. `{"action": "list", "success": true, "count": 5, "processes": [<Process>, ...]}`.
 
+`list` given names adds `not_found` after `processes`: the names that matched no process, as typed, `[]` when every name matched. Without names it has no `not_found`, and `by`, `in`, `stuck` and `orphans` never have it. It is a fact to read, not a failure: `success` stays `true` and the exit is 0 (see the next section).
+
 ### When nothing matches
 
 A name target that matches nothing is an error (exit 2, `not_found` or `command_line_only`) for `by`, `on`, `info`, `why`, `tree` and the commands that change processes, as is a file nothing holds for `for`. A search that finds nothing is not: it is exit 0 with `count: 0`, in a shape that differs per command:
 
 | Command | Nothing found (exit 0) |
 |---------|------------------------|
-| `list <name>`, `in <dir>` | `{"action", "success": true, "count": 0, "processes": []}` |
+| `list <name>` | `{"action": "list", "success": true, "count": 0, "processes": [], "not_found": ["<name>"]}`: the names that matched nothing, `[]` when every name matched but a filter left nothing |
+| `in <dir>` | `{"action", "success": true, "count": 0, "processes": []}` |
 | `stuck` | `{"action": "stuck", "success": true, "count": 0, "message": "No stuck processes found (threshold: 300s)"}`, no `processes`; `--kill` and `--dry-run` give the same |
 | `orphans` | `{"action": "orphans", "success": true, "count": 0, "message": "No orphaned processes found"}`, no `processes`; `--kill` and `--dry-run` give the same |
 | `ports` (a `--range` or a filter with no listener) | `{"action": "ports", "success": true, "count": 0, "ports": [], "unseen_ports": []}` |

@@ -136,6 +136,10 @@ Under a card (`on`, `info`, `why`, `for`): the system showed proc-cli this proce
 
 A search found nothing: `list`, or `in` (`⚠ No processes found in /path`). That is an answer, so the exit code is 0, as it is for `✓ No stuck processes found` and `✓ No orphaned processes found`. When `list` or `watch` was given a name that some command lines have, the lines under it say how many and the command that shows them, as the exit 2 error does.
 
+#### `⚠ No processes named 'aux'`
+
+`list` was given names and none of them is the name of a process. It says which (`'a', 'b'` for several), and the exit code is 0 as for any empty list. `proc list aux --json` has `count: 0` and `"not_found": ["aux"]`. The lines about command lines come under it, as under `⚠ No processes found`. If some names matched, the table is printed and the ones that didn't are named above it as `⚠ Not found: aux`.
+
 #### `Cancelled`
 
 You answered no at the `[y/N]` question. Nothing was changed.

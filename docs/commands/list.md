@@ -56,18 +56,19 @@ One process is always one line. COMMAND takes the width the other columns leave 
 
 ## When nothing matches
 
-`⚠ No processes found`, exit 0: an empty list is still an answer. A name that no process has but some command lines do gets a line saying how many (`1 process has 'serve' in its command line (add --cmd to match those)`) and `Try: proc by serve --cmd to see them`. [Messages](messages) explains each message.
+`⚠ No processes named 'aux'`, exit 0: an empty list is still an answer, and it says which names matched nothing (`'a', 'b'` for several). When other names matched, the table comes under `⚠ Not found: aux`. With no names, or when a filter such as `--min-cpu` leaves nothing, it is `⚠ No processes found`. A name that no process has but some command lines do gets a line saying how many (`1 process has 'serve' in its command line (add --cmd to match those)`) and `Try: proc by serve --cmd to see them`. [Messages](messages) explains each message.
 
 ## JSON
 
 ```text
 {
   "action": "list", "success": true, "count": 2,
-  "processes": [<Process>, ...]
+  "processes": [<Process>, ...],
+  "not_found": []
 }
 ```
 
-Each process has all the table shows and more: `parent_name`, `child_count`, `cpu_time_secs` and `open_files` (a key is left out where the system doesn't give the value), and `"runs_proc": true` on a process proc-cli runs under (its shell, or the agent that ran it). Nothing found is `count: 0` and `processes: []`. Every key: [the JSON reference](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md#process-and-port-objects).
+`not_found` is there only when names were given: the names that matched no process, as typed (`proc list aux --json` is `count: 0` and `"not_found": ["aux"]`), and `[]` when every name matched. Each process has all the table shows and more: `parent_name`, `child_count`, `cpu_time_secs` and `open_files` (a key is left out where the system doesn't give the value), and `"runs_proc": true` on a process proc-cli runs under (its shell, or the agent that ran it). Nothing found is `count: 0` and `processes: []`. Every key: [the JSON reference](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md#process-and-port-objects).
 
 ## See also
 
