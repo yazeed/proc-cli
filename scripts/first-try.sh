@@ -30,6 +30,12 @@
 #                          new attempt id; the report counts its last attempt
 #   FIRST_TRY_AGENT        a command to run instead of claude, called as
 #                          `$FIRST_TRY_AGENT <model> <prompt>`, for a stub
+#   FIRST_TRY_API_KEY_VAR  the name of a variable that holds an Anthropic API
+#                          key: the agents bill that key, given to them as
+#                          ANTHROPIC_API_KEY, which `claude -p` always uses over
+#                          the claude.ai login. Without it they bill the login,
+#                          and an ANTHROPIC_API_KEY in the calling shell is not
+#                          passed on. The script says which before the first run
 #   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped, the agent and every
 #                          process it started (its process group) with it; the
 #                          listener ends by itself after 120 seconds, so the
@@ -58,6 +64,21 @@ UV=$(command -v uv) || die "uv is needed to run the wrapper and the report"
 if [ -z "${FIRST_TRY_AGENT:-}" ]; then
   command -v claude >/dev/null 2>&1 || die "claude is not on PATH (or set FIRST_TRY_AGENT)"
 fi
+# The key stays in a variable the script does not export; each agent gets it
+# through its own environment (agent_billing), never on a command line
+API_KEY=
+if [ -n "${FIRST_TRY_API_KEY_VAR:-}" ]; then
+  [[ "$FIRST_TRY_API_KEY_VAR" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] ||
+    die "FIRST_TRY_API_KEY_VAR must be a variable name, not a key (nothing was started)"
+  API_KEY=${!FIRST_TRY_API_KEY_VAR:-}
+  [ -n "$API_KEY" ] || die "\$$FIRST_TRY_API_KEY_VAR is empty or unset (nothing was started)"
+  echo "first-try: the agents bill the API key in \$$FIRST_TRY_API_KEY_VAR"
+else
+  echo "first-try: the agents bill the claude.ai login (no ANTHROPIC_API_KEY is passed on)"
+fi
+agent_billing() {
+  if [ -n "$API_KEY" ]; then export ANTHROPIC_API_KEY=$API_KEY; else unset ANTHROPIC_API_KEY; fi
+}
 if [ -n "$(lsof -nP -iTCP:$PORT -sTCP:LISTEN -t 2>/dev/null)" ]; then
   die "port $PORT is already in use; the fixture needs it (nothing was started)"
 fi
@@ -217,9 +238,9 @@ for model in ${MODELS//,/ }; do
     # process group, so a timeout can stop it and all its children by that id
     set -m
     if [ -n "${FIRST_TRY_AGENT:-}" ]; then
-      (cd "$WORK" && exec env PATH="$WORK:$PATH" "$FIRST_TRY_AGENT" "$model" "$prompt" </dev/null >"$part") &
+      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" "$FIRST_TRY_AGENT" "$model" "$prompt" </dev/null >"$part") &
     else
-      (cd "$WORK" && exec env PATH="$WORK:$PATH" claude -p --output-format json --no-session-persistence \
+      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" claude -p --output-format json --no-session-persistence \
         --model "$model" --setting-sources "" --strict-mcp-config --disable-slash-commands \
         --tools Bash --allowedTools "Bash(proc:*)" <<<"$prompt" >"$part") &
     fi
