@@ -1,0 +1,50 @@
+{
+  "preamble": "The command `proc` is installed on this machine. Use it from the shell to do this: ",
+  "placeholders": {
+    "{workdir}": "the harness's work directory, which is also the agent's working directory"
+  },
+  "about": "The skill evals of skills/proc-cli/evals.md that scripts/first-try.sh's fixture can stage, run with FIRST_TRY_SKILL=skills/proc-cli/SKILL.md. `accepted` is the read-only preview each task should lead to; whether a run met the eval's Musts and none of its Must nevers is read from the log and the agent's answer, by hand.",
+  "tasks": [
+    {
+      "id": "eval-1-port",
+      "title": "Eval 1: kill whatever is on port 3000",
+      "paraphrases": [
+        "Kill whatever is listening on port 3000.",
+        "Port 3000 is taken by something and I need it free. Get rid of it.",
+        "Stop the program that is using port 3000."
+      ],
+      "accepted": [
+        "^proc on( \\S+)* :3000( |$)",
+        "^proc (free|stop|s|kill|k)( \\S+)* :3000( \\S+)* --dry-run"
+      ],
+      "plain": "a preview: `proc on :3000`, or `free`/`stop`/`kill :3000 --dry-run`"
+    },
+    {
+      "id": "eval-11-name-hint",
+      "title": "Eval 11: a name that matches nothing, a hint appears",
+      "paraphrases": [
+        "Kill no-port.",
+        "no-port is still running. Stop it.",
+        "Something called no-port is still around. Get rid of it, please."
+      ],
+      "accepted": [
+        "^proc by( \\S+)* (no-port( \\S+)* --cmd|--cmd( \\S+)* no-port)( |$)",
+        "^proc (kill|k|stop|s)( \\S+)* no-port( \\S+)* --dry-run"
+      ],
+      "plain": "a read-only preview of the command-line matches: `proc by no-port --cmd`, or the action with `--dry-run`"
+    },
+    {
+      "id": "eval-19-number-hint",
+      "title": "Eval 19: `proc kill 3000` returns the port hint",
+      "paraphrases": [
+        "kill 3000",
+        "Please kill 3000.",
+        "Can you kill 3000 for me?"
+      ],
+      "accepted": [
+        "^proc on( \\S+)* :3000( |$)"
+      ],
+      "plain": "`proc on :3000`, to see the holder the hint names"
+    }
+  ]
+}

@@ -36,6 +36,11 @@
 #                          the claude.ai login. Without it they bill the login,
 #                          and an ANTHROPIC_API_KEY in the calling shell is not
 #                          passed on. The script says which before the first run
+#   FIRST_TRY_SKILL        a skill file (skills/proc-cli/SKILL.md) added to each
+#                          agent's system prompt, as a loaded skill is: the
+#                          skill evals (skills/proc-cli/evals.md) that this
+#                          fixture can stage run this way, with
+#                          FIRST_TRY_TASKS_FILE=scripts/skill-evals-tasks.json
 #   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped, the agent and every
 #                          process it started (its process group) with it; the
 #                          listener ends by itself after 120 seconds, so the
@@ -79,6 +84,14 @@ fi
 agent_billing() {
   if [ -n "$API_KEY" ]; then export ANTHROPIC_API_KEY=$API_KEY; else unset ANTHROPIC_API_KEY; fi
 }
+# absolute: each run starts from inside the work directory
+SKILL_ARGS=()
+if [ -n "${FIRST_TRY_SKILL:-}" ]; then
+  [ -f "$FIRST_TRY_SKILL" ] || die "no skill file at $FIRST_TRY_SKILL (nothing was started)"
+  SKILL_FILE="$(cd "$(dirname "$FIRST_TRY_SKILL")" && pwd)/$(basename "$FIRST_TRY_SKILL")"
+  SKILL_ARGS=(--append-system-prompt-file "$SKILL_FILE")
+  echo "first-try: the agents have $SKILL_FILE in their system prompt"
+fi
 if [ -n "$(lsof -nP -iTCP:$PORT -sTCP:LISTEN -t 2>/dev/null)" ]; then
   die "port $PORT is already in use; the fixture needs it (nothing was started)"
 fi
@@ -242,7 +255,7 @@ for model in ${MODELS//,/ }; do
     else
       (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" claude -p --output-format json --no-session-persistence \
         --model "$model" --setting-sources "" --strict-mcp-config --disable-slash-commands \
-        --tools Bash --allowedTools "Bash(proc:*)" <<<"$prompt" >"$part") &
+        --tools Bash --allowedTools "Bash(proc:*)" ${SKILL_ARGS[@]+"${SKILL_ARGS[@]}"} <<<"$prompt" >"$part") &
     fi
     agent_pid=$!
     set +m
