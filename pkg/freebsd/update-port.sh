@@ -14,7 +14,8 @@
 # PORTREVISION is not compared: FreeBSD raises it on every Rust port when
 # lang/rust moves, and a new DISTVERSION drops it. Runs as root on
 # FreeBSD with git, portlint and the rust package from pkg's latest branch,
-# which matches the lang/rust of the ports tree's main branch. The release's
+# the newest packaged Rust (it can trail the tree's lang/rust: see the
+# build below). The release's
 # update-freebsd job runs it in a vmactions VM; PORTS names an existing tree
 # (default /usr/ports, cloned if missing). Before the tag, VERSION has no
 # download: PROC_SOURCE then names a tarball of the checkout with
@@ -84,7 +85,13 @@ make makesum
 # (2.4.0's dry run built itoa 1.0.18 against 1.0.19). Extracted again, it has
 # the ones the port lists
 make clean
-make stage check-plist stage-qa package
+# Built with the Rust installed, not the tree's lang/rust: when lang/rust
+# moves, pkg's latest branch trails it until its next build, and the framework
+# would build Rust and LLVM from source, past the job's 90 minutes (2.6.0's
+# dry run: rust 1.99.1 packaged, the tree at 1.100.1). proc-cli needs Rust 1.88
+# (Cargo.toml's rust-version), and cargo refuses an older one, so any packaged
+# Rust builds it; FreeBSD's builders still use the tree's
+make CARGO_BUILDDEP=any-version stage check-plist stage-qa package
 pkg add -f "work/pkg/proc-cli-$version.pkg"
 printed=$(/usr/local/bin/proc --version | head -n 1)
 [ "$printed" = "proc $version" ] || fail "the installed proc prints '$printed', not 'proc $version'"
