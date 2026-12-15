@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-15
+
 ### Added
 
 - **When a number is both a live PID and a port another process holds, `proc on 5000` and the preview of `kill 5000` say so.** `proc on 5000` shows the card of PID 5000, as before, and then, on stderr, `note: 5000 is PID 5000 (node); port 5000 is :5000, held by ControlCenter (PID 671): proc on :5000`, read from the listing the card already reads (no extra lookup). The dry run and the `[y/N]` question of `kill`, `stop`, `freeze`, `thaw` and `unstick` give the same note under the list of what would change (after the list, before the question), reading the listening ports once, and only when that preview is shown: never when proc acts without asking (`--yes`; `--dry-run --yes` still previews, and has the note), never under `--json`, and never for a name or a `:port`. The PID reading is unchanged: `kill 5000 --yes` still acts on PID 5000 alone. The note is for people only (stderr, human output), so the JSON, the exit codes and the `reason` are as before; `on` with several targets says nothing more. It is said only when another process holds the port: a PID that holds its own port, a port nobody listens on, a number above 65535 and a table that can't be read give no note. **Library API:** `core` gains `both_readings` and `reading_notes`, and `Printer` gains `with_both_readings` and `print_reading_notes`
@@ -1214,7 +1216,8 @@ All commands accept **targets**: `:port`, `PID`, or `name` where applicable.
 
 ---
 
-[Unreleased]: https://github.com/yazeed/proc-cli/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/yazeed/proc-cli/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/yazeed/proc-cli/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/yazeed/proc-cli/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/yazeed/proc-cli/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/yazeed/proc-cli/compare/v2.2.0...v2.3.0

@@ -282,7 +282,7 @@ The same machine gives the same order on every run, so a list can be compared wi
 
 `action` is the command name. `{"action": "list", "success": true, "count": 5, "processes": [<Process>, ...]}`.
 
-`list` given names adds `not_found` after `processes`: the names that matched no process, as typed, `[]` when every name matched. Without names it has no `not_found`, and `by`, `in`, `stuck` and `orphans` never have it. It is a fact to read, not a failure: `success` stays `true` and the exit is 0 (see the next section).
+`list` given names adds `not_found` after `processes` (new in 2.6.0): the names that matched no process, as typed, `[]` when every name matched. Without names it has no `not_found`, and `by`, `in`, `stuck` and `orphans` never have it. It is a fact to read, not a failure: `success` stays `true` and the exit is 0 (see the next section).
 
 ### When nothing matches
 

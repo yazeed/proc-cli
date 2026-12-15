@@ -6,7 +6,7 @@ Each candidate lists what it would look like, how it fares against the feature t
 
 ## Decided: the next major release
 
-The next major release is 3.0.0, with no date set; 2.x minor releases that only add (2.6.0, 2.7.0, …) can come before it. 2.6.0 prints a deprecation note on each spelling that changes, so a script meets each one before it breaks. PHILOSOPHY.md promises that a key, its type and an exit code mean the same thing for a whole major release, which is why these changes wait for 3.0.0 and not a 2.x.
+The next major release is 3.0.0, with no date set; 2.x minor releases that only add (2.7.0, …) can come before it. Since 2.6.0, each spelling that changes prints a deprecation note, so a script meets each one before it breaks. PHILOSOPHY.md promises that a key, its type and an exit code mean the same thing for a whole major release, which is why these changes wait for 3.0.0 and not a 2.x.
 
 ### Remove comma-separated targets
 
@@ -20,7 +20,7 @@ It also marks `proc_cli::core::Process` `#[non_exhaustive]`, so a later field ne
 
 ### Spellings that mean one thing
 
-Decided with the convention for guesses (CONTRIBUTING.md, "Guesses: habits from other tools"); 2.6.0 prints a notice on each spelling that changes, and this release changes them:
+Decided with the convention for guesses (CONTRIBUTING.md, "Guesses: habits from other tools"); since 2.6.0 each spelling that changes prints a notice, and this release changes them:
 
 - **`-n` is `--limit` everywhere.** Today it is `--limit` in `list`, `by`, `in`, `for` and `ports` but `--interval` in `watch` and `wait`. The interval keeps `--interval` and gets no new short letter (`-d` is `tree --depth`), and `watch`'s `-l` for its limit goes.
 - **`ports -l` stops being `--local`.** Every row of `ports` is a listening port, so `-l` is then accepted as `ss`'s "listening", with a note.
