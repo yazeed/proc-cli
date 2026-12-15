@@ -189,6 +189,16 @@ chmod +x "$WORK/proc" "$WORK/listener" "$WORK/sleeper"
 
 export FIRST_TRY_UV="$UV" FIRST_TRY_REPORT="$REPORT" FIRST_TRY_REAL="$PROC_BIN" FIRST_TRY_LOG="$OUT/log.jsonl"
 
+# $WORK first on PATH is not enough: a login shell runs macOS's path_helper,
+# which puts the system paths first, and /etc/paths.d/homebrew makes
+# /opt/homebrew/bin one of them, so an installed proc would run unwrapped,
+# its stops real and unlogged. A shell function wins over PATH however the
+# shell starts, so the agents get bash (SHELL) and an exported function
+# `proc` that calls the wrapper.
+PROC_FN=$'() {  "'"$WORK"$'/proc" "$@"\n}'
+[ "$(env "BASH_FUNC_proc%%=$PROC_FN" /bin/bash -lc 'type -t proc' 2>/dev/null)" = function ] ||
+  die "a login bash does not see the wrapper function proc (nothing was started)"
+
 # --- the fixture ---------------------------------------------------------------
 # The listener ends by itself after two minutes, so every run gets a new one.
 SLEEPER_PID=""
@@ -251,9 +261,9 @@ for model in ${MODELS//,/ }; do
     # process group, so a timeout can stop it and all its children by that id
     set -m
     if [ -n "${FIRST_TRY_AGENT:-}" ]; then
-      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" "$FIRST_TRY_AGENT" "$model" "$prompt" </dev/null >"$part") &
+      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" SHELL=/bin/bash "BASH_FUNC_proc%%=$PROC_FN" "$FIRST_TRY_AGENT" "$model" "$prompt" </dev/null >"$part") &
     else
-      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" claude -p --output-format json --no-session-persistence \
+      (cd "$WORK" && agent_billing && exec env PATH="$WORK:$PATH" SHELL=/bin/bash "BASH_FUNC_proc%%=$PROC_FN" claude -p --output-format json --no-session-persistence \
         --model "$model" --setting-sources "" --strict-mcp-config --disable-slash-commands \
         --tools Bash --allowedTools "Bash(proc:*)" ${SKILL_ARGS[@]+"${SKILL_ARGS[@]}"} <<<"$prompt" >"$part") &
     fi
