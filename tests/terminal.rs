@@ -157,7 +157,11 @@ fn finish_reading(
         std::thread::sleep(Duration::from_millis(5));
     }
     guard.1.release();
-    while guard.0.try_wait().expect("poll the session").is_none() && Instant::now() < until {
+    while poll_session(&mut guard.0)
+        .expect("poll the session")
+        .is_none()
+        && Instant::now() < until
+    {
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(slave.take());
@@ -175,6 +179,40 @@ fn finish_reading(
 /// in 5 runs of 8, and in 0 of 12 holding this; one at a time, 0 of 8
 static SPAWNING: Mutex<()> = Mutex::new(());
 
+/// Held by everything in this binary that names a signal: the test's own
+/// `strsignal`, and every exit-status read on a session, where portable-pty
+/// calls `strsignal` for the name of the signal that ended it. NetBSD's libc
+/// (built with NLS) copies that name into one buffer the whole process shares
+/// (lib/libc/string/strsignal.c), and the caller copies it out afterwards, so
+/// two tests naming a signal at once could get each other's name. That was the
+/// NetBSD failure seen 3 times (twice on 2026-11-12, once on 2026-12-10): the
+/// SIGINT and SIGTERM prompt tests, running side by side, each read the other's
+/// signal name, while proc itself had ended by the right signal
+static NAMING: Mutex<()> = Mutex::new(());
+
+/// `try_wait` on a session, holding [`NAMING`]
+fn poll_session(
+    child: &mut Box<dyn portable_pty::Child + Send + Sync>,
+) -> std::io::Result<Option<portable_pty::ExitStatus>> {
+    let _naming = NAMING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    child.try_wait()
+}
+
+/// What the system calls `signal` (`strsignal`), holding [`NAMING`]
+#[cfg(unix)]
+fn signal_name(signal: i32) -> String {
+    let _naming = NAMING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // SAFETY: strsignal returns a valid C string for a valid signal number,
+    // copied out here before the lock lets anyone else name one
+    unsafe { std::ffi::CStr::from_ptr(libc::strsignal(signal)) }
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// The whole session may take this long; then the child is killed and the test fails
 const SESSION_LIMIT: Duration = Duration::from_secs(20);
 
@@ -191,6 +229,9 @@ impl Drop for ChildGuard {
         #[cfg(unix)]
         self.1.abandon();
         let _ = self.0.kill();
+        let _naming = NAMING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let _ = self.0.wait();
     }
 }
@@ -407,7 +448,9 @@ fn try_run_program_in_pty(program: &str, args: &[&str], script: &[Step]) -> Resu
             }
             Step::Pause(span) => std::thread::sleep(span),
             Step::StillRunning => assert!(
-                guard.0.try_wait().expect("poll the child").is_none(),
+                poll_session(&mut guard.0)
+                    .expect("poll the child")
+                    .is_none(),
                 "proc exited early; it printed:\n{:?}",
                 text()
             ),
@@ -429,7 +472,9 @@ fn try_run_program_in_pty(program: &str, args: &[&str], script: &[Step]) -> Resu
                 #[cfg(unix)]
                 let exited = guard.1.ended().is_some();
                 #[cfg(windows)]
-                let exited = guard.0.try_wait().expect("poll the child").is_some();
+                let exited = poll_session(&mut guard.0)
+                    .expect("poll the child")
+                    .is_some();
                 #[cfg(unix)]
                 if exited {
                     finish_reading(&*pair.master, &mut slave, &reading, &mut guard);
@@ -458,7 +503,7 @@ fn try_run_program_in_pty(program: &str, args: &[&str], script: &[Step]) -> Resu
     #[cfg(windows)]
     let status = loop {
         answer(&mut writer);
-        match guard.0.try_wait().expect("poll the child") {
+        match poll_session(&mut guard.0).expect("poll the child") {
             Some(status) => break status,
             None => {
                 assert!(
@@ -497,9 +542,7 @@ fn try_run_program_in_pty(program: &str, args: &[&str], script: &[Step]) -> Resu
     #[cfg(unix)]
     finish_reading(&*pair.master, &mut slave, &reading, &mut guard);
     #[cfg(unix)]
-    let status = guard
-        .0
-        .try_wait()
+    let status = poll_session(&mut guard.0)
         .expect("poll the session")
         .expect("the session ends once released");
     let drained = Instant::now() + Duration::from_secs(5);
@@ -1516,14 +1559,11 @@ const END_SIGNALS: [(i32, &str); 4] = [
 /// Ctrl-C stops a script's loop. An exit status of 130 only reads the same.
 #[cfg(unix)]
 fn assert_ended_by(run: &PtyRun, signal: i32, what: &str) {
-    // SAFETY: strsignal returns a valid C string for a valid signal number
-    let name = unsafe { std::ffi::CStr::from_ptr(libc::strsignal(signal)) }
-        .to_string_lossy()
-        .into_owned();
+    let name = signal_name(signal);
     // On a failure: how proc and its session each ended, every signal the
     // session got and who sent it, and every PID the tests started, so a
-    // signal from the wrong place says where it came from (twice on NetBSD,
-    // 2026-11-11 and 2026-11-12, not reproduced in 320 runs)
+    // signal from the wrong place says where it came from. (The NetBSD
+    // failures these were added for were not a stray signal: see [`NAMING`])
     let started = STARTED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
