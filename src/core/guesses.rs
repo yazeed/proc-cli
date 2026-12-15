@@ -499,21 +499,32 @@ fn ports_typed(context: &Context) -> Vec<u16> {
 fn lookup(context: &Context) -> String {
     match reading(context) {
         Some(Reading::Port(port)) => {
-            format!(
-                "what is on port {port}: proc on :{port}{}",
-                tcp_only(context)
-            )
+            format!("{}{}", port_reading(u64::from(port)), tcp_only(context))
         }
-        Some(Reading::Number(n)) if n <= 65535 => {
-            format!("port {n}: proc on :{n}; PID {n}: proc on {n}")
-        }
-        Some(Reading::Number(n)) => format!("PID {n}: proc on {n}"),
+        Some(Reading::Number(n)) if n <= 65535 => two_readings(n),
+        Some(Reading::Number(n)) => pid_reading(n),
         Some(Reading::Name(name)) => {
             let name = shell_word(name);
             format!("processes named {name}: proc by {name}")
         }
         None => String::new(),
     }
+}
+
+/// [`lookup`]'s tip for a number that can be a port or a PID: both readings.
+/// [`parse_error_tip_here`] narrows it to the one the machine has
+fn two_readings(n: u64) -> String {
+    format!("port {n}: proc on :{n}; PID {n}: proc on {n}")
+}
+
+/// [`lookup`]'s tip for a number read as a port
+fn port_reading(n: u64) -> String {
+    format!("what is on port {n}: proc on :{n}")
+}
+
+/// [`lookup`]'s tip for a number read as a PID
+fn pid_reading(n: u64) -> String {
+    format!("PID {n}: proc on {n}")
 }
 
 /// `show 1`, `pid 1234`: everything about what the first word points at
@@ -2479,6 +2490,45 @@ pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) 
     }
 }
 
+/// [`parse_error_tip`], with the tip of a number that can be a port or a PID
+/// (`proc 3000`, `who 3000`) narrowed to the reading this machine has:
+/// something listens on port 3000 and no process has PID 3000, the port alone
+/// (`proc on :3000`); a process has PID 3000 and nothing listens on the port,
+/// the PID alone (`proc on 3000`). When both are there, neither is, or the port
+/// table can't be read, the tip keeps both readings. `pid_runs` says whether a
+/// process has a PID. Only such a number reads the table and asks `pid_runs`,
+/// each once; any other line gets [`parse_error_tip`]'s answer and reads
+/// nothing. It changes what the tip says, never what proc does (R1): a number
+/// is still a PID.
+pub fn parse_error_tip_here(
+    args: &[String],
+    kind: ErrorKind,
+    unknown: Option<&str>,
+    ports: &mut PortReading,
+    pid_runs: impl FnOnce(u32) -> bool,
+) -> Option<String> {
+    let tip = parse_error_tip(args, kind, unknown)?;
+    // the number the tip names both readings of, as the tip spells it
+    let Some(n) = args
+        .iter()
+        .filter_map(|arg| arg.parse::<u16>().ok())
+        .find(|n| tip == two_readings(u64::from(*n)))
+    else {
+        return Some(tip);
+    };
+    let port_in_use = match ports.holders(n) {
+        Holders::Held(_) | Holders::Unseen(_) => true,
+        Holders::Empty => false,
+        Holders::Unreadable => return Some(tip),
+    };
+    let narrowed = match (port_in_use, pid_runs(u32::from(n))) {
+        (true, false) => port_reading(u64::from(n)),
+        (false, true) => pid_reading(u64::from(n)),
+        _ => tip,
+    };
+    Some(narrowed)
+}
+
 /// Claimed verbs that are also a real typo of a command and keep the "did you
 /// mean" when typed alone: the spec's "Kept" list (design section 4: `port` is
 /// `ports`, `pstree` is `tree`). `pstree` always has a row tip, so only `port`
@@ -3143,6 +3193,102 @@ mod tests {
             line_tip(&["3000", "--json"], InvalidSubcommand, Some("3000")).as_deref(),
             Some("port 3000: proc on :3000; PID 3000: proc on 3000")
         );
+    }
+
+    /// The tip for a whole line on a machine whose listening ports are
+    /// `listening` and whose running PIDs are `running`
+    fn tip_here(
+        args: &[&str],
+        unknown: &str,
+        ports: &mut PortReading,
+        running: &[u32],
+    ) -> Option<String> {
+        let running = running.to_vec();
+        parse_error_tip_here(
+            &names(args),
+            ErrorKind::InvalidSubcommand,
+            Some(unknown),
+            ports,
+            move |pid| running.contains(&pid),
+        )
+    }
+
+    #[test]
+    fn a_number_names_only_the_reading_this_machine_has() {
+        let both = "port 3000: proc on :3000; PID 3000: proc on 3000";
+        // a port something listens on, and no such PID: the port alone
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[]).as_deref(),
+            Some("what is on port 3000: proc on :3000")
+        );
+        // the verbs that read a number the same way narrow it the same way
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(
+            tip_here(&["who", "3000"], "who", &mut ports, &[]).as_deref(),
+            Some("what is on port 3000: proc on :3000")
+        );
+        // a running PID, and nothing on the port: the PID alone
+        let mut ports = reading_of(vec![]);
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[3000]).as_deref(),
+            Some("PID 3000: proc on 3000")
+        );
+        // both, or neither: both readings, as before
+        let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[3000]).as_deref(),
+            Some(both)
+        );
+        let mut ports = reading_of(vec![]);
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[]).as_deref(),
+            Some(both)
+        );
+        // a port in use by a process proc can't see is a port in use
+        let mut ports = PortReading::with(vec![], |_| Some(Unseen::OtherUser));
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[]).as_deref(),
+            Some("what is on port 3000: proc on :3000")
+        );
+        // a table that can't be read says nothing either way: both readings
+        let mut ports = PortReading::failing();
+        assert_eq!(
+            tip_here(&["3000"], "3000", &mut ports, &[3000]).as_deref(),
+            Some(both)
+        );
+    }
+
+    #[test]
+    fn only_a_number_with_two_readings_reads_the_machine() {
+        // a name, a port, a number too big to be a port, and another kind of
+        // tip about a number keep their tip and read no table
+        for (args, unknown) in [
+            (&["node"][..], "node"),
+            (&["who", ":3000"][..], "who"),
+            (&["who", "99999999"][..], "who"),
+            (&["lisst"][..], "lisst"),
+        ] {
+            let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
+            let asked = std::cell::Cell::new(false);
+            let tip = parse_error_tip_here(
+                &names(args),
+                ErrorKind::InvalidSubcommand,
+                Some(unknown),
+                &mut ports,
+                |_| {
+                    asked.set(true);
+                    true
+                },
+            );
+            assert_eq!(
+                tip,
+                parse_error_tip(&names(args), ErrorKind::InvalidSubcommand, Some(unknown)),
+                "{args:?}"
+            );
+            assert_eq!(ports.reads(), 0, "{args:?} read the port table");
+            assert!(!asked.get(), "{args:?} looked up a PID");
+        }
     }
 
     #[test]

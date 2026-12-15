@@ -20,7 +20,9 @@
 //!   or 4000: those are real dev ports and PIDs on a developer's machine
 //!
 //! Every row that names a command that changes processes carries `--dry-run`.
-//! A tip row fails while parsing, so no process is looked up or touched.
+//! A tip row fails while parsing, so no process is touched. A number typed
+//! where a command goes (`proc 3000`) reads the port table and looks the PID up,
+//! both read-only, to name the reading the machine has.
 
 mod built;
 mod contract;
@@ -230,8 +232,8 @@ const ROWS: &[Row] = &[
     },
     Row {
         n: 39,
-        args: &["who", "3000"],
-        says: &["port 3000: proc on :3000; PID 3000: proc on 3000"],
+        args: &["who", "{gone}"],
+        says: &["port {gone}: proc on :{gone}; PID {gone}: proc on {gone}"],
         never: &["'wait'", "'watch'", "'why'"],
         ..BASE
     },
@@ -537,8 +539,8 @@ const ROWS: &[Row] = &[
     },
     Row {
         n: 167,
-        args: &["portview", "3000"],
-        says: &["port 3000: proc on :3000; PID 3000: proc on 3000"],
+        args: &["portview", "{gone}"],
+        says: &["port {gone}: proc on :{gone}; PID {gone}: proc on {gone}"],
         never: &["'ports'"],
         ..BASE
     },
@@ -552,8 +554,8 @@ const ROWS: &[Row] = &[
     // F. Bare forms
     Row {
         n: 180,
-        args: &["3000"],
-        says: &["port 3000: proc on :3000; PID 3000: proc on 3000"],
+        args: &["{gone}"],
+        says: &["port {gone}: proc on :{gone}; PID {gone}: proc on {gone}"],
         ..BASE
     },
     Row {
@@ -3053,9 +3055,15 @@ fn row_uses(typed: &Typed, row: &Row) -> bool {
         }
         Typed::NoTarget { alias } => row.args == [*alias],
         Typed::Bare(shape) => {
+            // a number the row picks at run time is a number
+            let typed = if matches!(first, "{gone}" | "{gone2}" | "{port}" | "{pid}") {
+                Shape::Number
+            } else {
+                shape_of(first)
+            };
             Cli::command().find_subcommand(first).is_none()
                 && row.args.len() == 1
-                && shape_of(first) == *shape
+                && typed == *shape
         }
         Typed::Target(_) | Typed::Name(_) => false,
     }
@@ -3900,6 +3908,71 @@ fn run_borrowed(pid: u32, args: &[&str]) -> Result<(Option<i32>, String, String)
         return Err(Gone);
     }
     Ok(result)
+}
+
+/// The tip of `proc <args>`, human and `--json`: exit 4 both times, and the same
+/// tip in stderr and in `error`
+fn tips_of(args: &[&str]) -> (String, String) {
+    let (code, _, stderr) = run(args);
+    assert_eq!(code, Some(4), "proc {args:?}: {stderr}");
+    let out = proc_cmd().args(args).arg("--json").output().unwrap();
+    assert_eq!(out.status.code(), Some(4), "proc {args:?} --json");
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    (
+        stderr,
+        json["error"].as_str().unwrap_or_default().to_string(),
+    )
+}
+
+/// A number typed where a command goes names only the reading the machine has:
+/// a port the test's listener holds, with no process of that PID, is the port
+/// alone; and a PID the test owns names the PID alone, unless something listens
+/// on that number as a port. Both readings when neither is there are rows 39,
+/// 167 and 180
+#[test]
+fn a_number_names_only_the_reading_the_machine_has() {
+    let owned = Owned::start_with_no_pid_as_its_port();
+    let port = owned.port.to_string();
+    for args in [vec![port.as_str()], vec!["who", port.as_str()]] {
+        let (stderr, error) = tips_of(&args);
+        for text in [&stderr, &error] {
+            assert!(
+                text.contains(&format!("what is on port {port}: proc on :{port}")),
+                "proc {args:?}: {text}"
+            );
+            assert!(
+                !text.contains(&format!("PID {port}")),
+                "proc {args:?}: {text}"
+            );
+        }
+    }
+
+    drop(owned);
+
+    // the PID alone: a live PID up to 65535 (the test's own may be higher,
+    // and a higher number has no port reading) whose number nothing listens
+    // on. A stand-in that ends mid-check is passed over for the next
+    for candidate in stand_in::candidates().iter().take(stand_in::TRIES) {
+        let pid = candidate.pid;
+        if !stand_in::port_is_free(pid) {
+            continue;
+        }
+        let typed = pid.to_string();
+        let (stderr, error) = tips_of(&[typed.as_str()]);
+        if stand_in::gone(pid) {
+            proc_cli::err_println!("PID reading: PID {pid} ended, passed over");
+            continue;
+        }
+        for text in [&stderr, &error] {
+            assert!(
+                text.contains(&format!("PID {pid}: proc on {pid}")),
+                "proc {pid}: {text}"
+            );
+            assert!(!text.contains(&format!("port {pid}")), "proc {pid}: {text}");
+        }
+        return;
+    }
+    proc_cli::err_println!("PID reading: no lasting PID from 1024 to 65535 with a free port");
 }
 
 /// Rows 183 and 184: a number that is a live PID and a port another process

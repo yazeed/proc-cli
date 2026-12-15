@@ -156,7 +156,7 @@ Both print processes in PID order (81 orphans on one Mac), which says nothing ab
 
 ### The human clock
 
-How long someone who has never used proc-cli takes to get a correct answer (PHILOSOPHY.md, "Fast"). Unlike the machine clock (time per command), nothing measures it yet. The first thing it would measure is the convention for guesses (CONTRIBUTING.md): the first-try evals result, the agent evals in `skills/proc-cli/evals.md` run on the guesses before and after. **Open:** how to measure it beyond that (first-run sessions).
+How long someone who has never used proc-cli takes to get a correct answer (PHILOSOPHY.md, "Fast"). Unlike the machine clock (time per command), it has one measure so far: the first-try evals (`skills/proc-cli/first-try.md`). Run on the binary before the guesses and on the one after, they showed no measurable change (median 3 tries in both, no wrong-way tips), and 60 of 72 runs in each set began with `proc --help`, so the tips rarely had a turn. A redesign would measure what an agent types before it reads the help: counting from the first command that is not a help call, or a prompt that doesn't invite reading it first, and letting other tools' commands through to a logged refusal instead of blocking them. **Open:** which of those measures the habit and not the prompt; first-run sessions with people.
 
 ### More operating systems
 

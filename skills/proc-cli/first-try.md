@@ -111,4 +111,8 @@ The log and the results go to `$FIRST_TRY_OUT` (default `.scratch/guesses/first-
 
 Run the harness on today's binary first (the baseline, before any code change), then on the release candidate; save each report as a `.tsv` under `.scratch/guesses/`. A run that failed or timed out leaves no result file, so running the harness again with `FIRST_TRY_SKIP_DONE=1` runs it again under a new attempt id. The dead attempt's commands stay in the log, the report counts only the last attempt of each run, and says in its `dropped_attempts` column and a `# dropped` line how many it left out. Every refused command in the log that is not in the guess table is a candidate row: the report lists the distinct refused commands with their counts and tips at its end.
 
+## The last measurement
+
+On 2026-12-14, 72 runs on the binary from before the guesses and 72 on the release candidate, the same listener for both: median 3 tries in both, 0 of 72 right on the first try in both, 21 against 23 right within two tries, 8 against 10 never right, and no wrong-way tips in either. Run by run, 14 got better, 11 worse and 47 stayed the same: no measurable change. In each set 60 of 72 runs began with `proc --help`, so the tips had few turns (3 calls of 297 showed one). Most runs that were never right were choices the accepted list doesn't count: agents refused `proc stop --signal HUP` because `stop` sends KILL after the timeout, and stopped the sleepers by PID instead of by name. Two runs' answers described proc output that the log has no call for, so a run's own answer is not evidence. The ROADMAP's "The human clock" says what a redesign would measure.
+
 People can do the same 12 tasks too: three people who have never used proc, their shell history kept (`fc -l`).

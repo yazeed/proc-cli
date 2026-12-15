@@ -7,8 +7,8 @@ use clap_complete::generate;
 use colored::Colorize;
 use proc_cli::cli::{completion_command, Cli, Commands};
 use proc_cli::core::{
-    deprecation_notices, parse_error_tip, plain_usage, typed_verb, typo_tip, validate_target_arg,
-    Process,
+    deprecation_notices, parse_error_tip_here, plain_usage, typed_verb, typo_tip,
+    validate_target_arg, PortReading, Process,
 };
 use proc_cli::error::{ExitCode, ProcError, REASON_INVALID_INPUT, REASON_SYSTEM_ERROR};
 use proc_cli::ui::out;
@@ -167,13 +167,21 @@ fn run() -> u8 {
 
             // The tip: the table of guesses first, then a did-you-mean for a
             // real typo. A word the table claims but can't read (`who am i`)
-            // is `Some("")`: no tip, and no distance tip either
-            let tip = parse_error_tip(&args, e.kind(), unknown.as_deref())
-                .or_else(|| {
-                    (!suggestion.is_empty())
-                        .then(|| format!("did you mean '{}'?", suggestion.join("' or '")))
-                })
-                .filter(|tip| !tip.is_empty());
+            // is `Some("")`: no tip, and no distance tip either. A number that
+            // can be a port or a PID (`proc 3000`) names only the reading this
+            // machine has; proc itself is not a process the user meant
+            let tip = parse_error_tip_here(
+                &args,
+                e.kind(),
+                unknown.as_deref(),
+                &mut PortReading::lazy(),
+                |pid| pid != std::process::id() && !Process::find_by_pids(&[pid]).is_empty(),
+            )
+            .or_else(|| {
+                (!suggestion.is_empty())
+                    .then(|| format!("did you mean '{}'?", suggestion.join("' or '")))
+            })
+            .filter(|tip| !tip.is_empty());
 
             // Usage errors are invalid input, same as runtime validation errors
             let exit_code = ExitCode::InvalidInput as i32;
