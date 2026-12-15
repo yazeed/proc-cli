@@ -3951,16 +3951,21 @@ fn a_number_names_only_the_reading_the_machine_has() {
 
     // the PID alone: a live PID up to 65535 (the test's own may be higher,
     // and a higher number has no port reading) whose number nothing listens
-    // on. A stand-in that ends mid-check is passed over for the next
-    for candidate in stand_in::candidates().iter().take(stand_in::TRIES) {
+    // on. Youngest first: rows 183 and 184, which run alongside, bind the
+    // oldest candidates' numbers as ports, and then the tip rightly names
+    // both. A stand-in that ends, or whose number a listener took, mid-check
+    // is passed over for the next
+    for candidate in stand_in::candidates().iter().rev().take(stand_in::TRIES) {
         let pid = candidate.pid;
         if !stand_in::port_is_free(pid) {
             continue;
         }
         let typed = pid.to_string();
         let (stderr, error) = tips_of(&[typed.as_str()]);
-        if stand_in::gone(pid) {
-            proc_cli::err_println!("PID reading: PID {pid} ended, passed over");
+        if stand_in::gone(pid) || !stand_in::port_is_free(pid) {
+            proc_cli::err_println!(
+                "PID reading: PID {pid} ended or its port was taken, passed over"
+            );
             continue;
         }
         for text in [&stderr, &error] {
