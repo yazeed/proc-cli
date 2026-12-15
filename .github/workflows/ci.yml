@@ -51,6 +51,14 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      # The pages docs.rs shows build with no broken links (RELEASE.md step 1
+      # runs the same); docs.rs builds on Linux, so one runner checks it
+      - name: Build the docs.rs pages
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps
+
   format:
     name: Format
     timeout-minutes: 5

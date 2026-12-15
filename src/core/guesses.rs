@@ -1988,7 +1988,7 @@ impl PortReading {
     }
 
     /// What the table says about `port`: who holds it, that nobody does, that
-    /// proc can't see its holder (see [`crate::core::port::visible_holders`]),
+    /// proc can't see its holder (see `crate::core::port::visible_holders`),
     /// or that the table could not be read
     pub fn holders(&mut self, port: u16) -> Holders {
         let Some(held) = self.held(port) else {
@@ -2469,7 +2469,7 @@ pub fn plain_usage(subcommand: &str) -> Option<String> {
 /// reading for the line, bare or with words it can't read, answers `Some` of an
 /// empty string: the table claimed the word, so the distance gate does not run
 /// (`who` is not a typo of `why`) and the caller prints no tip. The exception
-/// is the typos the spec keeps ([`KEPT_TYPOS`]) typed alone, which answer
+/// is the typos the spec keeps (`KEPT_TYPOS`) typed alone, which answer
 /// `None`: bare `port` goes to the gate and gets `did you mean 'ports'?`.
 pub fn parse_error_tip(args: &[String], kind: ErrorKind, unknown: Option<&str>) -> Option<String> {
     match kind {
