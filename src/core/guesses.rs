@@ -3262,32 +3262,40 @@ mod tests {
     #[test]
     fn only_a_number_with_two_readings_reads_the_machine() {
         // a name, a port, a number too big to be a port, and another kind of
-        // tip about a number keep their tip and read no table
-        for (args, unknown) in [
-            (&["node"][..], "node"),
-            (&["who", ":3000"][..], "who"),
-            (&["who", "99999999"][..], "who"),
-            (&["lisst"][..], "lisst"),
+        // tip about a number keep their tip and read no table; a number with
+        // two readings reads the table once and looks its PID up once
+        for (args, unknown, reads) in [
+            (&["node"][..], "node", false),
+            (&["who", ":3000"][..], "who", false),
+            (&["who", "99999999"][..], "who", false),
+            (&["lisst"][..], "lisst", false),
+            (&["3000"][..], "3000", true),
         ] {
             let mut ports = reading_of(vec![holder(3000, 4242, "node")]);
-            let asked = std::cell::Cell::new(false);
+            let asked = std::cell::Cell::new(0);
             let tip = parse_error_tip_here(
                 &names(args),
                 ErrorKind::InvalidSubcommand,
                 Some(unknown),
                 &mut ports,
                 |_| {
-                    asked.set(true);
+                    asked.set(asked.get() + 1);
                     true
                 },
             );
+            if !reads {
+                assert_eq!(
+                    tip,
+                    parse_error_tip(&names(args), ErrorKind::InvalidSubcommand, Some(unknown)),
+                    "{args:?}"
+                );
+            }
             assert_eq!(
-                tip,
-                parse_error_tip(&names(args), ErrorKind::InvalidSubcommand, Some(unknown)),
-                "{args:?}"
+                ports.reads(),
+                usize::from(reads),
+                "{args:?}: port table reads"
             );
-            assert_eq!(ports.reads(), 0, "{args:?} read the port table");
-            assert!(!asked.get(), "{args:?} looked up a PID");
+            assert_eq!(asked.get(), usize::from(reads), "{args:?}: PID lookups");
         }
     }
 

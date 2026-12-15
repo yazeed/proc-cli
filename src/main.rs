@@ -169,13 +169,15 @@ fn run() -> u8 {
             // real typo. A word the table claims but can't read (`who am i`)
             // is `Some("")`: no tip, and no distance tip either. A number that
             // can be a port or a PID (`proc 3000`) names only the reading this
-            // machine has; proc itself is not a process the user meant
+            // machine has; proc itself is not a process the user meant. The PID
+            // is looked up as a target is (zombies included on macOS), so the
+            // tip never names a PID `proc on` can't find
             let tip = parse_error_tip_here(
                 &args,
                 e.kind(),
                 unknown.as_deref(),
                 &mut PortReading::lazy(),
-                |pid| pid != std::process::id() && !Process::find_by_pids(&[pid]).is_empty(),
+                |pid| pid != std::process::id() && matches!(Process::find_by_pid(pid), Ok(Some(_))),
             )
             .or_else(|| {
                 (!suggestion.is_empty())
