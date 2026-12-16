@@ -8,7 +8,7 @@ Find what's on a port, why it's there, and stop it, in one command you'd guess o
 brew install yazeed/proc/proc
 ```
 
-Also on [Scoop, apt, dnf, npm, PyPI, cargo, Nix, Docker, and as .deb and .rpm files](#install).
+Also on [winget, Scoop, apt, dnf, npm, PyPI, cargo, Nix, Docker, and as .deb and .rpm files](#install).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/yazeed/proc-cli/main/demo.gif" alt="proc-cli demo: npm run dev fails because port 3000 is taken; proc on, why and free find the old tmux session holding it and free the port; proc orphans finds and cleans up leftover processes" width="800" />
@@ -67,7 +67,8 @@ proc free :3000 --yes             # a port target: no question
 | System | Command | Updates |
 |--------|---------|---------|
 | macOS | `brew install yazeed/proc/proc` | `brew upgrade` |
-| Windows | `scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc && scoop install proc` | `scoop update proc` |
+| Windows (winget) | `winget install yazeed.proc-cli` | `winget upgrade yazeed.proc-cli`; each release reaches it once winget's moderators merge it |
+| Windows (Scoop) | `scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc && scoop install proc` | `scoop update proc` |
 | Debian / Ubuntu | [proc-cli's apt repository](https://proc-cli.com/apt/) | `apt upgrade`; every release lands there |
 | Ubuntu (22.04, 24.04, 26.04, 26.10) | `sudo add-apt-repository ppa:yazeedaloyoun/proc-cli && sudo apt install proc-cli` | `apt upgrade` |
 | Fedora / RHEL, AlmaLinux, Rocky / Amazon Linux 2023 | `sudo dnf copr enable yazeed/proc-cli && sudo dnf install proc-cli` | `dnf upgrade`; every release builds there |

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **proc-cli is on winget: `winget install yazeed.proc-cli`.** winget's moderators merged the first version, microsoft/winget-pkgs#469298, on 2026-12-15 at 2.5.0, and the release's "Update winget" job now opens each new version's pull request (2.6.0's is microsoft/winget-pkgs#507769), which reaches winget once a moderator merges it. The README, the install page, the FAQ, the home page, the npm and PyPI pages and the blog posts' install lines name it beside Scoop, `scripts/check-channels.sh` reads the newest version in winget-pkgs rather than the first pull request's title, and RELEASE.md and the ROADMAP no longer describe it as waiting. Nothing changed in proc
+
 ## [2.6.0] - 2026-12-15
 
 ### Added

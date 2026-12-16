@@ -170,15 +170,14 @@ Not planned: Solaris (no sysinfo support, few users and a closed source base), C
 
 ### More ways to install
 
-Each of these puts proc-cli one command away for people who don't use the channels proc-cli has today. nixpkgs is decided (see "Nix as an official install method: the nixpkgs package" above: `nix run nixpkgs#proc-cli` once merged). PyPI shipped in 2.3.0 (see the CHANGELOG). The rest, in this order:
+Each of these puts proc-cli one command away for people who don't use the channels proc-cli has today. nixpkgs is decided (see "Nix as an official install method: the nixpkgs package" above: `nix run nixpkgs#proc-cli` once merged). PyPI shipped in 2.3.0 and winget on 2026-12-15 (see the CHANGELOG). The rest, in this order:
 
-1. **winget**, the package manager that ships with Windows (`winget install yazeed.proc-cli`). The first version is one hand-written pull request, microsoft/winget-pkgs#469298, which has passed winget's validation, install test and antivirus scan; after a moderator merges it, release.yml's "Update winget" job submits each release.
-2. **ARM64 binaries for the BSDs:** FreeBSD and NetBSD each have proc-cli in their own package system now (the FreeBSD port since 2026-12-11, pkgsrc since 2026-11-04), but the release binaries that `install.sh`, npm and cargo-binstall download are x86_64 only. ARM64 ones would build like the x86_64 ones, natively in an ARM64 VM (vmactions takes an `arch`; untried).
-3. **homebrew-core**, later: `brew install proc` with no tap, and Linuxbrew. A new formula needs 75 stars when someone else submits it, 225 when the repo's owner does (or 30 / 90 forks or watchers), and must build from source with a `livecheck`. The repo had 62 stars when this was written.
+1. **ARM64 binaries for the BSDs:** FreeBSD and NetBSD each have proc-cli in their own package system now (the FreeBSD port since 2026-12-11, pkgsrc since 2026-11-04), but the release binaries that `install.sh`, npm and cargo-binstall download are x86_64 only. ARM64 ones would build like the x86_64 ones, natively in an ARM64 VM (vmactions takes an `arch`; untried).
+2. **homebrew-core**, later: `brew install proc` with no tap, and Linuxbrew. A new formula needs 75 stars when someone else submits it, 225 when the repo's owner does (or 30 / 90 forks or watchers), and must build from source with a `livecheck`. The repo had 62 stars when this was written.
 
 **Official Debian, revisited once the repository passes 1,000 stars.** proc-cli's own signed apt repository (https://proc-cli.com/apt) already gives Debian and Ubuntu users every release the day it ships. Being in Debian's archive, so `apt install proc-cli` works with nothing added, costs more than it gives today: Debian builds proc-cli from its own packaged crates, not `Cargo.lock` (five of proc-cli's direct dependencies are at other versions there, so each release would need patches); a Debian Developer has to sponsor it through an intent-to-package bug and the new-package queue (weeks to months); and Debian stable then keeps one version for a year or more. At 1,000 stars, look again: whether someone in Debian's Rust team would sponsor or co-maintain it, and how far Debian's crate versions are from proc-cli's.
 
-**Feature test:** install, not a feature; it makes the common case (getting proc-cli) one command on each platform. **Open:** when winget's moderator takes the submission.
+**Feature test:** install, not a feature; it makes the common case (getting proc-cli) one command on each platform. **Open:** whether the BSD ARM64 builds work in vmactions' ARM64 VMs.
 
 ## Proposed changes to PHILOSOPHY.md
 

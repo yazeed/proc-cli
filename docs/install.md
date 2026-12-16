@@ -1,7 +1,7 @@
 ---
 layout: page
 title: Install
-description: "Install proc-cli on macOS, Linux, Windows, FreeBSD or NetBSD, with Homebrew, Scoop, apt, dnf, npm, cargo, pip and more. One binary, no dependencies."
+description: "Install proc-cli on macOS, Linux, Windows, FreeBSD or NetBSD, with Homebrew, winget, Scoop, apt, dnf, npm, cargo, pip and more. One binary, no dependencies."
 permalink: /install
 ---
 
@@ -26,6 +26,14 @@ curl -fsSL https://raw.githubusercontent.com/yazeed/proc-cli/main/install.sh | b
 Does not update itself. Run it again for a newer version.
 
 ## Windows
+
+**winget**, the package manager that comes with Windows 11 and current versions of Windows 10.
+
+```powershell
+winget install yazeed.proc-cli
+```
+
+Each release goes to winget as a pull request, and reaches you once winget's moderators merge it, so a new version can arrive later than on the other channels. Update with `winget upgrade yazeed.proc-cli`.
 
 **Scoop.**
 

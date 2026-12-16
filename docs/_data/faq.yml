@@ -97,7 +97,7 @@
 - q: How do I kill a process on a port on Windows?
   id: kill-port-windows
   a: |
-    proc-cli works on Windows too (`scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc` then `scoop install proc`, `npm install -g proc-cli`, `pip install proc-cli` or `cargo install proc-cli`), with the same command: `proc free :3000`. Without proc-cli, run `netstat -ano | findstr :3000` to get the PID in the last column, then `taskkill /PID <pid> /F`.
+    proc-cli works on Windows too (`winget install yazeed.proc-cli`, or `scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc` then `scoop install proc`, `npm install -g proc-cli`, `pip install proc-cli` or `cargo install proc-cli`), with the same command: `proc free :3000`. Without proc-cli, run `netstat -ano | findstr :3000` to get the PID in the last column, then `taskkill /PID <pid> /F`.
 
 - q: How do I list all open or listening ports?
   id: list-listening-ports
@@ -184,7 +184,7 @@
 - q: How do I install proc-cli, and does it update itself?
   id: install-update
   a: |
-    Use your system's package manager: Homebrew on macOS, Scoop on Windows, the [apt repository](apt/) or the Ubuntu PPA on Debian and Ubuntu, COPR on Fedora, RHEL and Amazon Linux, and the AUR on Arch. npm, cargo and pip (`pip install proc-cli`) work on any system. [Install](install) lists every channel, who maintains it and how it updates. proc-cli never updates itself: the package managers do (`brew upgrade`, `scoop update proc`, `apt upgrade`, `dnf upgrade`), and the install script, cargo and the release files take a new run or download for each version.
+    Use your system's package manager: Homebrew on macOS, winget or Scoop on Windows, the [apt repository](apt/) or the Ubuntu PPA on Debian and Ubuntu, COPR on Fedora, RHEL and Amazon Linux, and the AUR on Arch. npm, cargo and pip (`pip install proc-cli`) work on any system. [Install](install) lists every channel, who maintains it and how it updates. proc-cli never updates itself: the package managers do (`brew upgrade`, `winget upgrade yazeed.proc-cli`, `scoop update proc`, `apt upgrade`, `dnf upgrade`), and the install script, cargo and the release files take a new run or download for each version.
 
 - q: Is proc-cli free, and where does it run?
   id: about-proc

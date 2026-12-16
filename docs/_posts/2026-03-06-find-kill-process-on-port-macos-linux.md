@@ -546,4 +546,4 @@ npm install -g proc-cli
 cargo install proc-cli
 ```
 
-On Windows: `scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc` and `scoop install proc`. The [install page](/install) lists every other way: apt, dnf, pip, Nix, Docker and more.
+On Windows: `winget install yazeed.proc-cli`, or with Scoop, `scoop bucket add proc https://github.com/yazeed/scoop-bucket-proc` and `scoop install proc`. The [install page](/install) lists every other way: apt, dnf, pip, Nix, Docker and more.

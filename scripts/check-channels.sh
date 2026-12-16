@@ -37,7 +37,6 @@ page_site='https://proc-cli.com/install'
 page_aur='https://aur.archlinux.org/packages/proc-cli'
 page_aur_bin='https://aur.archlinux.org/packages/proc-cli-bin'
 page_nixpkgs='https://search.nixos.org/packages?channel=unstable&show=proc-cli&query=proc-cli'
-page_winget_pr='https://github.com/microsoft/winget-pkgs/pull/469298'
 page_winget='https://github.com/microsoft/winget-pkgs/tree/master/manifests/y/yazeed/proc-cli'
 page_freebsd_bug='https://bugs.freebsd.org/bugzilla/show_bug.cgi?id=300492'
 page_freebsd='https://www.freshports.org/sysutils/proc-cli/'
@@ -119,13 +118,11 @@ report outside "nixpkgs (unstable)" \
     "$(get https://raw.githubusercontent.com/NixOS/nixpkgs/nixpkgs-unstable/pkgs/by-name/pr/proc-cli/package.nix | sed -n 's/^  version = "\(.*\)";$/\1/p')" \
     "$page_nixpkgs" \
     "the update bot's pull request, merged by the maintainer, then the channel"
-# winget: the version folder once merged, the first pull request's title until then
-if [ "$(code "https://github.com/microsoft/winget-pkgs/tree/master/manifests/y/yazeed/proc-cli/$version")" = 200 ]; then
-    report outside winget "$version" "$page_winget"
-else
-    pr=$(get https://api.github.com/repos/microsoft/winget-pkgs/pulls/469298 | jq -r '.title | sub("^New package: yazeed.proc-cli version "; "")')
-    report outside winget "$pr in the pull request" "$page_winget_pr" "a moderator"
-fi
+# winget: the newest version folder in winget-pkgs (the first version was
+# merged on 2026-12-15); a release waits in its own pull request until a
+# moderator merges it
+newest=$(get https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/y/yazeed/proc-cli | jq -r '.[].name' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+report outside winget "$newest" "$page_winget" "a winget moderator to merge its pull request"
 # FreeBSD: the ports tree once committed, the bug's current patch until then
 if [ "$(code https://cgit.freebsd.org/ports/plain/sysutils/proc-cli/Makefile)" = 200 ]; then
     report outside "FreeBSD port" \
