@@ -90,7 +90,7 @@ proc-cli is one binary with nothing to install beside it. Use the package manage
 | Debian, Ubuntu | [proc-cli's apt repository](https://proc-cli.com/apt/), or on Ubuntu 22.04 to 26.10 the PPA: `sudo add-apt-repository ppa:yazeedaloyoun/proc-cli && sudo apt install proc-cli` |
 | Fedora, RHEL | `sudo dnf copr enable yazeed/proc-cli && sudo dnf install proc-cli` (also AlmaLinux, Rocky and Amazon Linux 2023) |
 | Arch Linux | `yay -S proc-cli-bin` (release binary) or `yay -S proc-cli` (from source); AUR, community-maintained |
-| FreeBSD | the ports tree's `sysutils/proc-cli` ([how](https://proc-cli.com/install#freebsd-and-netbsd)) |
+| FreeBSD | `pkg install proc-cli` on x86_64 from the `latest` package branch, or the port `sysutils/proc-cli` ([how](https://proc-cli.com/install#freebsd-and-netbsd)) |
 | NetBSD | pkgsrc's `sysutils/proc-cli` |
 | Nix, NixOS | `nix profile install nixpkgs#proc-cli`, or the flake at the release's tag: `nix profile install github:yazeed/proc-cli/v2.6.0` (Linux and Apple-silicon macOS; on an Intel Mac `v2.5.0`, the last it builds there) |
 | Any Linux, FreeBSD, NetBSD | `curl -fsSL https://raw.githubusercontent.com/yazeed/proc-cli/main/install.sh \| bash` (`sh` on the BSDs) |

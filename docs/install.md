@@ -131,7 +131,17 @@ Does not update itself. Run it again for a newer version. `cargo binstall proc-c
 
 **pkgsrc**: the package is `sysutils/proc-cli`, in pkgsrc since 2026-11-04. From a current pkgsrc tree: `cd /usr/pkgsrc/sysutils/proc-cli && make install`. The maintainer sends each release to pkgsrc, where a pkgsrc developer commits it.
 
-**FreeBSD port**: `sysutils/proc-cli`, in the ports tree since 2026-12-11. From a ports tree on the main branch: `cd /usr/ports/sysutils/proc-cli && make install clean` (install the `rust` package first, or the port builds Rust too). FreeBSD's build servers have not made the binary package yet; once they have, `pkg install proc-cli` works from the `latest` package branch, and from the default `quarterly` branch starting with 2027Q1. The maintainer sends each release to FreeBSD, where a ports committer commits it.
+**FreeBSD port and package**: `sysutils/proc-cli`, in the ports tree since 2026-12-11. On x86_64, FreeBSD's build servers make it a package in the `latest` package branch: `pkg install proc-cli`, updated with `pkg upgrade`. FreeBSD's default branch is `quarterly`, which gets it starting with 2027Q1; until then, switch pkg to `latest` as [the FreeBSD Handbook](https://docs.freebsd.org/en/books/handbook/ports/) shows. The repository is called `FreeBSD-ports` on FreeBSD 15 and `FreeBSD` on 14:
+
+```sh
+mkdir -p /usr/local/etc/pkg/repos
+# FreeBSD 15
+echo 'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/latest" }' >> /usr/local/etc/pkg/repos/FreeBSD.conf
+# FreeBSD 14
+echo 'FreeBSD: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/latest" }' >> /usr/local/etc/pkg/repos/FreeBSD.conf
+```
+
+A new version reaches the package once the build servers rebuild it, so it can trail the ports tree. On other CPUs (there is no aarch64 package yet), or for the newest version straight away, build the port from a ports tree on the main branch: `cd /usr/ports/sysutils/proc-cli && make install clean` (install the `rust` package first, or the port builds Rust too). The maintainer sends each release to FreeBSD, where a ports committer commits it.
 
 proc-cli reads ports with `sockstat` and open files with `fstat`, both in the base system, so it needs nothing else installed. Once a directory is deleted, the kernel forgets that it was a process's working directory, so `proc in` a deleted directory exits 4 here, where Linux and macOS still find the processes in it.
 

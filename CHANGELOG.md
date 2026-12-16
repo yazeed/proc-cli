@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The install page and the README say `pkg install proc-cli` works on FreeBSD.** They said FreeBSD's build servers had not made the package yet; on 2026-12-16 the `latest` package branch had it for FreeBSD 14 and 15 on x86_64 (at 2.5.0; 2.6.0, committed to the ports tree that day, follows once the build servers rebuild it). The install page shows how to switch pkg to `latest` until the default `quarterly` branch gets it in 2027Q1 (the repository is `FreeBSD-ports` on 15 and `FreeBSD` on 14), and keeps the port for other CPUs and for the newest version. Nothing changed in proc
 - **The skill page no longer says the skill passes all three security audits.** Snyk's audit of 2026-12-03 warns; the page now points to the audits and their current verdicts. Nothing changed in proc
 - **The release builds the FreeBSD binary within its time limit when FreeBSD's package mirror is slow.** In 2.6.0's dry run the mirror took 33 minutes for the rust package and "Build freebsd" took 41.5 of its 45 minutes. Its limit is now 90 minutes, as "Update the FreeBSD port" has for the same download. RELEASE.md step 6 also says what a job cancelled with "not acquired by Runner" means (GitHub had no runner for it; nothing ran) and that rerunning it is the fix. Nothing changed in proc
 
