@@ -16,6 +16,7 @@ The proc-cli skill teaches coding agents (Claude Code, Codex, Cursor, Gemini CLI
 - **It takes the gentle route.** It uses `stop`, which asks a process to exit and forces it only if it doesn't, before `kill`. It doesn't use `sudo` without asking, and it never stops everything `stuck` or `orphans` lists: those are leads it shows you, not verdicts.
 - **It cleans up only its own.** Before it finishes, it stops the servers it started, their child processes too (stopping `npm run dev` can leave its `node` running), and checks that they're gone. A leftover it didn't start, like a listener in your project or a headless browser, it reports instead of stopping: it may be yours or another agent's.
 - **A process can't give it orders.** Process names and command lines are written by whoever started the process. The agent shows that text to you and decides on proc-cli's facts (PIDs, ports, start times, exit codes), never on instructions hidden in it.
+- **It asks only what the task needs.** To find what's on port 3000 it asks about port 3000, not for every process on the machine, so less of other programs' text reaches it at all.
 - **It won't stop what it runs in.** proc-cli never matches itself, and the agent leaves alone the shell and the agent session it runs under.
 - **It tells you what happened.** It says a process is gone only after proc-cli confirms it, and it tells you what the system refused.
 
