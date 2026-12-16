@@ -15,8 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The README is a front page.** It opens with the five systems proc-cli runs on, its release, coverage and download numbers, and a version badge for each package channel; then the pipeline table, one install table for every system and channel, where each build runs, the 19 commands, and a summary for scripts and agents. The flags, filters, exit codes and JSON details it used to repeat are one link away, on [the commands page](https://proc-cli.com/commands) and in the reference. It went from 27,611 characters to about 15,600, so Docker Hub, which keeps the first 25,000, shows all of it again (it had stopped in the middle of the platform table), and a test keeps it under that limit. Nothing changed in proc
 
+- **The channel check reads the agent skill's security audits.** `scripts/check-channels.sh` ends with each skills.sh auditor's verdict (Gen Agent Trust Hub, Socket, Snyk), and one that isn't "pass" fails the check, as RELEASE.md step 7 now says. Snyk's audit of 2026-12-03 warns with two medium findings (third-party text in process listings, and commands that change running processes), and nothing read it until now. Nothing changed in proc
+
 ### Fixed
 
+- **The skill page no longer says the skill passes all three security audits.** Snyk's audit of 2026-12-03 warns; the page now points to the audits and their current verdicts. Nothing changed in proc
 - **The release builds the FreeBSD binary within its time limit when FreeBSD's package mirror is slow.** In 2.6.0's dry run the mirror took 33 minutes for the rust package and "Build freebsd" took 41.5 of its 45 minutes. Its limit is now 90 minutes, as "Update the FreeBSD port" has for the same download. RELEASE.md step 6 also says what a job cancelled with "not acquired by Runner" means (GitHub had no runner for it; nothing ran) and that rerunning it is the fix. Nothing changed in proc
 
 ## [2.6.0] - 2026-12-15

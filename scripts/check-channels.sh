@@ -10,8 +10,10 @@
 # VERSION, and any that doesn't makes the exit status 1. An "outside" channel
 # waits on someone else (a reviewer, a committer, a community maintainer, an
 # update bot): it is listed as "waiting" until it catches up, which doesn't
-# fail the check. Reads public pages and APIs only, with curl and jq; nothing
-# is written. RELEASE.md step 7 runs it.
+# fail the check. Last come skills.sh's security audits of the agent skill: a
+# verdict other than "pass" is WARN and makes the exit status 1 too. Reads
+# public pages and APIs only, with curl and jq; nothing is written. RELEASE.md
+# step 7 runs it.
 set -u
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -147,5 +149,33 @@ else
 fi
 report outside skills.sh "$skill" "$page_skill" \
     "a refresh (install it again the next day, RELEASE.md step 7)"
+
+# skills.sh's security audits of the skill (Gen Agent Trust Hub, Socket, Snyk,
+# and any partner it adds), each with its verdict and date. They run on
+# skills.sh's schedule, not at each refresh, so a verdict can change between
+# releases: anything but "pass" is WARN and fails the check, to be read on its
+# page (2.6.0 shipped with Snyk's warning of 2026-12-03 unread)
+audits=$(get https://skills.sh/api/v1/skills/audit/yazeed/proc-cli/proc-cli |
+    jq -r '.audits[] | [.provider, .status, (.riskLevel // "-"), (.auditedAt[0:10]), .slug] | @tsv')
+if [ -z "$audits" ]; then
+    printf '%-8s %-24s %-44s %s\n' WARN "skills.sh audits" "(could not read)" "$page_skill"
+    failed=1
+fi
+tab=$(printf '\t')
+while IFS=$tab read -r provider verdict risk audited slug; do
+    [ -n "$provider" ] || continue
+    # an empty field would merge with the next when read, so jq writes "-"
+    [ "$risk" = - ] && risk=
+    if [ "$verdict" = pass ]; then
+        status=ok
+    else
+        status=WARN
+        failed=1
+    fi
+    printf '%-8s %-24s %-44s %s\n' "$status" "audit: $provider" \
+        "$verdict${risk:+ ($risk)}, $audited" "$page_skill/security/$slug"
+done <<EOF
+$audits
+EOF
 
 exit "$failed"

@@ -345,6 +345,7 @@ Also verify:
 - [ ] `proc manpage` — Includes new commands; `man proc-<command>` opens on the channels that install the pages
 - [ ] `proc completions bash` — Includes new commands
 - [ ] skills.sh is current: the check above prints `current` (the page at https://www.skills.sh/yazeed/proc-cli/proc-cli is cached for up to 5 minutes). If it's stale, run the install again the next day. If that doesn't help either, ask for a refresh with an issue on [vercel-labs/skills](https://github.com/vercel-labs/skills/issues), which runs skills.sh; many such requests there are unanswered. Agents installing the skill are unaffected either way: `skills add` reads the current SKILL.md from GitHub
+- [ ] The skill's security audits pass: `scripts/check-channels.sh` ends with one `audit:` line per auditor on skills.sh (Gen Agent Trust Hub, Socket, Snyk), from https://skills.sh/api/v1/skills/audit/yazeed/proc-cli/proc-cli. They run on skills.sh's schedule, not at each release, so a verdict can change between releases. A `WARN` line fails the check: read the findings on its page, then fix the skill or tell the maintainer why a finding stays, before the release counts as done
 
 ### Publish the release post
 
