@@ -13,8 +13,11 @@
 //!   command once, and the README's tables and docs.rs group them the same way
 //! - the agent reference's "Commands and flags" section names every flag, with
 //!   its short form on the same line, and every accepted value
-//! - the reference, the agent skill, the commands page, the README and docs.rs
-//!   give every exit code and every `reason`
+//! - the reference, the agent skill, the commands page and docs.rs give every
+//!   exit code and every `reason`
+//! - the README is the front page: it names every command, in the same groups,
+//!   and links to the commands page and the reference for every flag, exit code
+//!   and `reason` (Docker Hub, which shows it, keeps 25,000 characters)
 //! - the proc version the agent skill asks for is no older than the release
 //!   that brought each flag it uses
 //! - the packages that list every file they install (pkgsrc, FreeBSD) list
@@ -333,10 +336,9 @@ fn every_accepted_value_is_on_the_command_page_and_in_the_reference() {
 }
 
 #[test]
-fn every_flag_is_in_the_reference_and_the_readme() {
+fn every_flag_is_in_the_reference() {
     let reference = read("skills/proc-cli/reference.md");
     let flags_section = section(&reference, "## Commands and flags");
-    let readme = read("README.md");
     let mut misses = Vec::new();
     for cmd in commands() {
         for (long, _) in flags(&cmd) {
@@ -345,9 +347,6 @@ fn every_flag_is_in_the_reference_and_the_readme() {
                     "reference.md, Commands and flags: {long} ({})",
                     cmd.get_name()
                 ));
-            }
-            if !has_word(&readme, &long) {
-                misses.push(format!("README.md: {long} ({})", cmd.get_name()));
             }
         }
     }
@@ -400,7 +399,6 @@ fn every_exit_code_and_reason_is_explained() {
         "skills/proc-cli/reference.md",
         "skills/proc-cli/SKILL.md",
         "docs/commands/index.md",
-        "README.md",
         "src/lib.rs",
     ] {
         let text = read(file);
@@ -421,6 +419,31 @@ fn every_exit_code_and_reason_is_explained() {
         }
     }
     assert_none_missing(misses);
+}
+
+/// The README is also the Docker Hub page, which keeps its first 25,000
+/// characters and drops the rest (2.6.0's README was 27,611 and lost its last
+/// sections there). It stays a front page: the flags, exit codes and reasons it
+/// leaves out are one link away, on the commands page and in the reference
+#[test]
+fn the_readme_fits_docker_hub_and_links_to_the_full_docs() {
+    let readme = read("README.md");
+    let chars = readme.chars().count();
+    assert!(
+        chars <= 25_000,
+        "README.md is {chars} characters; Docker Hub keeps 25,000"
+    );
+    for link in [
+        "https://proc-cli.com/commands",
+        "https://proc-cli.com/commands#exit-codes",
+        "https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md",
+        "https://proc-cli.com/install",
+    ] {
+        assert!(
+            readme.contains(&format!("({link})")) || readme.contains(&format!("\"{link}\"")),
+            "README.md links to {link}"
+        );
+    }
 }
 
 /// The README's Nix row installs the release the rest of it describes: a

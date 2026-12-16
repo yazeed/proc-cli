@@ -222,7 +222,7 @@ To find them, search for what the change makes untrue (the old flag, message, ex
 
 ## Documentation Files
 
-- `README.md` — Main documentation, installation, examples, shell completions, man page
+- `README.md` — The front page (also on Docker Hub, which keeps 25,000 characters): what proc-cli does, where it runs, how to install it, the commands, and links to the full docs on proc-cli.com
 - `CHANGELOG.md` — Keep a Changelog format, update with each release
 - `RELEASE.md` — Release checklist and publishing process
 - `ROADMAP.md` — The future only: candidate ideas, none promised until vetted against PHILOSOPHY.md. Update it with every change that adds, finishes or rethinks planned work; shipped items leave it (the CHANGELOG is the history)
