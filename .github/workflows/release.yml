@@ -318,10 +318,13 @@ jobs:
   # FreeBSD and NetBSD build natively in their own VMs (scripts/bsd-build.sh:
   # cross's images lack libraries proc links). Each binary must print the
   # tag's version and read the port table there before anything is published.
-  # The target directory stays outside the workspace, which is copied back
+  # The target directory stays outside the workspace, which is copied back.
+  # 90 minutes, as update-freebsd has for the same rust download: in 2.6.0's
+  # dry run FreeBSD's package mirror took 33 minutes for it and the job 41.5
+  # of the 45 it had
   build-bsd:
     name: Build ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     runs-on: ubuntu-latest
     strategy:
       matrix:

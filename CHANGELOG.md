@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **proc-cli is on winget: `winget install yazeed.proc-cli`.** winget's moderators merged the first version, microsoft/winget-pkgs#469298, on 2026-12-15 at 2.5.0, and the release's "Update winget" job now opens each new version's pull request (2.6.0's is microsoft/winget-pkgs#507769), which reaches winget once a moderator merges it. The README, the install page, the FAQ, the home page, the npm and PyPI pages and the blog posts' install lines name it beside Scoop, `scripts/check-channels.sh` reads the newest version in winget-pkgs rather than the first pull request's title, and RELEASE.md and the ROADMAP no longer describe it as waiting. Nothing changed in proc
 
+### Fixed
+
+- **The release builds the FreeBSD binary within its time limit when FreeBSD's package mirror is slow.** In 2.6.0's dry run the mirror took 33 minutes for the rust package and "Build freebsd" took 41.5 of its 45 minutes. Its limit is now 90 minutes, as "Update the FreeBSD port" has for the same download. RELEASE.md step 6 also says what a job cancelled with "not acquired by Runner" means (GitHub had no runner for it; nothing ran) and that rerunning it is the fix. Nothing changed in proc
+
 ## [2.6.0] - 2026-12-15
 
 ### Added
