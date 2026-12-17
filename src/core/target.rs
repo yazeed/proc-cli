@@ -307,11 +307,12 @@ impl Resolved {
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
-    /// Whether nothing was found and every target simply matched nothing (no
-    /// port proc can't see, nothing left out): then the error for it says all
-    /// the warning would, and a command prints only the error
-    pub fn only_not_found(&self) -> bool {
-        self.processes.is_empty() && self.unseen.is_empty() && self.left_out.is_empty()
+    /// Whether nothing was found and the error for it ([`nothing_resolved`])
+    /// says all the warning would: every target matched nothing or only
+    /// processes proc runs under, and no port is one proc can't see (that
+    /// error names the port alone). Then a command prints only the error
+    pub fn the_error_says_it_all(&self) -> bool {
+        self.processes.is_empty() && self.unseen.is_empty()
     }
 
     /// The line for the processes proc runs under that a name matched and that
@@ -387,15 +388,38 @@ pub fn nothing_resolved(
     };
     // the targets that matched them, each once, as typed: `kill zsh ghost`
     // says what zsh matched, not what "zsh ghost" did
-    let mut targets: Vec<&str> = Vec::new();
+    let mut matched: Vec<&str> = Vec::new();
     for (target, _) in left_out {
-        if !targets.contains(&target.as_str()) {
-            targets.push(target);
+        if !matched.contains(&target.as_str()) {
+            matched.push(target);
         }
     }
-    ProcError::AncestorsOnly {
-        name: targets.join(" "),
+    let left = ProcError::AncestorsOnly {
+        name: matched.join(" "),
         ancestors: resolved.left_out_ancestors(),
+    };
+    // the targets that matched nothing at all are said too, under it, with
+    // their hints and command-line counts, and the JSON lists every target
+    let all = flatten_targets(targets);
+    let missing: Vec<String> = all
+        .iter()
+        .filter(|t| !matched.contains(&t.as_str()))
+        .cloned()
+        .collect();
+    if missing.is_empty() {
+        return left;
+    }
+    ProcError::NoneFound {
+        error: Box::new(ProcError::LeftOutBesideMissing {
+            left_out: Box::new(left),
+            missing: Box::new(ProcError::NoneFound {
+                error: Box::new(not_found_error(&missing, hints)),
+                not_found: missing,
+                command_line: command_line.to_vec(),
+            }),
+        }),
+        not_found: all,
+        command_line: Vec::new(),
     }
 }
 
@@ -1042,13 +1066,42 @@ mod tests {
     }
 
     #[test]
-    fn the_left_out_error_quotes_only_the_targets_that_matched_them() {
-        // `kill zsh ghost`: ghost matched nothing, zsh only the shell
+    fn a_left_out_target_beside_a_missing_one_says_both() {
+        // `kill zsh ghost`: zsh matched only the shell, ghost matched nothing.
+        // The left-out line quotes only zsh, the not-found line only ghost;
+        // the JSON lists both targets in not_found and the shell in left_out
         let left_out = vec![("zsh".to_string(), zsh(81340))];
-        assert!(matches!(
-            nothing_resolved(&typed(&["zsh", "ghost"]), &[], &left_out, &[], &[]),
-            ProcError::AncestorsOnly { ref name, .. } if name == "zsh"
-        ));
+        let error = nothing_resolved(&typed(&["zsh", "ghost"]), &[], &left_out, &[], &[]);
+        assert_eq!(
+            error.to_string(),
+            "zsh (PID 81340) matches 'zsh', but proc runs under it, so it's left out\n\
+             No process found matching 'ghost'\n  Try: proc list to list all processes"
+        );
+        assert_eq!(error.not_found(), Some(&typed(&["zsh", "ghost"])[..]));
+        assert_eq!(error.left_out(), Some(&[zsh(81340)][..]));
+        assert_eq!(error.reason(), Some("ruled_out"));
+        assert_eq!(
+            crate::error::ExitCode::from(&error),
+            crate::error::ExitCode::NotFound
+        );
+        // a missing target's hint and command-line count stay with it
+        let hinted = nothing_resolved(
+            &typed(&["zsh", "4999"]),
+            &[],
+            &left_out,
+            &[],
+            &["4999 is a PID to proc; port 4999 is :4999".to_string()],
+        );
+        assert!(
+            hinted
+                .to_string()
+                .contains("No process found matching '4999'\n  4999 is a PID to proc"),
+            "{hinted}"
+        );
+    }
+
+    #[test]
+    fn the_left_out_error_quotes_only_the_targets_that_matched_them() {
         // two targets that each matched only the shell
         let both = vec![
             ("zsh".to_string(), zsh(81340)),

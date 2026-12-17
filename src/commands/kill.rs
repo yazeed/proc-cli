@@ -115,7 +115,7 @@ impl KillCommand {
 
         // Warn about targets that weren't found; when nothing was found at
         // all, the error says it instead
-        if !resolved.only_not_found() {
+        if !resolved.the_error_says_it_all() {
             if let Some(warning) = resolved.warning() {
                 printer.warning(&warning);
             }

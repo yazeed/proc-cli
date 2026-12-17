@@ -48,6 +48,10 @@ Something listens on the port, but another user owns it (root's nginx, for examp
 
 On FreeBSD and NetBSD set to hide other users' sockets, a port another user holds is invisible, so proc-cli can't say whether it is free. `sudo` sees every socket.
 
+#### `proc can't see which processes have files open: this system shows them only to root (on FreeBSD, security.bsd.unprivileged_proc_debug=0, or a jail without allow.unprivileged_proc_debug)`
+
+`proc for` asks `fstat` which processes have the file open, and on a FreeBSD or NetBSD system set to show open files only to root, `fstat` sees no process but itself for anyone else, not even your own processes. proc-cli can't tell whether something holds the file, so it says so rather than reporting that nothing does. `sudo` sees them.
+
 #### `Permission denied for PID 42`
 
 The system refused proc-cli a read it needed (the PID reads `0` when the refusal wasn't about one process). Run the command with `sudo` only once you've checked the process is one you mean to touch.

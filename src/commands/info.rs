@@ -95,7 +95,7 @@ impl InfoCommand {
         let warning = resolved.warning();
         let note = resolved.note();
         let left_out_json = resolved.left_out_ancestors();
-        let only_not_found = resolved.only_not_found();
+        let the_error_says_it_all = resolved.the_error_says_it_all();
         let Resolved {
             processes: mut found,
             not_found,
@@ -167,7 +167,7 @@ impl InfoCommand {
             }
 
             // when nothing was found at all, the error says it instead
-            if let Some(warning) = warning.filter(|_| !only_not_found) {
+            if let Some(warning) = warning.filter(|_| !the_error_says_it_all) {
                 printer.warning(&warning);
             }
             if let Some(note) = note {
@@ -178,7 +178,7 @@ impl InfoCommand {
         if found.is_empty() {
             // as every other command says it: the targets, and the names among
             // them that are in command lines
-            if only_not_found && !self.json {
+            if the_error_says_it_all && !self.json {
                 return Err(nothing);
             }
             let message = match &nothing {

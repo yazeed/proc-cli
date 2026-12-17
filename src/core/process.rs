@@ -329,14 +329,8 @@ fn open_file_pids_with(program: &str, path: &std::path::Path) -> Result<Vec<u32>
     // -t = terse (PIDs only); fstat has no such option
     #[cfg(not(any(target_os = "freebsd", target_os = "netbsd")))]
     command.arg("-t");
-    let output = crate::ui::interrupt::unblocked_in_child(&mut command)
-        .arg(&*path.to_string_lossy())
-        .output()
-        .map_err(|e| {
-            ProcError::NotSupported(format!(
-                "proc reads open files with {program}, which could not be run ({e})"
-            ))
-        })?;
+    crate::ui::interrupt::unblocked_in_child(&mut command).arg(&*path.to_string_lossy());
+    let (output, lister) = run_lister(&mut command, program)?;
 
     if !output.status.success() {
         return Ok(vec![]); // No processes have file open
@@ -344,10 +338,73 @@ fn open_file_pids_with(program: &str, path: &std::path::Path) -> Result<Vec<u32>
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
-    let pids = fstat_pids(&stdout);
+    let pids = fstat_pids_seen(program, &stdout, lister)?;
     #[cfg(not(any(target_os = "freebsd", target_os = "netbsd")))]
-    let pids = lsof_pids(&stdout);
+    let pids = {
+        let mut pids = lsof_pids(&stdout);
+        pids.retain(|&pid| pid != lister);
+        pids
+    };
     Ok(pids)
+}
+
+/// Runs `command`, the program (`program`) that lists open files, with no
+/// input, and returns its output and its PID: the program is never a holder,
+/// though run from the directory asked about it lists itself as one. A
+/// program that can't be started is an error naming it
+#[cfg(all(unix, any(not(target_os = "linux"), test)))]
+fn run_lister(
+    command: &mut std::process::Command,
+    program: &str,
+) -> Result<(std::process::Output, u32)> {
+    use std::process::Stdio;
+    let not_run = |e: std::io::Error| {
+        ProcError::NotSupported(format!(
+            "proc reads open files with {program}, which could not be run ({e})"
+        ))
+    };
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(not_run)?;
+    let lister = child.id();
+    let output = child.wait_with_output().map_err(not_run)?;
+    Ok((output, lister))
+}
+
+/// The PIDs in `fstat`'s output (`stdout`, from `program`, whose own PID was
+/// `lister`), or `OpenFilesHidden` when it lists none and `program` can't see
+/// proc's own open files either. A system that shows processes' open files
+/// only to root (FreeBSD's `security.bsd.unprivileged_proc_debug=0`, a jail
+/// without `allow.unprivileged_proc_debug`) lets a non-root `fstat` see only
+/// itself, and exit 0: its own PID (it works in the directory asked about) or
+/// nothing would otherwise read as "nothing holds it"
+#[cfg(any(target_os = "freebsd", target_os = "netbsd", all(unix, test)))]
+fn fstat_pids_seen(program: &str, stdout: &str, lister: u32) -> Result<Vec<u32>> {
+    let mut pids = fstat_pids(stdout);
+    pids.retain(|&pid| pid != lister);
+    if pids.is_empty() && !fstat_sees_own_files(program) {
+        return Err(ProcError::OpenFilesHidden);
+    }
+    Ok(pids)
+}
+
+/// Whether `program` (`fstat`) lists any of proc's own open files: proc always
+/// has some (its executable, working directory and root), so none means the
+/// system hides them. A `program` that can't be run here counts as seeing
+/// them, since the call before this one ran it
+#[cfg(any(target_os = "freebsd", target_os = "netbsd", all(unix, test)))]
+fn fstat_sees_own_files(program: &str) -> bool {
+    let mut command = std::process::Command::new(program);
+    crate::ui::interrupt::unblocked_in_child(&mut command)
+        .arg("-p")
+        .arg(std::process::id().to_string())
+        .output()
+        .map_or(true, |output| {
+            !fstat_pids(&String::from_utf8_lossy(&output.stdout)).is_empty()
+        })
 }
 
 /// The PIDs whose entry under `proc_root` (`/proc`) shows `path` in use the
@@ -496,16 +553,15 @@ fn fstat_filesystem_pids(dir: &std::path::Path) -> Result<Vec<u32>> {
         )));
     }
     let mut command = Command::new(OPEN_FILE_PROGRAM);
-    let output = crate::ui::interrupt::unblocked_in_child(&mut command)
+    crate::ui::interrupt::unblocked_in_child(&mut command)
         .arg("-f")
-        .arg(dir)
-        .output()
-        .map_err(|e| {
-            ProcError::NotSupported(format!(
-                "proc reads open files with {OPEN_FILE_PROGRAM}, which could not be run ({e})"
-            ))
-        })?;
-    Ok(fstat_pids(&String::from_utf8_lossy(&output.stdout)))
+        .arg(dir);
+    let (output, lister) = run_lister(&mut command, OPEN_FILE_PROGRAM)?;
+    fstat_pids_seen(
+        OPEN_FILE_PROGRAM,
+        &String::from_utf8_lossy(&output.stdout),
+        lister,
+    )
 }
 
 /// Whether `path` is a mount point: the root, or a directory on another
@@ -3885,6 +3941,84 @@ mod tests {
             matches!(&found, Err(ProcError::NotSupported(why)) if why.contains("proc-no-such-lsof")),
             "{found:?}"
         );
+    }
+
+    /// A stand-in for `fstat` at a path in `dir`: the shell script `body`
+    #[cfg(unix)]
+    fn fake_fstat(dir: &std::path::Path, body: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("fstat");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    // Where open files are shown only to root, a non-root fstat sees itself
+    // alone: run from the directory asked about, it lists its own PID as the
+    // holder (FreeBSD 15.1, security.bsd.unprivileged_proc_debug=0). That PID
+    // is never an answer, and with it left out the list is empty, so the
+    // check for hidden files runs
+    #[cfg(unix)]
+    #[test]
+    fn fstat_never_counts_itself_as_a_holder() {
+        let dir = tempfile::tempdir().unwrap();
+        let header = "USER     CMD          PID   FD MOUNT      INUM MODE         SZ|DV R/W NAME";
+        let itself = format!("{header}\ntester   fstat       2322   wd /            18 drwxrwxrwt     512  r  /tmp\n");
+        let blind = fake_fstat(dir.path(), &format!("echo '{header}'"));
+        let found = fstat_pids_seen(&blind, &itself, 2322);
+        assert!(
+            matches!(found, Err(ProcError::OpenFilesHidden)),
+            "{found:?}"
+        );
+
+        // an fstat that sees proc's own files: fstat alone holds it, so nothing does
+        let sees = fake_fstat(
+            dir.path(),
+            &format!("echo '{header}'\necho \"dev      proc         $2   wd /           2 drwxr-xr-x     512  r\""),
+        );
+        let found = fstat_pids_seen(&sees, &itself, 2322);
+        assert!(matches!(&found, Ok(pids) if pids.is_empty()), "{found:?}");
+
+        // a real holder beside fstat is the answer, and fstat isn't
+        let both = format!(
+            "{itself}dev      sleep        500   wd /            18 drwxrwxrwt     512  r  /tmp\n"
+        );
+        let found = fstat_pids_seen(&blind, &both, 2322);
+        assert!(matches!(&found, Ok(pids) if pids == &[500]), "{found:?}");
+    }
+
+    // A system that shows open files only to root gives a non-root fstat an
+    // empty list and exit 0 (FreeBSD with security.bsd.unprivileged_proc_debug=0,
+    // a ports build's `make test` found it): that is "proc can't see", not
+    // "nobody holds it"
+    #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
+    #[test]
+    fn an_fstat_that_sees_none_of_procs_own_files_is_hidden_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let header =
+            "echo 'USER     CMD          PID   FD MOUNT      INUM MODE         SZ|DV R/W NAME'";
+        // it lists only itself, by its real PID, as FreeBSD's fstat does there
+        let blind = fake_fstat(
+            dir.path(),
+            &format!(
+                "{header}\n[ \"$1\" = -p ] || echo \"dev      fstat        $$   wd /            18 drwxrwxrwt     512  r  /tmp\""
+            ),
+        );
+        let found = open_file_pids_with(&blind, dir.path());
+        assert!(
+            matches!(found, Err(ProcError::OpenFilesHidden)),
+            "{found:?}"
+        );
+
+        // one that sees proc's own files: nothing holds the path, and it says so
+        let sees = fake_fstat(
+            dir.path(),
+            &format!(
+                "{header}\n[ \"$1\" = -p ] && echo \"dev      proc         $2   wd /           2 drwxr-xr-x     512  r\"\nexit 0"
+            ),
+        );
+        let found = open_file_pids_with(&sees, dir.path());
+        assert!(matches!(&found, Ok(pids) if pids.is_empty()), "{found:?}");
     }
 
     /// A fake `/proc`: PID entries with the links and maps a holder has

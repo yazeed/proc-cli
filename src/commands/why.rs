@@ -86,6 +86,12 @@ impl WhyCommand {
         // `--cmd`) or kept, marked
         let mut left_out: Vec<Ancestor> = Vec::new();
         let mut included: Vec<Process> = Vec::new();
+        // For the error when nothing was found: each target that matched only
+        // processes proc runs under, with what it matched, and each port proc
+        // can't see, so the JSON names every target the way the other
+        // commands' does
+        let mut matched_only_ancestors: Vec<(String, Ancestor)> = Vec::new();
+        let mut unseen: Vec<(String, crate::core::UnseenPort)> = Vec::new();
         // The socket tables, read once for every port target, every process
         // shown in the JSON and the cards: a port target needs them first, a
         // PID or a name reads them while the cards wait for the CPU. `None`
@@ -128,8 +134,14 @@ impl WhyCommand {
                     lookup.processes
                 }
                 Err((error, mut warning)) => {
-                    if let ProcError::AncestorsOnly { ref ancestors, .. } = error {
-                        left_out.extend(ancestors.iter().cloned());
+                    match error {
+                        ProcError::AncestorsOnly { ref ancestors, .. } => {
+                            left_out.extend(ancestors.iter().cloned());
+                            matched_only_ancestors
+                                .extend(ancestors.iter().map(|a| (target_str.clone(), a.clone())));
+                        }
+                        ProcError::PortUnseen(port) => unseen.push((target_str.clone(), port)),
+                        _ => {}
                     }
                     // a port nobody holds says so in its own error
                     if !matches!(error, ProcError::PortNotFound(_)) {
@@ -239,6 +251,17 @@ impl WhyCommand {
                 error
             };
             if self.json {
+                // a target left out beside others that matched nothing: the
+                // error says both, and lists every target, as `kill` and `on` do
+                if !matched_only_ancestors.is_empty() {
+                    return Err(nothing_resolved(
+                        &self.target,
+                        &unseen,
+                        &matched_only_ancestors,
+                        &command_line,
+                        &hints,
+                    ));
+                }
                 return Err(error);
             }
             // said once, every target and the names in command lines, as

@@ -94,6 +94,18 @@ pub enum ProcError {
         ancestors: Vec<crate::core::Ancestor>,
     },
 
+    /// Some targets matched only processes proc runs under (`left_out`, an
+    /// [`ProcError::AncestorsOnly`]) and the others matched nothing
+    /// (`missing`): both messages, one under the other, so no target goes
+    /// unsaid. The reason, exit code and `left_out` are the left-out error's
+    #[error("{left_out}\n{missing}")]
+    LeftOutBesideMissing {
+        /// What the targets that matched only proc's ancestors matched
+        left_out: Box<ProcError>,
+        /// The error for the targets that matched nothing
+        missing: Box<ProcError>,
+    },
+
     /// No process is listening on the specified port
     #[error("No process listening on port {0}\n  Try: proc ports")]
     PortNotFound(u16),
@@ -103,6 +115,18 @@ pub enum ProcError {
     /// users' sockets. Root sees them
     #[error("{0}\n  Try: sudo proc <command>")]
     PortUnseen(crate::core::UnseenPort),
+
+    /// proc found no process with the file open, but it could not have seen
+    /// one: the program that lists open files (`fstat`) showed none of proc's
+    /// own, because this system shows processes' open files only to root.
+    /// FreeBSD does that with `security.bsd.unprivileged_proc_debug=0` or in a
+    /// jail without `allow.unprivileged_proc_debug`, where `fstat` still exits 0
+    #[error(
+        "proc can't see which processes have files open: this system shows them only to root \
+         (on FreeBSD, security.bsd.unprivileged_proc_debug=0, or a jail without \
+         allow.unprivileged_proc_debug)\n  Try: sudo proc <command>"
+    )]
+    OpenFilesHidden,
 
     /// Insufficient permissions to operate on the process
     #[error("Permission denied for PID {0}\n  Try: sudo proc <command>")]
@@ -342,9 +366,9 @@ impl ProcError {
             ProcError::FilteredOut { .. } | ProcError::AncestorsOnly { .. } => {
                 Some(REASON_RULED_OUT)
             }
-            ProcError::PermissionDenied(_) | ProcError::PortUnseen(_) => {
-                Some(REASON_PERMISSION_DENIED)
-            }
+            ProcError::PermissionDenied(_)
+            | ProcError::PortUnseen(_)
+            | ProcError::OpenFilesHidden => Some(REASON_PERMISSION_DENIED),
             ProcError::InvalidInput(_) => Some(REASON_INVALID_INPUT),
             ProcError::ConfirmationRequired { .. } => Some(REASON_NEEDS_CONFIRMATION),
             ProcError::NotSupported(_) => Some(REASON_NOT_SUPPORTED),
@@ -355,6 +379,7 @@ impl ProcError {
             ProcError::NoneFound { error, .. } | ProcError::WithHint { error, .. } => {
                 error.reason()
             }
+            ProcError::LeftOutBesideMissing { left_out, .. } => left_out.reason(),
             ProcError::Reported { .. } => None,
         }
     }
@@ -375,6 +400,10 @@ impl ProcError {
     pub fn left_out(&self) -> Option<&[crate::core::Ancestor]> {
         match self {
             ProcError::AncestorsOnly { ancestors, .. } => Some(ancestors),
+            ProcError::NoneFound { error, .. } | ProcError::WithHint { error, .. } => {
+                error.left_out()
+            }
+            ProcError::LeftOutBesideMissing { left_out, .. } => left_out.left_out(),
             _ => None,
         }
     }
@@ -458,7 +487,9 @@ impl From<&ProcError> for ExitCode {
             | ProcError::AncestorsOnly { .. }
             | ProcError::PortNotFound(_)
             | ProcError::ProcessGone(_) => ExitCode::NotFound,
-            ProcError::PermissionDenied(_) | ProcError::PortUnseen(_) => ExitCode::PermissionDenied,
+            ProcError::PermissionDenied(_)
+            | ProcError::PortUnseen(_)
+            | ProcError::OpenFilesHidden => ExitCode::PermissionDenied,
             ProcError::InvalidInput(_)
             | ProcError::NotSupported(_)
             | ProcError::ConfirmationRequired { .. } => ExitCode::InvalidInput,
@@ -466,6 +497,7 @@ impl From<&ProcError> for ExitCode {
             ProcError::NoneFound { error, .. } | ProcError::WithHint { error, .. } => {
                 ExitCode::from(error.as_ref())
             }
+            ProcError::LeftOutBesideMissing { left_out, .. } => ExitCode::from(left_out.as_ref()),
             _ => ExitCode::GeneralError,
         }
     }
@@ -573,6 +605,12 @@ mod tests {
                     why: crate::core::Unseen::Hidden("security.bsd.see_other_uids=0"),
                 }),
                 "proc can't tell whether port 22 is in use: this system hides other users' sockets (security.bsd.see_other_uids=0)\n  Try: sudo proc <command>",
+                3,
+                Some("permission_denied"),
+            ),
+            (
+                ProcError::OpenFilesHidden,
+                "proc can't see which processes have files open: this system shows them only to root (on FreeBSD, security.bsd.unprivileged_proc_debug=0, or a jail without allow.unprivileged_proc_debug)\n  Try: sudo proc <command>",
                 3,
                 Some("permission_denied"),
             ),

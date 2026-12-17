@@ -8,6 +8,7 @@
 #![cfg(unix)]
 
 mod built;
+mod skip;
 
 use assert_cmd::cargo::CommandCargoExt;
 use std::os::unix::process::CommandExt;
@@ -300,24 +301,29 @@ fn every_listing_marks_the_processes_proc_runs_under() {
     let dir = tempfile::tempdir().unwrap();
     let name = unique_name();
     // a full list: the shell is there, marked, and nothing chose it by name, so
-    // there is no note; a process proc doesn't run under has no `runs_proc`
+    // there is no note; a process proc doesn't run under (one the test starts:
+    // in a bare jail every other process is one of proc's ancestors) has no
+    // `runs_proc`
+    let other = Sleeper::start();
     let ran = from_inside_a_shell(&name, dir.path(), &["list", "--json"]);
     let doc = json(&ran.out);
     let shell = object_for(&doc, ran.shell).unwrap_or_else(|| panic!("{doc}"));
     assert_eq!(shell["runs_proc"], true, "{doc}");
-    let unmarked = doc["processes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p.get("runs_proc").is_none())
-        .count();
-    assert!(unmarked > 0, "{doc}");
+    let unmarked = object_for(&doc, other.0.id()).unwrap_or_else(|| panic!("{doc}"));
+    assert!(unmarked.get("runs_proc").is_none(), "{doc}");
     let ran = from_inside_a_shell(&name, dir.path(), &["list"]);
     assert!(!ran.out.contains("ℹ Includes"), "{}", ran.out);
 
-    // `for .`: the shell works in this directory
+    // `for .`: the shell works in this directory. A system that shows open
+    // files only to root (FreeBSD's security.bsd.unprivileged_proc_debug=0, as
+    // a ports build had) lets proc see no holder, and proc says so
     let ran = from_inside_a_shell(&name, dir.path(), &["for", ".", "--json"]);
     let doc = json(&ran.out);
+    if doc["reason"] == "permission_denied" {
+        assert_eq!(ran.code, 3, "{doc}");
+        skip::skipped("this system shows processes' open files only to root");
+        return;
+    }
     let shell = object_for(&doc, ran.shell).unwrap_or_else(|| panic!("{doc}"));
     assert_eq!(shell["runs_proc"], true, "{doc}");
 }
@@ -401,27 +407,77 @@ fn a_command_line_search_never_counts_procs_own_arguments() {
 fn several_targets_still_say_what_they_left_out() {
     let dir = tempfile::tempdir().unwrap();
     let name = unique_name();
-    // PID 1 is found; the name matched only the shell, left out with --cmd
+    // A process the test starts is found. Not PID 1: in a jail, and for a
+    // user who may not see root's processes (security.bsd.see_other_uids=0),
+    // there is none, which a FreeBSD ports build showed
+    let other = Sleeper::start();
+    let pid = other.pid();
+    // the name matched only the shell, left out with --cmd
     for args in [
-        vec!["why", &name, "1", "--cmd", "--json"],
-        vec!["on", &name, "1", "--cmd", "--json"],
-        vec!["info", &name, "1", "--cmd", "--json"],
+        vec!["why", &name, &pid, "--cmd", "--json"],
+        vec!["on", &name, &pid, "--cmd", "--json"],
+        vec!["info", &name, &pid, "--cmd", "--json"],
     ] {
         let ran = from_inside_a_shell(&name, dir.path(), &args);
         let doc = json(&ran.out);
         assert_eq!(ran.code, 0, "{args:?}: {doc}");
         assert_eq!(doc["left_out"][0]["pid"], ran.shell, "{args:?}: {doc}");
     }
-    // `kill <name> <nothing>`: the error quotes only the name that matched the shell
+    // `<name> <nothing>`: the left-out line quotes only the name that matched
+    // the shell, the target that matched nothing is said too, and the JSON
+    // lists both targets
     let ghost = format!("{name}ghost");
-    let ran = from_inside_a_shell(
-        &name,
-        dir.path(),
-        &["kill", &name, &ghost, "--dry-run", "--json"],
-    );
-    let doc = json(&ran.out);
-    let error = doc["error"].as_str().unwrap();
-    assert!(error.contains(&format!("matches '{name}',")), "{error}");
+    for args in [
+        vec!["why", &name, &ghost, "--cmd", "--json"],
+        vec!["on", &name, &ghost, "--cmd", "--json"],
+        vec!["kill", &name, &ghost, "--dry-run", "--json"],
+        vec!["stop", &name, &ghost, "--dry-run", "--json"],
+        vec!["info", &name, &ghost, "--cmd", "--json"],
+    ] {
+        let ran = from_inside_a_shell(&name, dir.path(), &args);
+        let doc = json(&ran.out);
+        assert_eq!(ran.code, 2, "{args:?}: {doc}");
+        assert_eq!(doc["reason"], "ruled_out", "{args:?}: {doc}");
+        assert_eq!(doc["left_out"][0]["pid"], ran.shell, "{args:?}: {doc}");
+        assert_eq!(
+            doc["not_found"],
+            serde_json::json!([&name, &ghost]),
+            "{args:?}: {doc}"
+        );
+        let error = doc["error"].as_str().unwrap();
+        assert!(error.contains(&ghost.to_string()), "{args:?}: {error}");
+        if args[0] != "info" {
+            assert!(
+                error.contains(&format!("matches '{name}',")),
+                "{args:?}: {error}"
+            );
+            assert!(
+                error.contains(&format!("No process found matching '{ghost}'")),
+                "{args:?}: {error}"
+            );
+        }
+    }
+}
+
+/// A `sleep` the test starts: a process every user and every jail can see.
+/// Killed and reaped on drop
+struct Sleeper(std::process::Child);
+
+impl Sleeper {
+    fn start() -> Self {
+        Sleeper(Command::new("sleep").arg("60").spawn().unwrap())
+    }
+
+    fn pid(&self) -> String {
+        self.0.id().to_string()
+    }
+}
+
+impl Drop for Sleeper {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 #[test]
