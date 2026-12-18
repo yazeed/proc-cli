@@ -116,6 +116,7 @@ Update version in ALL of these files:
 - [ ] `Cargo.toml` — version field
 - [ ] `pkg/npm/package.json` — version field
 - [ ] `.claude-plugin/marketplace.json` — `metadata.version` field
+- [ ] `.claude-plugin/plugin.json` — `version` field (Anthropic's plugin directory asks for it to rise with every release)
 - [ ] `docs/_data/release.yml` — `version` field (the website's header, footer, install page and structured data read it)
 - [ ] `README.md` — the Nix row's tag (`github:yazeed/proc-cli/vX.Y.Z`; the docs test fails until it names `Cargo.toml`'s version, since a bare `github:yazeed/proc-cli` installs `main`)
 - [ ] `Cargo.lock` — rebuild after the bump so its `proc-cli` entry changes, and commit it (`flake.nix` reads its version from `Cargo.toml` and its dependencies from `Cargo.lock`, so it needs no bump of its own)
@@ -150,7 +151,7 @@ Update and verify all docs are complete:
 - [ ] `SECURITY.md` — supported versions table (new major or minor line)
 - [ ] `docs/commands/` — GitHub Pages: new command pages, index.md updated (its exit-code table matches the reference's)
 - [ ] The rest of the website: `docs/index.html`, `docs/install.md`, `docs/faq.md`, `docs/skill.md`, `docs/_data/`
-- [ ] `pkg/npm/README.md` (the npm page) and the `.claude-plugin/marketplace.json` descriptions
+- [ ] `pkg/npm/README.md` (the npm page) and the `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json` descriptions
 - [ ] Every surface at once: for each entry in the release's CHANGELOG section, search all of the files above, `src/lib.rs` and the `--help` text for what the entry makes untrue (the old message, exit code or behaviour), and fix what is found. Check the search finds a known mention first
 - [ ] Verify `proc manpage` output includes new commands, and `proc manpage --dir` writes a page for each
 - [ ] Verify `proc completions` includes new commands

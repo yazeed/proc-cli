@@ -1,0 +1,18 @@
+{
+  "name": "proc-cli",
+  "version": "2.6.0",
+  "description": "Safe process and port management for agents: find, inspect, stop and free processes by port, PID or name. Previews with a dry run and asks before touching anything it did not start. Not for containers or system services",
+  "author": {
+    "name": "Yazeed Al Oyoun",
+    "email": "me@yazeed.com",
+    "url": "https://github.com/yazeed"
+  },
+  "homepage": "https://proc-cli.com",
+  "repository": "https://github.com/yazeed/proc-cli",
+  "license": "MIT",
+  "keywords": ["process", "port", "kill", "lsof", "cli", "devtools"],
+  "skills": ["./skills/proc-cli"],
+  "icon": "./docs/favicon.svg",
+  "documentationUrl": "https://proc-cli.com/skill",
+  "supportUrl": "https://github.com/yazeed/proc-cli/issues"
+}

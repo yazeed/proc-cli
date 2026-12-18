@@ -12,11 +12,7 @@
     {
       "name": "proc-cli",
       "description": "Safe process and port management for agents: find, inspect, stop and free processes by port, PID or name. Previews with a dry run and asks before touching anything it did not start. Not for containers or system services",
-      "source": "./",
-      "strict": false,
-      "skills": [
-        "./skills/proc-cli"
-      ]
+      "source": "./"
     }
   ]
 }
