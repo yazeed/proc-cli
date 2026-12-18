@@ -81,7 +81,7 @@ Enter
 Sleep 3.5s
 Type@20ms "# The same facts as JSON, for scripts and AI agents:"
 Enter
-Type "proc on :8080 --json | jq '.process | {pid, cwd, uptime_secs}'"
+Type "proc on :8080 --json | jq '.processes[] | {pid, cwd, uptime_secs}'"
 Enter
 Sleep 4s
 

@@ -179,7 +179,7 @@ proc orphans --in .             # leftovers from this project
 Every command prints JSON with `--json`, errors included, and its exit codes always mean the same thing.
 
 ```bash
-proc on :8080 --json | jq '.process | {pid, cwd, uptime_secs}'
+proc on :8080 --json | jq '.processes[] | {pid, cwd, uptime_secs}'
 ```
 
 - **One document per command**, with `action` and `success`. An error carries `reason`, one fixed word to branch on (`not_found`, `permission_denied`, `needs_confirmation`, …).

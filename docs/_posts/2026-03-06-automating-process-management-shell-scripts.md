@@ -451,7 +451,7 @@ If you have [proc-cli](https://github.com/yazeed/proc-cli) installed, the proces
 Check what's on a port and get JSON back:
 
 ```bash
-proc on :3000 --json | jq '.process.pid'
+proc on :3000 --json | jq '.processes[].pid'
 ```
 
 Find high-CPU processes without awk column gymnastics:

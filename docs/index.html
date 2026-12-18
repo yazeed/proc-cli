@@ -102,7 +102,7 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
         </ul>
       </div>
       <div class="term highlight">
-<pre><code><span class="gp">❯</span> proc on :8080 --json | jq '.process | {pid, cwd, uptime_secs}'
+<pre><code><span class="gp">❯</span> proc on :8080 --json | jq '.processes[] | {pid, cwd, uptime_secs}'
 {
   <span class="nt">"pid"</span>: <span class="m">177</span>,
   <span class="nt">"cwd"</span>: <span class="s">"/home/dev/code/shop"</span>,
