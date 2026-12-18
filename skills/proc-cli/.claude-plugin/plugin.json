@@ -1,5 +1,6 @@
 {
   "name": "proc-cli",
+  "displayName": "proc-cli",
   "version": "2.6.0",
   "description": "Safe process and port management for agents: find, inspect, stop and free processes by port, PID or name. Previews with a dry run and asks before touching anything it did not start. Not for containers or system services",
   "author": {
