@@ -11,8 +11,8 @@
   "repository": "https://github.com/yazeed/proc-cli",
   "license": "MIT",
   "keywords": ["process", "port", "kill", "lsof", "cli", "devtools"],
-  "skills": ["./skills/proc-cli"],
-  "icon": "./docs/favicon.svg",
+  "skills": ["./"],
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://proc-cli.com/skill",
   "supportUrl": "https://github.com/yazeed/proc-cli/issues"
 }

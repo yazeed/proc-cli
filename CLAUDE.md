@@ -200,7 +200,7 @@ Every change to a command, flag, argument or output gets tests for its cases (ta
 Work is committed and pushed to `main` without a tag, and every change goes under `## [Unreleased]` in `CHANGELOG.md` in the same commit. Every place that describes proc-cli is updated with the change, so `main` describes the next release:
 
 - `README.md` (also the Docker Hub page), `pkg/npm/README.md` (the npm page) and `pkg/pypi/README.md` (the PyPI page)
-- `skills/proc-cli/` (`SKILL.md`, `reference.md`) and the `.claude-plugin/marketplace.json` and `.claude-plugin/plugin.json` descriptions
+- `skills/proc-cli/` (`SKILL.md`, `reference.md`) and the `.claude-plugin/marketplace.json` and `skills/proc-cli/.claude-plugin/plugin.json` descriptions
 - the website, `docs/`: `index.html`, `install.md`, `faq.md`, `skill.md`, `commands/` (`index.md` and each command's page), `_data/`, and the blog posts in `_posts/`, which stay true for the current release
 - the Rust docs on docs.rs: `src/lib.rs` and the doc comments of public items
 - `--help`, the man page and completions, which come from the doc comments in `src/cli.rs` and `src/commands/`
@@ -215,7 +215,7 @@ To find them, search for what the change makes untrue (the old flag, message, ex
 
 1. Pre-release checks: `rustup update stable` and `cargo update` (first), `cargo +<rust-version> check --all-targets` (the oldest supported Rust, from Cargo.toml), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`, `cargo audit`, `cargo check --target x86_64-pc-windows-msvc --all-targets`
 2. Manual testing with the release binary (`./target/release/proc --version`, `--help`, new features)
-3. Version bump in ALL files: `Cargo.toml` (and `Cargo.lock`; `flake.nix` reads both and needs no bump), `pkg/npm/package.json`, `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, `docs/_data/release.yml`
+3. Version bump in ALL files: `Cargo.toml` (and `Cargo.lock`; `flake.nix` reads both and needs no bump), `pkg/npm/package.json`, `.claude-plugin/marketplace.json`, `skills/proc-cli/.claude-plugin/plugin.json`, `docs/_data/release.yml`
 4. Documentation: `CHANGELOG.md` (then `python3 scripts/changelog_site.py` writes `docs/changelog.md` from it), `README.md`, `ROADMAP.md`, `src/lib.rs`, `skills/proc-cli/*.md`, `docs/commands/` — verify all reflect new changes
 5. Commit, tag, push (tag push triggers CI for all package managers); then move the nixpkgs package (`pkg/nixpkgs/`) to the new version and its pull request (RELEASE.md, "After the tag: nixpkgs")
 6. Verify CI completes successfully

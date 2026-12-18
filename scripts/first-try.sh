@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # First-try evals: how many tries does an agent that has never used proc need
 # on 12 everyday tasks? The method, the tasks and the target are in
-# skills/proc-cli/first-try.md; the tasks themselves are in
+# evals/first-try.md; the tasks themselves are in
 # scripts/first-try-tasks.json.
 #
 #   cargo build && cargo build --example listener
@@ -38,7 +38,7 @@
 #                          passed on. The script says which before the first run
 #   FIRST_TRY_SKILL        a skill file (skills/proc-cli/SKILL.md) added to each
 #                          agent's system prompt, as a loaded skill is: the
-#                          skill evals (skills/proc-cli/evals.md) that this
+#                          skill evals (evals/skill-evals.md) that this
 #                          fixture can stage run this way, with
 #                          FIRST_TRY_TASKS_FILE=scripts/skill-evals-tasks.json
 #   FIRST_TRY_RUN_TIMEOUT  seconds before a run is stopped, the agent and every

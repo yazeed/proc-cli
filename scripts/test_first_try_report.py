@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import first_try_report as ftr  # noqa: E402
 
 TASKS_FILE = Path(__file__).resolve().parent / "first-try-tasks.json"
-DOC_FILE = Path(__file__).resolve().parent.parent / "skills" / "proc-cli" / "first-try.md"
+DOC_FILE = Path(__file__).resolve().parent.parent / "evals" / "first-try.md"
 
 KILL_PORT = [r"^proc (kill|k) (\S+ )*:3000( |$)"]
 

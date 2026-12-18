@@ -7,9 +7,9 @@ tasks? scripts/first-try.sh runs the agents; this file is the rest:
     first_try_report.py LOG TASKS [--results DIR]   print the measures (TSV)
     first_try_report.py wrap ARGS...                what `proc` on the agents' PATH runs
     first_try_report.py runs TASKS                  print "task<TAB>n<TAB>prompt" per paraphrase
-    first_try_report.py doc --check|--write         the task list in skills/proc-cli/first-try.md
+    first_try_report.py doc --check|--write         the task list in evals/first-try.md
 
-The method and the tasks are in skills/proc-cli/first-try.md; the tasks, their
+The method and the tasks are in evals/first-try.md; the tasks, their
 paraphrases and the accepted commands are in scripts/first-try-tasks.json, the
 one place they are written.
 
@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = Path(__file__).resolve().parent / "first-try-tasks.json"
-DOC = ROOT / "skills" / "proc-cli" / "first-try.md"
+DOC = ROOT / "evals" / "first-try.md"
 
 # Verbs (and their aliases, from src/cli.rs) that can act on a process; the
 # value is the file in src/commands that defines the command. A test checks

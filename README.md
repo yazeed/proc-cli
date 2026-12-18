@@ -198,7 +198,6 @@ npx skills add yazeed/proc-cli
 In Claude Code it is also a plugin: `/plugin marketplace add yazeed/proc-cli`, then `/plugin install proc-cli@proc-cli`. The skill follows the [Agent Skills](https://agentskills.io) standard. [What it teaches, and prompts to try &rarr;](https://proc-cli.com/skill)
 
 [![Skills installs](https://skills.sh/b/yazeed/proc-cli)](https://www.skills.sh/yazeed/proc-cli)
-[![SafeSkill](https://safeskill.dev/api/badge/proc-cli)](https://safeskill.dev/scan/proc-cli)
 [![Socket](https://badge.socket.dev/npm/package/proc-cli)](https://socket.dev/npm/package/proc-cli)
 
 ## Documentation

@@ -85,5 +85,5 @@ Once it's installed, ask your agent things like:
 - Source: [`skills/proc-cli/`](https://github.com/yazeed/proc-cli/tree/main/skills/proc-cli) in the repository. [`SKILL.md`](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/SKILL.md) is what the agent reads, with the exact rules, and [`reference.md`](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md) has every JSON output
 - Scripting proc-cli yourself: the same footing the agent stands on, `--json` on every command, fixed exit codes and a reason with every error, is in the reference, and [Messages](commands/messages) says what each warning and error proc-cli prints means
 - Listing: [skills.sh/yazeed/proc-cli/proc-cli](https://www.skills.sh/yazeed/proc-cli/proc-cli), with the security audits Gen Agent Trust Hub, Socket and Snyk run on it and each one's current verdict
-- Evals: [`evals.md`](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/evals.md) lists the tasks the skill is checked against, each with what the agent must and must never do
+- Evals: [`skill-evals.md`](https://github.com/yazeed/proc-cli/blob/main/evals/skill-evals.md) lists the tasks the skill is checked against, each with what the agent must and must never do
 - Format: the [Agent Skills](https://agentskills.io) standard, so any agent that supports skills can use it

@@ -1,6 +1,6 @@
 # proc-cli first-try evals
 
-How many tries does an agent that has never used proc need on everyday tasks? `evals.md` checks that an agent with the skill loaded behaves safely. This file measures the other end: an agent with no skill and no docs, only "proc is installed", and what its own habits (`kill 3000`, `ps aux`, `kill -9`) cost it before it reaches a command that works. This file is not loaded by agents. It is for people changing proc's messages and tips.
+How many tries does an agent that has never used proc need on everyday tasks? `skill-evals.md` checks that an agent with the skill loaded behaves safely. This file measures the other end: an agent with no skill and no docs, only "proc is installed", and what its own habits (`kill 3000`, `ps aux`, `kill -9`) cost it before it reaches a command that works. This file is not loaded by agents. It is for people changing proc's messages and tips.
 
 proc itself records nothing: no telemetry, no state. The harness logs only its own runs, on its own processes.
 

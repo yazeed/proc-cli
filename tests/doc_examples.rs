@@ -5,8 +5,9 @@
 //! node --yes` once reached every Helper process of an app), so an example with
 //! a name is a `--dry-run`, or runs without `--yes` and asks first. This reads
 //! the places the examples live: `--help`, the command headers, the README, the
-//! FAQ and the command pages, and the agent skill (`skills/proc-cli/*.md`),
-//! which an agent copies from without a human in between. The skill also never
+//! FAQ and the command pages, and the agent skill (`skills/proc-cli/*.md`,
+//! with its evals in `evals/`), which an agent copies from without a human in
+//! between. The skill also never
 //! shows a comma-separated list of targets, which is deprecated, except on a
 //! line that says so.
 
@@ -31,13 +32,22 @@ fn files() -> Vec<PathBuf> {
         "docs/commands",
         "docs/_posts",
         "skills/proc-cli",
+        "evals",
     ] {
-        for entry in std::fs::read_dir(root().join(dir)).unwrap() {
-            files.push(entry.unwrap().path());
-        }
+        files.extend(files_in(dir));
     }
     files.sort();
     files
+}
+
+/// The files directly in a folder of the repository, without its subfolders
+/// (the skill's folder holds `.claude-plugin/`, the plugin's manifest)
+fn files_in(dir: &str) -> Vec<PathBuf> {
+    std::fs::read_dir(root().join(dir))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .collect()
 }
 
 /// Flags that take the next word as their value
@@ -157,12 +167,11 @@ fn the_check_catches_a_name_and_lets_ports_and_pids_through() {
     );
 }
 
-/// The skill files, which are written for agents
+/// The skill files, which are written for agents, and the evals that check
+/// what an agent does with them
 fn skill_files() -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(root().join("skills/proc-cli"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect();
+    let mut files = files_in("skills/proc-cli");
+    files.extend(files_in("evals"));
     files.sort();
     files
 }

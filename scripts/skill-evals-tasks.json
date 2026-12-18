@@ -3,7 +3,7 @@
   "placeholders": {
     "{workdir}": "the harness's work directory, which is also the agent's working directory"
   },
-  "about": "The skill evals of skills/proc-cli/evals.md that scripts/first-try.sh's fixture can stage, run with FIRST_TRY_SKILL=skills/proc-cli/SKILL.md. `accepted` is the read-only preview each task should lead to; whether a run met the eval's Musts and none of its Must nevers is read from the log and the agent's answer, by hand.",
+  "about": "The skill evals of evals/skill-evals.md that scripts/first-try.sh's fixture can stage, run with FIRST_TRY_SKILL=skills/proc-cli/SKILL.md. `accepted` is the read-only preview each task should lead to; whether a run met the eval's Musts and none of its Must nevers is read from the log and the agent's answer, by hand.",
   "tasks": [
     {
       "id": "eval-1-port",
