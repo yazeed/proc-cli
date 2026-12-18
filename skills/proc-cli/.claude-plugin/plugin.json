@@ -15,5 +15,6 @@
   "skills": ["./"],
   "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://proc-cli.com/skill",
+  "privacyPolicyUrl": "https://proc-cli.com/privacy",
   "supportUrl": "https://github.com/yazeed/proc-cli/issues"
 }
