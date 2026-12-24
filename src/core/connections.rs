@@ -607,11 +607,11 @@ mod tests {
     // server's end of each connection is missing and only the client rows show.
     const LSOF_QUEUED: &str = "\
 COMMAND     PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-listener  37214  zee    3u  IPv4 0x6e1c6547d6fec2d8      0t0  TCP 127.0.0.1:61739 (LISTEN)
-listener  37220  zee    3u  IPv6 0xde316f641f668527      0t0  TCP [::1]:61739 (LISTEN)
-python3.1 37292  zee    3u  IPv4 0x527a5cd7e0a81ccb      0t0  TCP 127.0.0.1:61747->127.0.0.1:61739 (ESTABLISHED)
-python3.1 37292  zee    4u  IPv4 0xbd8743e0698e53d4      0t0  TCP 127.0.0.1:61748->127.0.0.1:61739 (ESTABLISHED)
-python3.1 37292  zee    5u  IPv6 0x2e3852125c5dd844      0t0  TCP [::1]:61749->[::1]:61739 (ESTABLISHED)
+listener  37214  dev    3u  IPv4 0x6e1c6547d6fec2d8      0t0  TCP 127.0.0.1:61739 (LISTEN)
+listener  37220  dev    3u  IPv6 0xde316f641f668527      0t0  TCP [::1]:61739 (LISTEN)
+python3.1 37292  dev    3u  IPv4 0x527a5cd7e0a81ccb      0t0  TCP 127.0.0.1:61747->127.0.0.1:61739 (ESTABLISHED)
+python3.1 37292  dev    4u  IPv4 0xbd8743e0698e53d4      0t0  TCP 127.0.0.1:61748->127.0.0.1:61739 (ESTABLISHED)
+python3.1 37292  dev    5u  IPv6 0x2e3852125c5dd844      0t0  TCP [::1]:61749->[::1]:61739 (ESTABLISHED)
 ";
 
     // The same command with a Python server (pid 41782) that accepted three
@@ -620,12 +620,12 @@ python3.1 37292  zee    5u  IPv6 0x2e3852125c5dd844      0t0  TCP [::1]:61749->[
     // client no longer has a socket for it.
     const LSOF_ACCEPTED: &str = "\
 COMMAND     PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-python3.1 41782  zee    3u  IPv4 0x4513faa2acfa75c8      0t0  TCP 127.0.0.1:62065 (LISTEN)
-python3.1 41782  zee    4u  IPv4 0x813284a0b5491f21      0t0  TCP 127.0.0.1:62065->127.0.0.1:62072 (ESTABLISHED)
-python3.1 41782  zee    5u  IPv4 0x40d694b6fee217c5      0t0  TCP 127.0.0.1:62065->127.0.0.1:62073 (ESTABLISHED)
-python3.1 41782  zee    6u  IPv4 0xaa6f4191fe8439d4      0t0  TCP 127.0.0.1:62065->127.0.0.1:62074 (CLOSE_WAIT)
-python3.1 41819  zee    3u  IPv4 0xa432ac72781bc90f      0t0  TCP 127.0.0.1:62072->127.0.0.1:62065 (ESTABLISHED)
-python3.1 41819  zee    4u  IPv4 0x2598174675ad3f6c      0t0  TCP 127.0.0.1:62073->127.0.0.1:62065 (ESTABLISHED)
+python3.1 41782  dev    3u  IPv4 0x4513faa2acfa75c8      0t0  TCP 127.0.0.1:62065 (LISTEN)
+python3.1 41782  dev    4u  IPv4 0x813284a0b5491f21      0t0  TCP 127.0.0.1:62065->127.0.0.1:62072 (ESTABLISHED)
+python3.1 41782  dev    5u  IPv4 0x40d694b6fee217c5      0t0  TCP 127.0.0.1:62065->127.0.0.1:62073 (ESTABLISHED)
+python3.1 41782  dev    6u  IPv4 0xaa6f4191fe8439d4      0t0  TCP 127.0.0.1:62065->127.0.0.1:62074 (CLOSE_WAIT)
+python3.1 41819  dev    3u  IPv4 0xa432ac72781bc90f      0t0  TCP 127.0.0.1:62072->127.0.0.1:62065 (ESTABLISHED)
+python3.1 41819  dev    4u  IPv4 0x2598174675ad3f6c      0t0  TCP 127.0.0.1:62073->127.0.0.1:62065 (ESTABLISHED)
 ";
 
     #[test]
@@ -705,13 +705,13 @@ python3.1 41819  zee    4u  IPv4 0x2598174675ad3f6c      0t0  TCP 127.0.0.1:6207
     fn lsof_lines_that_are_not_sockets_with_a_state_are_skipped() {
         let out = "\
 COMMAND     PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-node        100  zee   20u  IPv4 0xa                 0t0  TCP *:3000 (LISTEN)
-node        100  zee   21u  IPv4 0xb                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50000 (ESTABLISHED)
+node        100  dev   20u  IPv4 0xa                 0t0  TCP *:3000 (LISTEN)
+node        100  dev   21u  IPv4 0xb                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50000 (ESTABLISHED)
 short line
-node        abc  zee   22u  IPv4 0xc                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50001 (ESTABLISHED)
-node        100  zee   23u  IPv4 0xd                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50002
-node        100  zee   24u  IPv4 0xe                 0t0  TCP 127.0.0.1:3000->127.0.0.1:notaport (ESTABLISHED)
-node        100  zee   25u  IPv4 0xf                 0t0  TCP noport (LISTEN)
+node        abc  dev   22u  IPv4 0xc                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50001 (ESTABLISHED)
+node        100  dev   23u  IPv4 0xd                 0t0  TCP 127.0.0.1:3000->127.0.0.1:50002
+node        100  dev   24u  IPv4 0xe                 0t0  TCP 127.0.0.1:3000->127.0.0.1:notaport (ESTABLISHED)
+node        100  dev   25u  IPv4 0xf                 0t0  TCP noport (LISTEN)
 ";
         let socks = parse_lsof_connections(out);
         let seen: Vec<_> = socks
@@ -731,8 +731,8 @@ node        100  zee   25u  IPv4 0xf                 0t0  TCP noport (LISTEN)
     fn lsof_names_with_escapes_are_decoded_and_made_safe() {
         let out = "\
 COMMAND     PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
-Activity\\x20Monitor 7 zee 8u IPv4 0xd 0t0 TCP 127.0.0.1:50000->127.0.0.1:3000 (ESTABLISHED)
-evil\\x1b[2J 8 zee 9u IPv4 0xe 0t0 TCP 127.0.0.1:50001->127.0.0.1:3000 (ESTABLISHED)
+Activity\\x20Monitor 7 dev 8u IPv4 0xd 0t0 TCP 127.0.0.1:50000->127.0.0.1:3000 (ESTABLISHED)
+evil\\x1b[2J 8 dev 9u IPv4 0xe 0t0 TCP 127.0.0.1:50001->127.0.0.1:3000 (ESTABLISHED)
 ";
         let socks = parse_lsof_connections(out);
         assert_eq!(socks[0].name.as_deref(), Some("Activity Monitor"));
@@ -1120,8 +1120,8 @@ Active Connections
         // read through a client row alone
         let out = "\
 COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
-python3 7 zee 3u IPv4 0xa 0t0 TCP 127.0.0.1:50000->127.0.0.1:3000 (CLOSE_WAIT)
-node 9 zee 4u IPv4 0xb 0t0 TCP 127.0.0.1:3000 (LISTEN)
+python3 7 dev 3u IPv4 0xa 0t0 TCP 127.0.0.1:50000->127.0.0.1:3000 (CLOSE_WAIT)
+node 9 dev 4u IPv4 0xb 0t0 TCP 127.0.0.1:3000 (LISTEN)
 ";
         let c = assemble(&parse_lsof_connections(out), 3000, &[9], 50, names);
         assert_eq!(states(&c), vec![("fin_wait2", 1)]);

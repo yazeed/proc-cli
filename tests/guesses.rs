@@ -2119,19 +2119,19 @@ const ROWS: &[Row] = &[
     },
     Row {
         n: 205, // proc has no user filter
-        args: &["killall", "-u", "zee", "node", "--dry-run"],
+        args: &["killall", "-u", "dev", "node", "--dry-run"],
         never: &["tip:", "Try:"],
         ..BASE
     },
     Row {
         n: 205,
-        args: &["pgrep", "-u", "zee", "node"],
+        args: &["pgrep", "-u", "dev", "node"],
         never: &["tip:", "Try:"],
         ..BASE
     },
     Row {
         n: 205,
-        args: &["lsof", "-u", "zee"],
+        args: &["lsof", "-u", "dev"],
         never: &["tip:", "Try:"],
         ..BASE
     },

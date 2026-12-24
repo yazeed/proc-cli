@@ -415,7 +415,7 @@ impl PortInfo {
     fn parse_lsof_line(line: &str) -> Option<PortInfo> {
         // lsof output format:
         // COMMAND  PID USER  FD  TYPE  DEVICE  SIZE/OFF  NODE  NAME
-        // rapportd 643 zee   8u  IPv4  0x...   0t0       TCP   *:52633 (LISTEN)
+        // rapportd 643 dev   8u  IPv4  0x...   0t0       TCP   *:52633 (LISTEN)
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() < 9 {
             return None;
@@ -1043,7 +1043,7 @@ mod tests {
     fn test_parse_lsof_line_keeps_the_full_name() {
         // With `+c 0` lsof prints the whole name, escaping spaces as \x20; the
         // default 9-character column used to turn python3.14 into "python3.1"
-        let line = "Activity\\x20Monitor  644  zee  8u  IPv4 0x3cc8c443bf3e8f62  0t0  TCP 127.0.0.1:7768 (LISTEN)";
+        let line = "Activity\\x20Monitor  644  dev  8u  IPv4 0x3cc8c443bf3e8f62  0t0  TCP 127.0.0.1:7768 (LISTEN)";
         let info = PortInfo::parse_lsof_line(line).unwrap();
         assert_eq!(info.process_name, "Activity Monitor");
         assert_eq!(info.pid, 644);
@@ -1164,7 +1164,7 @@ proc     nc         11181  4 tcp    127.0.0.1.45678       127.0.0.1.65534
         // lsof brackets IPv6 addresses; the address is reported without them on
         // every OS, so `ports --local` matches "::1"
         let line =
-            "python3.12  4242  zee  3u  IPv6 0x3cc8c443bf3e8f62  0t0  TCP [::1]:8000 (LISTEN)";
+            "python3.12  4242  dev  3u  IPv6 0x3cc8c443bf3e8f62  0t0  TCP [::1]:8000 (LISTEN)";
         let info = PortInfo::parse_lsof_line(line).unwrap();
         assert_eq!(info.address.as_deref(), Some("::1"));
         assert_eq!(info.port, 8000);
@@ -1413,14 +1413,14 @@ proc     nc         11181  4 tcp    127.0.0.1.45678       127.0.0.1.65534
     fn lsof_output_lists_each_listener_once() {
         let out = "\
 COMMAND  PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
-node     100  zee   20u  IPv4 0xa    0t0      TCP  *:3000 (LISTEN)
-node     100  zee   21u  IPv6 0xb    0t0      TCP  *:3000 (LISTEN)
-node     100  zee   22u  IPv4 0xc    0t0      TCP  127.0.0.1:3001 (LISTEN)
-Activity\\x20Monitor 7 zee 8u IPv6 0xd 0t0 TCP [::1]:3002 (LISTEN)
+node     100  dev   20u  IPv4 0xa    0t0      TCP  *:3000 (LISTEN)
+node     100  dev   21u  IPv6 0xb    0t0      TCP  *:3000 (LISTEN)
+node     100  dev   22u  IPv4 0xc    0t0      TCP  127.0.0.1:3001 (LISTEN)
+Activity\\x20Monitor 7 dev 8u IPv6 0xd 0t0 TCP [::1]:3002 (LISTEN)
 short line
-node     abc  zee   23u  IPv4 0xe    0t0      TCP  *:3003 (LISTEN)
-node     101  zee   24u  IPv4 0xf    0t0      TCP  noport (LISTEN)
-node     101  zee   25u  IPv4 0xf    0t0      TCP  *:notaport (LISTEN)
+node     abc  dev   23u  IPv4 0xe    0t0      TCP  *:3003 (LISTEN)
+node     101  dev   24u  IPv4 0xf    0t0      TCP  noport (LISTEN)
+node     101  dev   25u  IPv4 0xf    0t0      TCP  *:notaport (LISTEN)
 ";
         let ports = PortInfo::parse_lsof_output(out);
         let seen: Vec<_> = ports

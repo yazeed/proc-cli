@@ -4,7 +4,7 @@
 //!
 //! ```text
 //!  PID    NAME     USER  CPU%  MEM     UPTIME  COMMAND
-//!  39158  python3  zee    0.0  26.8MB  13s     python3 -m http.server 0 --bind 1…
+//!  39158  python3  dev    0.0  26.8MB  13s     python3 -m http.server 0 --bind 1…
 //! ```
 //!
 //! - The columns are `PID NAME USER CPU% MEM UPTIME COMMAND`. With `-v` the
@@ -565,7 +565,7 @@ mod tests {
             cpu_percent: 0.0,
             memory_mb: 26.8,
             status: ProcessStatus::Sleeping,
-            user: Some("zee".to_string()),
+            user: Some("dev".to_string()),
             parent_pid: None,
             start_time: Some(NOW - 13),
             uptime_secs: Some(13),
@@ -723,7 +723,7 @@ mod tests {
         );
         assert!(!table.contains('…'), "{table}");
         let row = cells(lines[1]);
-        assert_eq!(&row[6..10], ["zee", "26.8MB", "13s", "/opt/node/bin/node"]);
+        assert_eq!(&row[6..10], ["dev", "26.8MB", "13s", "/opt/node/bin/node"]);
         assert_eq!(row.last(), Some(&"x".repeat(200).as_str()));
     }
 

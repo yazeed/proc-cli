@@ -4656,7 +4656,7 @@ mod tests {
         );
         // two files, a flag it cannot read, a number
         assert_eq!(tip(lsof, &["a.log", "b.log"]), "");
-        assert_eq!(tip(lsof, &["-u", "zee", "a.log"]), "");
+        assert_eq!(tip(lsof, &["-u", "dev", "a.log"]), "");
         assert_eq!(tip(lsof, &["3000"]), "");
         assert_eq!(tip(fuser, &["-k", "a.log"]), "");
         assert_eq!(tip(fuser, &["-m", "a.log"]), "");

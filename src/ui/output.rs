@@ -1145,7 +1145,7 @@ mod tests {
     /// A process with every column known
     fn known_process() -> Process {
         let mut p = up_for(process(42, "node"), 65);
-        p.user = Some("zee".into());
+        p.user = Some("dev".into());
         p.cwd = Some("/a/b".into());
         p.command = Some("node /x/y/server.js --port 3000".into());
         p.parent_pid = Some(7);
@@ -1162,7 +1162,7 @@ mod tests {
             rows(&out),
             [
                 "PID NAME USER CPU% MEM UPTIME COMMAND",
-                "42 node zee 1.2 12.5MB 1m 5s node /x/y/server.js --port 3000"
+                "42 node dev 1.2 12.5MB 1m 5s node /x/y/server.js --port 3000"
             ]
         );
         assert!(out.ends_with("\n\n"), "{out:?}");
@@ -1180,7 +1180,7 @@ mod tests {
                 "{width} columns: {out}"
             );
             assert!(
-                rows[1].starts_with("42 node zee 1.2 12.5MB 1m 5s "),
+                rows[1].starts_with("42 node dev 1.2 12.5MB 1m 5s "),
                 "{width}: {out}"
             );
         }
@@ -1195,7 +1195,7 @@ mod tests {
             rows(&out),
             [
                 "PID NAME USER CPU% MEM UPTIME COMMAND",
-                "42 node zee 1.2 12.5MB 1m 5s node /x/y/server.…"
+                "42 node dev 1.2 12.5MB 1m 5s node /x/y/server.…"
             ]
         );
         for line in out.lines().filter(|l| !l.is_empty()) {
@@ -1260,7 +1260,7 @@ mod tests {
             rows(&out),
             [
                 "PID NAME USER CPU% MEM UPTIME PPID STATUS DIR COMMAND",
-                "42 node zee 1.2 12.5MB 1m 5s 7 Running /a/b node /x/y/server.js --port 3000",
+                "42 node dev 1.2 12.5MB 1m 5s 7 Running /a/b node /x/y/server.js --port 3000",
                 "43 deno - 0.0 0KB - - Running - -"
             ]
         );
@@ -1274,7 +1274,7 @@ mod tests {
             rows(&out),
             [
                 "PID DIR NAME USER CPU% MEM UPTIME COMMAND",
-                "42 /a/b node zee 1.2 12.5MB 1m 5s node /x/y/server.js --port 3000"
+                "42 /a/b node dev 1.2 12.5MB 1m 5s node /x/y/server.js --port 3000"
             ]
         );
         // with -v too: the second column, not the one before COMMAND
@@ -1285,7 +1285,7 @@ mod tests {
             rows(&out),
             [
                 "PID DIR NAME USER CPU% MEM UPTIME PPID STATUS COMMAND",
-                "42 /a/b node zee 1.2 12.5MB 1m 5s 7 Running node /x/y/server.js --port 3000"
+                "42 /a/b node dev 1.2 12.5MB 1m 5s 7 Running node /x/y/server.js --port 3000"
             ]
         );
     }

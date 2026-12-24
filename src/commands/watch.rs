@@ -1068,7 +1068,7 @@ mod tests {
     /// A process with every column known
     fn known_process() -> Process {
         let mut p = process(4242, "server");
-        p.user = Some("zee".into());
+        p.user = Some("dev".into());
         p.cwd = Some("/srv/app".into());
         p.command = Some("/usr/bin/server --port 80".into());
         p.parent_pid = Some(7);
@@ -1098,7 +1098,7 @@ mod tests {
             [[
                 "4242",
                 "server",
-                "zee",
+                "dev",
                 "12.3",
                 "256.0MB",
                 "1h",

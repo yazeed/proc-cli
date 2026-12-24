@@ -495,8 +495,8 @@ mod tests {
         let mut p = bare();
         p.command = Some("python3 -m http.server 0 --bind 127.0.0.1".to_string());
         p.cwd = Some("/private/tmp/srv".to_string());
-        p.exe_path = Some("/Users/zee/.local/bin/python3".to_string());
-        p.user = Some("zee".to_string());
+        p.exe_path = Some("/Users/dev/.local/bin/python3".to_string());
+        p.user = Some("dev".to_string());
         p.parent_pid = Some(38120);
         p.parent_name = Some("zsh".to_string());
         p.cpu_time_secs = Some(4);
@@ -645,8 +645,8 @@ mod tests {
                 "  Process:     python3 (PID 39158)".to_string(),
                 "  Command:     python3 -m http.server 0 --bind 127.0.0.1".to_string(),
                 "  Directory:   /private/tmp/srv".to_string(),
-                "  Path:        /Users/zee/.local/bin/python3".to_string(),
-                "  User:        zee".to_string(),
+                "  Path:        /Users/dev/.local/bin/python3".to_string(),
+                "  User:        dev".to_string(),
                 "  Parent:      zsh (PID 38120)".to_string(),
                 "  Status:      running".to_string(),
                 "  Resources:   0.0% CPU, 26.8MB, 4s CPU time, 9 open files".to_string(),
@@ -729,7 +729,7 @@ mod tests {
     fn a_narrow_terminal_cuts_long_values_on_one_line() {
         let mut process = full();
         process.command = Some(format!("node {}", "--flag=value ".repeat(40)));
-        process.cwd = Some(format!("/Users/zee/{}/project", "deep/".repeat(20)));
+        process.cwd = Some(format!("/Users/dev/{}/project", "deep/".repeat(20)));
         process.start_time = Some(noon() - 13);
         let listening = port(3000, Some("192.168.100.200"));
         let found = connections(&[("established", 1)], vec![peer(53781, Some("curl"))], 1);
@@ -764,7 +764,7 @@ mod tests {
         let mut process = full();
         let command = format!("node {}", "--flag=value ".repeat(40));
         process.command = Some(command.clone());
-        let cwd = format!("/Users/zee/{}/project", "deep/".repeat(20));
+        let cwd = format!("/Users/dev/{}/project", "deep/".repeat(20));
         process.cwd = Some(cwd.clone());
         let lines = render(&process, &[], &options(40, true));
         assert!(lines.contains(&format!("  Command:     {command}")));

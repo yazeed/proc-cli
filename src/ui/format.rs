@@ -254,7 +254,7 @@ mod tests {
     const NON_ASCII: &[&str] = &[
         "éééééééééééééééééééééééééééééééééééééééé",
         "café-ünïcødé-très-lông-serveur",
-        "/Users/zee/Sites/café-website/.next/standalone/ünïcødé",
+        "/Users/dev/Sites/café-website/.next/standalone/ünïcødé",
         "日本語のプロセス名前テストですこれは長い",
         "🚀🚀🚀 deploy 🚀🚀🚀 a very long emoji argument line 🚀🚀🚀",
         "Ωmega-Δelta-Σigma-Πi-Φphi-Ψpsi-very-long-name",
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn truncate_path_elides_the_middle_keeping_head_and_tail() {
-        let p = "/Users/zee/Sites/maliqe-website/.next/standalone";
+        let p = "/Users/dev/Sites/my-app-website/.next/standalone";
         let out = truncate_path(p, 30);
         assert!(out.contains('…'), "expected a middle ellipsis in {:?}", out);
         assert!(out.starts_with('/'), "head should survive: {:?}", out);
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn truncate_path_falls_back_to_tail_only_when_too_narrow() {
-        let p = "/Users/zee/Sites/weirdpredictionmarkets";
+        let p = "/Users/dev/Sites/my-app-for-the-markets";
         let out = truncate_path(p, 14);
         assert!(out.width() <= 14, "{:?} is {} wide", out, out.width());
         assert!(
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn truncate_path_head_snaps_to_a_separator() {
-        let p = "/Users/zee/Sites/maliqe-website/.next/standalone";
+        let p = "/Users/dev/Sites/my-app-website/.next/standalone";
         let out = truncate_path(p, 34);
         assert!(out.width() <= 34, "{:?} is {} wide", out, out.width());
         let head = out.split('…').next().unwrap();
