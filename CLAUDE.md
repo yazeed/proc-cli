@@ -207,6 +207,19 @@ Work is committed and pushed to `main` without a tag, and every change goes unde
 
 To find them, search for what the change makes untrue (the old flag, message, exit code or behaviour) across all of these, not only the file you changed. Examples and sample output use generic names (the user `dev`, `/Users/dev` or `/home/dev`, a project called `my-app`), never a real machine's user, paths or projects. Nothing is tagged or version-bumped until the maintainer decides to ship; the release then turns `[Unreleased]` into the new version (see RELEASE.md).
 
+### Writing the CHANGELOG
+
+The CHANGELOG is read by someone who uses proc-cli, a person at a terminal or someone keeping a script or agent working, deciding whether to upgrade and what changes for them. It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): "Changelogs are for humans, not machines", a curated list of notable changes, never a commit log. Every entry is written for that reader:
+
+- **Lead with what they get, in bold:** the command, flag, output, message, exit code or install command that is new or different, in their words. Then what they do with it, or what they must change.
+- **Show it.** Write the command they would type (`proc by uv python`), the exact old and new output, the install line. Use generic names (`dev`, `my-app`).
+- **Why, only as far as it helps them use it.** Leave out how the change came about: the investigation, the incident or case that prompted it, who reported it, what was measured on whose machine, internal file and function names, CI and review details.
+- **Breaking changes say so** (**BREAKING**), with the old usage, what it does now and what to type instead. Deprecations say when the old form goes.
+- **Changes that don't touch the program** (docs, the website, the roadmap, packaging, CI, tests) get one short line saying what the reader can now find or do, ending "Nothing changed in proc". If a reader has nothing to find or do, say it in a few words and stop.
+- **Short.** One or two sentences for most entries; a longer one only for a change a reader must act on.
+
+Bad: "**Two roadmap candidates from one microphone prompt.** A prompt that named `uv` came from a headless Chrome further down that uv's tree…" (a story about how the idea arose). Good: "**The roadmap has two new ideas:** `proc info` showing which process a macOS permission prompt names, and `proc by` taking several names (`proc by uv python`). Nothing changed in proc".
+
 ## Releasing
 
 **Releasing is automated.** The maintainer does each channel's one-time setup (accounts, approvals, keys, secrets) and decides when to tag; everything after the tag runs by itself. A new install channel is finished when its update is a job in `release.yml` (or, where a key must stay off CI, one command in RELEASE.md), its credentials are checked by the `check-credentials` job, and RELEASE.md lists it under "Automated Publishing", "Required Secrets" and step 6. A manual step that could be a job is a gap to close, not a step to document.
