@@ -13,7 +13,7 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "proc-cli";
-  version = "2.6.0";
+  version = "2.6.1";
 
   __structuredAttrs = true;
 
@@ -21,10 +21,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
     owner = "yazeed";
     repo = "proc-cli";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-uocDhV2mbv7mVHzIo7VbQk6FA3XFqdX0YnLyXRiD8Lw=";
+    hash = "sha256-wHCVz29znbSW9OtdV6cRQm3BmCEbcVjnl5dfTGq8wCg=";
   };
 
-  cargoHash = "sha256-lKwYKLUT+DAQTJhOGwJ0uXhCCrJnmeWEkTOAOWmeruI=";
+  cargoHash = "sha256-iJ+/S/F1JRCx7B4ahEMKlOZIuTPHn7KxdCwl02d4ZTE=";
 
   nativeBuildInputs = [ installShellFiles ];
 
