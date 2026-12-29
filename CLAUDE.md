@@ -218,7 +218,18 @@ The CHANGELOG is read by someone who uses proc-cli, a person at a terminal or so
 - **Changes that don't touch the program** (docs, the website, the roadmap, packaging, CI, tests) get one short line saying what the reader can now find or do, ending "Nothing changed in proc". If a reader has nothing to find or do, say it in a few words and stop.
 - **Short.** One or two sentences for most entries; a longer one only for a change a reader must act on.
 
+`tests/repo_hygiene.rs` reads `[Unreleased]` and every release down to its `OLDEST_REWRITTEN` and fails on words about how a change was made (Dependabot, runners, workflows, CI, pull requests, another repository's `owner/repo#123`). It can't judge tone; the rules above do. Move `OLDEST_REWRITTEN` down as older sections are rewritten.
+
 Bad: "**Two roadmap candidates from one microphone prompt.** A prompt that named `uv` came from a headless Chrome further down that uv's tree…" (a story about how the idea arose). Good: "**The roadmap has two new ideas:** `proc info` showing which process a macOS permission prompt names, and `proc by` taking several names (`proc by uv python`). Nothing changed in proc".
+
+## Nothing from a maintainer's machine
+
+Nothing committed may come from the machine it was made on: user names, home and project folders (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`), the machine's name, its IP addresses, temp and session folders, other email addresses, keys and tokens, and the names of the maintainer's other projects, clients or employers. That covers code, tests and their captured output (`lsof`, `ps`, `fstat`), docs, examples, the CHANGELOG, commit messages and pull request text.
+
+- **Use generic names:** the user `dev`, `/Users/dev`, `/home/dev`, a project `my-app`, the host `example.com`, and for IP addresses the documentation ranges `192.0.2.x`, `198.51.100.x` and `203.0.113.x`. Rewrite captured output to them, keeping each length where a test measures width.
+- **The only personal details that belong** are the ones packaging requires: the maintainer's name and the one public contact address, `me@yazeed.com` (Cargo's `authors`, Debian's `Maintainer`, FreeBSD's `MAINTAINER`, the plugin's `author`).
+- **Check before every commit and push:** `cargo test --test repo_hygiene`. It reads every tracked file and fails on a home folder outside a short list of generic names, an email address other than the contact address and example domains, a private IP address that isn't one of the existing examples, a machine name, or a temp or session folder. It can't know a maintainer's own names without leaking them, so each maintainer keeps those (other projects and clients, the machine's name and address), one per line, in the gitignored `.scratch/private-patterns.txt`, which the test reads when it is there. CI runs it too, without that file.
+- **If something slips through,** replace it on `main`, and tell the maintainer: it stays in git history and in any release that shipped it, and only they can decide whether that history is rewritten.
 
 ## Releasing
 

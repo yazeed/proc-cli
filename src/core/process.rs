@@ -3919,14 +3919,14 @@ mod tests {
         };
         let orphans = Process::orphans_among(vec![
             // a user's process whose parent died
-            proc(10, Some(1), Some("/home/z/app"), Some("/home/z")),
+            proc(10, Some(1), Some("/home/dev/app"), Some("/home/dev")),
             // a system daemon: cwd "/" and an exe in a system directory
             proc(11, Some(1), Some("/usr/sbin/sshd"), Some("/")),
             // init itself, and a process with a live parent
-            proc(1, Some(1), Some("/sbin/init"), Some("/home/z")),
-            proc(12, Some(500), Some("/home/z/app"), Some("/home/z")),
+            proc(1, Some(1), Some("/sbin/init"), Some("/home/dev")),
+            proc(12, Some(500), Some("/home/dev/app"), Some("/home/dev")),
             // no parent known
-            proc(13, None, Some("/home/z/app"), Some("/home/z")),
+            proc(13, None, Some("/home/dev/app"), Some("/home/dev")),
         ]);
         let pids: Vec<u32> = orphans.iter().map(|p| p.pid).collect();
         assert_eq!(pids, vec![10]);
