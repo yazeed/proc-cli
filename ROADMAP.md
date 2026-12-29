@@ -141,6 +141,30 @@ proc kill :3000 --tree -y      # what holds the port, and everything it started
 
 **Verdict so far:** valuable, and within the philosophy. Programs need it most, and people need it through its symptoms. Ship the notice for leftover children first (small, no new flag), then `--tree` on `kill` and `stop` once the order of signals and the rule for late children are settled, then `freeze` and `thaw`. **Open:** the four questions above, and whether the notice alone is enough for people, leaving `--tree` mainly for programs.
 
+### The process a permission prompt names
+
+macOS asks for the microphone, camera, screen or a protected folder in the name of a process's *responsible* process, not the process that asked. On one Mac a microphone prompt named `uv`. The system's permission log (`tccd`) recorded that uv's PID, but the process that opened the audio device was a headless Chrome further down its tree, started by the job's browser automation. Finding it took `proc tree` from the uv, the system log and `ps`. The card could say it in one line:
+
+```bash
+proc info 67199    # Responsible: uv (14505), the process macOS names in its prompts
+```
+
+**How proc-cli would read it.** macOS has `responsibility_get_pid_responsible_for_pid`, a private libSystem function that Chromium calls (LLDB calls its sibling, `responsibility_spawnattrs_setdisclaim`). It needs no root, where `launchctl procinfo` shows the same thing and does. Measured on that Mac: it gave 14505 for uv's `python` child and for the uv itself, as the permission log did, and `iTerm2` for a shell started from iTerm.
+
+**On the other systems.** Linux's desktop portals name an app that isn't sandboxed by its systemd unit (`app-<id>-<random>.scope`, from the process's cgroup), and a process whose unit has another prefix, such as one started by D-Bus or from a terminal, gets an empty name; proc-cli could show that unit from `/proc/<pid>/cgroup`. Windows lists a desktop app's microphone use under the program's own `.exe` path, which the card already shows, so there is nothing to add there. FreeBSD and NetBSD: not checked.
+
+**Feature test:** deepens proc-cli's command of its domain ("which process is this prompt about?" is a process question) and serves both readers (a line on the card, a field in `--json`). **Open / risk:** the macOS function is undocumented and could change or disappear in any release, so proc-cli would look it up when it runs and leave the line out where it is missing; whether `why` shows it too; whether Linux's unit is the same field or a separate one.
+
+### `by` with several names
+
+`by` takes one name, where `kill`, `stop` and the other target commands take several. Asked which `uv` process was behind a microphone prompt, an agent listed `uv` and `python` processes with `ps -axo pid,ppid,lstart,etime,command | grep -E '[u]v |[p]ython'`, though `proc by --json` has `parent_pid` and `start_time`: proc-cli would have taken two calls, since `proc by uv python` exits 4 ("unexpected argument 'python' found").
+
+```bash
+proc by uv python    # one list, deduplicated by PID
+```
+
+**Feature test:** follows the convention that several targets are separate arguments. **Open:** whether the names mean "any of" as targets do, how `--cmd` applies to each, and whether `in` should take several directories the same way. Comma lists stay out: they are being removed everywhere.
+
 ### `--sort uptime`
 
 ```bash

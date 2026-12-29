@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Two roadmap candidates from one microphone prompt.** A prompt that named `uv` came from a headless Chrome further down that uv's tree, because macOS names a process's responsible process. The candidates are a card line naming that process (read through a private macOS function, so the risk is written beside it, with what Linux and Windows do instead), and `by` taking several names, as the other target commands do, since `proc by uv python` exits 4 today. Nothing changed in proc
+
 ## [2.6.1] - 2026-12-29
 
 ### Added
