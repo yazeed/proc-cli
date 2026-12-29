@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-29
+
 ### Added
 
 - **Blog post: [What's new in proc-cli 2.6: your habits from other tools get proc's spelling](https://proc-cli.com/posts/whats-new-in-proc-2-6/).** The release post for 2.6.0: `lsof`, `kill -9`, `ps aux`, `pkill` and `taskkill` habits get the proc command that does the same, a number says when it is a port, `proc :3000` is a lookup, what it means for coding agents (the hints in `--json`, the first-try evals' measured result: no measurable change, since most agents read `--help` first; and the skill evals that caught agents stopping a port's holder without asking, which 12 runs on 2.6.0 no longer did), and what a script has to change (nothing yet). Its examples were run against the released 2.6.0. Published once every channel the release run feeds had 2.6.0, the Ubuntu PPA last. Nothing changed in proc
@@ -24,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The SafeSkill badge is gone from the README.** Its page still showed a scan of proc-cli 1.12.3 from 29 May 2026, of the npm package's install wrapper rather than the skill. Nothing changed in proc
 
 - **Dependabot updates.** `taiki-e/install-action` moved to 2.91.1 (from 2.90.15) and `softprops/action-gh-release` to 3.0.6 (from 3.0.5), both pinned by commit as before. CI passed before it was merged. A second group (#31) moved `vmactions/freebsd-vm` to 1.6.1, `cachix/install-nix-action` to 32.1.1, `taiki-e/install-action` to 2.91.5, `actions/upload-pages-artifact` to 5.0.1 and `softprops/action-gh-release` to 3.1.0, pinned by commit; its CI passed on the fourth run, after GitHub had given its macOS jobs no runner three times. Nothing changed in proc
+- **Dependency updates.** The release's `cargo update` moved `bitflags` to 2.13.3, `libc` to 0.2.192, `proc-macro2` to 1.0.113, `rustix` to 1.1.7, `serial2` to 0.2.41, `smallvec` to 1.16.7, `syn` to 3.0.12 and `thiserror` (with `thiserror-impl`) to 2.0.27, all patch releases; the whole suite passed on them, built with Rust 1.101.0, and the oldest supported Rust, 1.88, still builds it
 
 - **The channel check reads the agent skill's security audits.** `scripts/check-channels.sh` ends with each skills.sh auditor's verdict (Gen Agent Trust Hub, Socket, Snyk), and one that isn't "pass" fails the check, as RELEASE.md step 7 now says. Snyk's audit of 2026-12-03 warns with two medium findings (third-party text in process listings, and commands that change running processes), and nothing read it until now. Nothing changed in proc
 
@@ -35,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The demo shows proc-cli 2.x, and the JSON examples read `processes`.** The README's GIF and the home page's video were last recorded in the 1.14.5 release commit, so they showed 1.14.5's output; they were recorded again from the current code with the documented setup (`demo.tape`, `demo.Dockerfile`). The JSON example in the demo, the README, the home page and a March blog post read a port query's `process`, which is only the holder with the lowest PID; they now read `processes`, every holder, as the skill's reference says to. `docs/assets/demo.png` is a still of the demo's `proc on` card, for listings that ask for a picture. Nothing changed in proc
 - **The skill page no longer says the skill passes all three security audits.** Snyk's audit of 2026-12-03 warns; the page now points to the audits and their current verdicts. Nothing changed in proc
 - **The release builds the FreeBSD binary within its time limit when FreeBSD's package mirror is slow.** In 2.6.0's dry run the mirror took 33 minutes for the rust package and "Build freebsd" took 41.5 of its 45 minutes. Its limit is now 90 minutes, as "Update the FreeBSD port" has for the same download. RELEASE.md step 6 also says what a job cancelled with "not acquired by Runner" means (GitHub had no runner for it; nothing ran) and that rerunning it is the fix. Nothing changed in proc
+- **The IPv4-and-IPv6 connections test says what `lsof` saw when it fails.** Once, in a Nix build on CI's macOS (2026-12-18), it read no connections at all for a port with three clients, and never again in CI or in 40 local runs; the failure message showed only the empty result. On macOS it now also reads `lsof -iTCP:<port>` again and prints its output, exit code and errors, so a repeat shows its cause. Nothing changed in proc
 
 ## [2.6.0] - 2026-12-15
 
@@ -1246,7 +1250,8 @@ All commands accept **targets**: `:port`, `PID`, or `name` where applicable.
 
 ---
 
-[Unreleased]: https://github.com/yazeed/proc-cli/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/yazeed/proc-cli/compare/v2.6.1...HEAD
+[2.6.1]: https://github.com/yazeed/proc-cli/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/yazeed/proc-cli/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/yazeed/proc-cli/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/yazeed/proc-cli/compare/v2.3.0...v2.4.0

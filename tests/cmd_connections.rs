@@ -19,6 +19,34 @@ fn listener_path() -> PathBuf {
     built::example("listener")
 }
 
+/// For a failure message: the socket table proc reads, read again for `port`.
+/// On macOS that is `lsof`'s own output, exit code and errors, which proc does
+/// not keep; a Nix build on CI's macOS once read no rows at all for a port with
+/// three clients (2026-12-18, never seen again), and this says why if it comes
+/// back. Elsewhere it is empty: the tables there are files proc reads directly.
+fn socket_table(port: u16) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        match std::process::Command::new("lsof")
+            .args(["+c", "0", "-nP", &format!("-iTCP:{port}")])
+            .output()
+        {
+            Ok(out) => format!(
+                "\nlsof -iTCP:{port} read again: exit {:?}\nstdout:\n{}stderr:\n{}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            Err(e) => format!("\nlsof did not run: {e}"),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = port;
+        String::new()
+    }
+}
+
 /// One listener the test started. Killed and reaped on drop.
 struct Holder {
     child: Child,
@@ -140,7 +168,7 @@ fn ipv4_and_ipv6_holders_of_one_port_each_get_their_own_connections() {
     clients.extend(connect("[::1]", port, 1));
 
     let both = connections_to(port, &[v4.pid(), v6.pid()], 50).unwrap();
-    assert_eq!(both.total, 3, "{both:?}");
+    assert_eq!(both.total, 3, "{both:?}{}", socket_table(port));
     assert_eq!(both.by_state.get("established"), Some(&3), "{both:?}");
     let under = |c: &Connections, pid: u32| c.peers.iter().filter(|p| p.holder_pid == pid).count();
     assert_eq!(under(&both, v4.pid()), 2, "{both:?}");
@@ -152,12 +180,18 @@ fn ipv4_and_ipv6_holders_of_one_port_each_get_their_own_connections() {
 
     // each holder alone is asked only about its own socket
     let first = connections_to(port, &[v4.pid()], 50).unwrap();
-    assert_eq!((first.total, under(&first, v4.pid())), (2, 2), "{first:?}");
+    assert_eq!(
+        (first.total, under(&first, v4.pid())),
+        (2, 2),
+        "{first:?}{}",
+        socket_table(port)
+    );
     let second = connections_to(port, &[v6.pid()], 50).unwrap();
     assert_eq!(
         (second.total, under(&second, v6.pid())),
         (1, 1),
-        "{second:?}"
+        "{second:?}{}",
+        socket_table(port)
     );
     drop(clients);
 }

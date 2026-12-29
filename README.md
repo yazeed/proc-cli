@@ -92,7 +92,7 @@ proc-cli is one binary with nothing to install beside it. Use the package manage
 | Arch Linux | `yay -S proc-cli-bin` (release binary) or `yay -S proc-cli` (from source); AUR, community-maintained |
 | FreeBSD | `pkg install proc-cli` on x86_64 and aarch64 from the `latest` package branch, or the port `sysutils/proc-cli` ([how](https://proc-cli.com/install#freebsd-and-netbsd)) |
 | NetBSD | pkgsrc's `sysutils/proc-cli` |
-| Nix, NixOS | `nix profile install nixpkgs#proc-cli`, or the flake at the release's tag: `nix profile install github:yazeed/proc-cli/v2.6.0` (Linux and Apple-silicon macOS; on an Intel Mac `v2.5.0`, the last it builds there) |
+| Nix, NixOS | `nix profile install nixpkgs#proc-cli`, or the flake at the release's tag: `nix profile install github:yazeed/proc-cli/v2.6.1` (Linux and Apple-silicon macOS; on an Intel Mac `v2.5.0`, the last it builds there) |
 | Any Linux, FreeBSD, NetBSD | `curl -fsSL https://raw.githubusercontent.com/yazeed/proc-cli/main/install.sh \| bash` (`sh` on the BSDs) |
 | Node, Python, Rust | `npm install -g proc-cli` (or bun) · `pip install proc-cli` (or pipx, `uv tool install`) · `cargo install proc-cli` (or `cargo binstall`) |
 | Docker | `docker run --rm -it --pid=host --net=host --cap-add SYS_PTRACE --security-opt apparmor=unconfined yazeed/proc-cli` |

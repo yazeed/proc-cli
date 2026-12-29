@@ -1,8 +1,5 @@
-sysutils/proc-cli: update to 2.6.0
+sysutils/proc-cli: update to 2.6.1
 
-Changes since 2.5.0:
-- habits from ps, lsof, kill and pkill get proc's spelling as a tip
-- proc :3000 is proc on :3000
-- list <name> says which names matched no process
-- stop --signal takes 1, 2, 3, 6, 9 and 15 as well as the names
-- a number that is both a PID and a busy port says so
+Changes since 2.6.0:
+- an unmatched target is no longer dropped beside proc's own shell
+- for says when this system shows open files only to root
