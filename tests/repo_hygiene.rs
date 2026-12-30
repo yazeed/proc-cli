@@ -53,7 +53,7 @@ const EXAMPLE_PRIVATE_ADDRESSES: &[&str] = &[
 
 /// The oldest release whose CHANGELOG section follows "Writing the
 /// CHANGELOG". Move it down as older sections are rewritten.
-const OLDEST_REWRITTEN: &str = "2.4.0";
+const OLDEST_REWRITTEN: &str = "2.3.0";
 
 /// This file names the patterns it looks for, so it isn't read.
 const THIS_FILE: &str = "tests/repo_hygiene.rs";
