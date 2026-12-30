@@ -28,10 +28,10 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/yazeed/proc-cli/main/demo.gif" alt="proc-cli demo: npm run dev fails because port 3000 is taken; proc on, why and free find the old tmux session holding it and free the port; proc orphans finds and cleans up leftover processes" width="800" />
+  <img src="https://raw.githubusercontent.com/yazeed/proc-cli/main/demo.gif" alt="proc-cli demo: proc list shows a node watcher using most of the CPU; proc why shows its terminal is gone; proc in . lists everything still running from the project, then the same as JSON; proc kill node --in . stops the project's four node processes after asking, and the dev server starts again" width="800" />
 </p>
 
-<p align="center"><sub>A dev server won't start because port 3000 is taken. proc-cli finds the old tmux session holding it, frees the port, then cleans up what else was left running.</sub></p>
+<p align="center"><sub>A file watcher stuck in a loop is using the CPU. proc-cli shows what started it, lists what else is still running from the project, and stops the project's node processes after showing them.</sub></p>
 
 <p align="center">
   <a href="#install">Install</a> ·

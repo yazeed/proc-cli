@@ -1,3 +1,7 @@
 #!/bin/bash
-# PID 1 of the demo container: adopts the "forgotten" processes and records the tape
+# PID 1 of the demo container. It starts the stuck watcher before anything
+# else, so the watcher's PID is the same on every recording (demo.tape types
+# it), then records the tape. Processes whose parent exits are adopted here,
+# so `proc why` shows `init`.
+cd /root/code/shop && (setsid node watch.js >/dev/null 2>&1 </dev/null &)
 cd /vhs && vhs demo.tape

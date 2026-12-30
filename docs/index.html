@@ -47,10 +47,10 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
   </section>
 
   <figure class="demo">
-    <video autoplay loop muted playsinline preload="metadata" aria-label="proc-cli freeing port 3000 from a forgotten tmux session, then cleaning up leftover processes">
+    <video autoplay loop muted playsinline preload="metadata" aria-label="proc-cli finding a file watcher stuck in a loop, what started it and what else is still running from the project, then stopping the project's node processes">
       <source src="{{ '/assets/demo.mp4' | relative_url }}" type="video/mp4">
     </video>
-    <figcaption>A dev server won't start because port 3000 is taken. proc-cli finds the old tmux session holding it, frees the port, then cleans up what else was left running.</figcaption>
+    <figcaption>A file watcher stuck in a loop is using the CPU. proc-cli shows what started it, lists what else is still running from the project, and stops the project's node processes after showing them.</figcaption>
   </figure>
 
   <section class="section" aria-labelledby="swap-title">

@@ -1,4 +1,4 @@
-# proc demo: a port conflict, where it came from, and the leftovers.
+# proc demo: a busy process, what started it, what else is running, and stopping them.
 # Rendered in Docker so no real machine's processes appear; see demo.Dockerfile
 # for the two commands. Paths are relative to the repo root, mounted at /vhs.
 
@@ -20,82 +20,74 @@ Set BorderRadius 12
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 45ms
 
-# Off camera: a dev server left running in an old tmux session, plus a file
-# watcher and a preview server whose terminal is long gone.
+# Off camera: demo/init started a file watcher that is stuck in a loop. Here,
+# a dev server goes into an old tmux session and a preview server into the
+# background, then both are forgotten.
 Hide
-Type "source ~/.bashrc && cd ~/code/shop && tmux new-session -d -s old 'npm run dev' && (setsid node watch.js >/dev/null 2>&1 </dev/null &) && (setsid node preview.js >/dev/null 2>&1 </dev/null &) && sleep 1 && clear"
+Type "source ~/.bashrc && cd ~/code/shop && tmux new-session -d -s old 'npm run dev' && (setsid node preview.js >/dev/null 2>&1 </dev/null &) && sleep 1 && clear"
 Enter
 Sleep 2s
 Show
 
-# Scene 1: the port is taken
-Type@20ms "# Start the dev server"
+# Scene 1: something is busy
+Type@20ms "# Something is using the CPU. What is it?"
 Enter
-Type "npm run dev"
-Enter
-Sleep 1.8s
-Type@20ms "# Port 3000 is taken. By what?"
-Enter
-Type "proc on :3000"
+Type "proc list --limit 5"
 Enter
 Sleep 3.5s
 
-# Scene 2: where it came from
+# Scene 2: where it came from. demo/init starts the watcher first, so it is PID 8
+# on every run; if the container's start changes, check it with `ps` and update.
 Hide
 Type "clear"
 Enter
 Show
-Type@20ms "# It's from this project. Where did it come from?"
+Type@20ms "# A watcher from this project. What started it?"
 Enter
-Type "proc why :3000"
+Type "proc why 8"
 Enter
 Sleep 4s
 
-# Scene 3: free it and carry on
+# Scene 3: what else is still running from here
 Hide
 Type "clear"
 Enter
 Show
-Type@20ms "# An old tmux session. Free the port:"
+Type@20ms "# Its terminal is gone. What else is still running from this project?"
 Enter
-Type "proc free :3000"
+Type "proc in ."
 Enter
-Sleep 1.5s
-Type "y"
+Sleep 4s
+Type@20ms "# The same facts as JSON, for scripts and AI agents:"
+Enter
+Type "proc in . --json | jq -c '.processes[] | {pid, name, cwd}'"
+Enter
+Sleep 4s
+
+# Scene 4: stop them, seeing the list first
+Hide
+Type "clear"
+Enter
+Show
+Type@20ms "# Stop this project's node processes, seeing the list first:"
+Enter
+Type "proc kill node --in ."
+Enter
 Sleep 2s
+Type "y"
+Sleep 2.5s
+Type@20ms "# The old dev server is gone, so a new one starts:"
+Enter
 Type "npm run dev"
 Enter
 Sleep 3s
 Ctrl+C
 Sleep 1s
 
-# Scene 4: what else is still running here?
+# Scene 5: where to get it
 Hide
 Type "clear"
 Enter
 Show
-Type@20ms "# What else did I leave running in this project?"
-Enter
-Type "proc orphans --in ."
-Enter
-Sleep 3.5s
-Type@20ms "# The same facts as JSON, for scripts and AI agents:"
-Enter
-Type "proc on :8080 --json | jq '.processes[] | {pid, cwd, uptime_secs}'"
-Enter
-Sleep 4s
-
-# Scene 5: clean up, then where to get it
-Hide
-Type "clear"
-Enter
-Show
-Type@20ms "# Clean up, with a confirmation:"
-Enter
-Type "proc orphans --in . --kill"
-Enter
-Sleep 2s
-Type "y"
-Sleep 2.5s
 Type@20ms "# Get proc: brew install yazeed/proc/proc  or  proc-cli.com"
 Sleep 4.5s
