@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The help and docs show how to find a script by its name:** `proc by server.py --cmd`, since a script's process is named `python` or `node`. In `proc --help`, `proc by --help`, the README and the `by` page
+- **The PID vs PPID and nohup vs disown posts open with the answer:** each starts with what the terms mean or which to use, and the nohup post has a short answer at the top. Nothing changed in proc
 - **The roadmap has a new idea:** a script's file name counting as a name, so `proc by server.py` would find `python server.py` without `--cmd`. Nothing changed in proc
 - **A release that can't check its FreeBSD bug-tracker key now says what the tracker answered,** instead of stopping without a reason. Nothing changed in proc
 - **Every release binary is run on its own system and processor before it is published,** the Intel Mac and ARM Linux ones included, which used to ship without being run. Nothing changed in proc

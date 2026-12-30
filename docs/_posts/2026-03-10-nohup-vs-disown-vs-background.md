@@ -1,15 +1,22 @@
 ---
-title: "nohup vs disown vs &: running background processes"
-description: "Why closing your terminal kills background processes, and three ways to prevent it: &, nohup, and disown. Plus setsid, tmux, and when to use each."
+title: "nohup vs disown vs &: keep a process running after you log out"
+description: "Use nohup before you start a command, disown for one already running, and & only to get your prompt back. What each does with SIGHUP, plus setsid and tmux."
 date: 2026-03-10
-last_modified_at: 2026-10-27
+last_modified_at: 2026-12-30
 ---
 
 You start a long-running task, close your laptop, and come back to find the process is gone. Or you SSH into a server, start a build, your connection drops, and the build dies with it.
 
 The problem is SIGHUP. Here's what's happening and three ways to deal with it.
 
-## why closing the terminal kills your process
+## The short answer
+
+- **`&`** runs a command in the background and gives you your prompt back. It does not keep the command alive when the terminal closes.
+- **`nohup`**, before you start it: `nohup ./long-task.sh > task.log 2>&1 &`. The command ignores SIGHUP, the hangup signal that ends it when the terminal closes.
+- **`disown`**, for one already running: Ctrl+Z, `bg`, then `disown`. The shell no longer sends it SIGHUP.
+- To come back later and see its output, run it in **tmux** or **screen** instead.
+
+## Why closing the terminal kills your process
 
 When a terminal closes, the kernel sends SIGHUP (signal hangup) to the session leader — usually your shell. The shell then forwards SIGHUP to all its child processes. The default action for SIGHUP is to terminate.
 
@@ -121,7 +128,7 @@ The key difference: `nohup` makes the process itself immune to SIGHUP (the proce
 
 Both achieve the same result but through different mechanisms. `nohup` is more robust — if something other than your shell sends SIGHUP, `nohup` still protects the process. `disown` only prevents your shell from sending it.
 
-## belt and suspenders
+## Belt and suspenders
 
 ```bash
 nohup ./long-task.sh > task.log 2>&1 &
@@ -142,9 +149,9 @@ setsid ./long-task.sh > task.log 2>&1
 
 This is the most thorough disconnection. Daemons use this technique to fully detach from the terminal that started them.
 
-## when to use each
+## When to use each
 
-| situation | use |
+| Situation | Use |
 |-----------|-----|
 | "I need my terminal back" | `&` |
 | "I'm about to start a long task" | `nohup cmd &` |
@@ -168,7 +175,7 @@ The process runs inside tmux's virtual terminal, which survives your SSH disconn
 
 For one-off commands where you don't need to reconnect, `nohup` is simpler. For interactive sessions you want to resume, use tmux.
 
-## with proc-cli
+## With proc-cli
 
 If you've lost track of background processes, `proc list` shows every process on the machine. `proc by node --in .` narrows it to a specific project directory. And `proc tree` shows parent-child relationships to find orphaned background processes.
 

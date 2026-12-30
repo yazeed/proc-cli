@@ -1,11 +1,12 @@
 ---
 title: "PID vs PPID: find a process's parent and see the process tree"
 lede: "What PID and PPID mean, how to find a process's parent on Linux and macOS (ps, $PPID, /proc, getppid), how to see the whole process tree with pstree, and why a PPID of 1 means the parent is gone."
-description: "What PID and PPID mean, how to find a process's parent on Linux and macOS, see the whole tree with pstree, and why a PPID of 1 means the parent is gone."
+description: "PID is a process's own ID; PPID is the ID of the process that started it. See both with ps, the tree with pstree, and what a PPID of 1 means."
 date: 2026-12-03
+last_modified_at: 2026-12-30
 ---
 
-Every process has a number, and every process was started by another one. Those are its **PID** and its **PPID**, and between them they answer the question you usually have when something unexpected is running: what started this?
+A process's **PID** is its own ID number, and its **PPID** (parent process ID) is the PID of the process that started it. Between them they answer the question you usually have when something unexpected is running: what started this?
 
 ## The short answer
 
