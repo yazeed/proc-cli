@@ -95,7 +95,9 @@ jobs:
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             artifact: proc-linux-aarch64
-          - os: macos-latest
+          # Intel on an Intel Mac, so the binary is run where it ships
+          # (macos-26-intel is macos-latest's version)
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact: proc-darwin-x86_64
           - os: macos-latest
@@ -124,6 +126,13 @@ jobs:
 
       - name: Build release
         run: cargo build --release --target ${{ matrix.target }}
+
+      # Run what was built on its own OS and processor; the Linux ARM64 build is
+      # cross-compiled and can't run here
+      - name: Run the binary
+        if: matrix.target != 'aarch64-unknown-linux-musl'
+        shell: bash
+        run: scripts/smoke-binary.sh target/${{ matrix.target }}/release/proc${{ runner.os == 'Windows' && '.exe' || '' }}
 
       # Same check as release.yml: the runners have the Visual C++ runtime, so
       # only the import table shows that proc.exe would need it

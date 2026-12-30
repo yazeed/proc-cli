@@ -39,7 +39,9 @@ jobs:
           - os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             artifact: proc-linux-aarch64
-          - os: macos-latest
+          # The Intel build runs on an Intel Mac, so the binary it ships is run
+          # before it is published (macos-26-intel is macos-latest's version)
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact: proc-darwin-x86_64
           - os: macos-latest
@@ -92,8 +94,8 @@ jobs:
 
       # Every publish job needs this one, so a binary that would call itself a
       # -dev build, or a tag that doesn't match Cargo.toml's version, stops the
-      # release here. Cross-compiled targets can't run on the runner, so they
-      # only get the marker check.
+      # release here. The Linux ARM64 build is cross-compiled and can't run on
+      # its runner, so it only gets the marker check.
       - name: Check the binary reports the tag's version
         shell: bash
         run: |
@@ -106,7 +108,7 @@ jobs:
             echo "::error::$bin is labelled as a dev build; the tag must be v<Cargo.toml version>"
             exit 1
           fi
-          if [ "${{ matrix.target }}" != aarch64-unknown-linux-musl ] && [ "${{ matrix.target }}" != x86_64-apple-darwin ]; then
+          if [ "${{ matrix.target }}" != aarch64-unknown-linux-musl ]; then
             got=$("$bin" --version | head -1 | tr -d '\r')
             want="proc ${GITHUB_REF_NAME#v}"
             if [ "$got" != "$want" ]; then
@@ -115,6 +117,12 @@ jobs:
             fi
             echo "$got"
           fi
+
+      # What ships is run on its own OS and processor before it is published
+      - name: Run the binary
+        if: matrix.target != 'aarch64-unknown-linux-musl'
+        shell: bash
+        run: scripts/smoke-binary.sh target/${{ matrix.target }}/release/proc${{ runner.os == 'Windows' && '.exe' || '' }}
 
       - name: Rename binary (Unix)
         if: runner.os != 'Windows'
