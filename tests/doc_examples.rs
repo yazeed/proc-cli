@@ -41,12 +41,14 @@ fn files() -> Vec<PathBuf> {
 }
 
 /// The files directly in a folder of the repository, without its subfolders
-/// (the skill's folder holds `.claude-plugin/`, the plugin's manifest)
+/// (the skill's folder holds `.claude-plugin/`, the plugin's manifest), and
+/// without hidden files such as the `.DS_Store` Finder leaves behind
 fn files_in(dir: &str) -> Vec<PathBuf> {
     std::fs::read_dir(root().join(dir))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.is_file())
+        .filter(|path| !path.file_name().unwrap().to_string_lossy().starts_with('.'))
         .collect()
 }
 
