@@ -697,14 +697,16 @@ fn missing_target_hint(e: &clap::Error, msg: &str) -> Option<String> {
 /// What to add when `by` got a second name: `list` takes several
 /// ([`several_names`] words it, and checks that `list` reads the line)
 fn several_names_hint(e: &clap::Error) -> Option<String> {
-    use clap::error::{ContextKind, ContextValue};
+    use clap::error::ContextKind;
     if e.kind() != clap::error::ErrorKind::UnknownArgument || action_name() != "by" {
         return None;
     }
-    let Some(ContextValue::String(word)) = e.get(ContextKind::InvalidArg) else {
-        return None;
-    };
-    several_names(&raw_args(), word)
+    // clap names the refused word for every unexpected argument
+    let word = e
+        .get(ContextKind::InvalidArg)
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    several_names(&raw_args(), &word)
 }
 
 /// Matches `--json`, `-j`, and short-flag clusters such as `-yj`.
