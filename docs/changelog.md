@@ -381,80 +381,97 @@ These names stay in the JSON through 2.x, with the same value, and are removed i
 - **A process's ports are ascending** in `on <pid>`, `for` and `why`, and `ports --sort pid` and `--sort name` break ties by port, then PID. A port's holders are by PID, and `on :port --json` takes `process`, `protocol` and `address` from the holder with the lowest PID on every OS
 - **The list you are asked to approve follows the order you typed the targets, then PID.** The preview, prompt, `--dry-run --json`, the `needs_confirmation` list, the receipt and `stop`'s `failed` all use it, on `kill`, `stop`, `freeze`, `thaw`, `free`, `unstick`, `orphans --kill` and `stuck --kill`
 
-<!-- End of the part from CHANGELOG.md -->
-
 ## 2.0.0 — 2026-10-28
 
-This is a major release. Read **Changed** first: a name now matches the whole process name (add `--cmd` for the old matching), and `--json` no longer counts as `--yes`. The library API changed too (see the entries marked **Library API**).
-
-**Changed**
-
-- **BREAKING: a name matches the whole process name, not any part of the name or command line.** `proc kill node` used to kill every process whose name or full command line contained `node`, ignoring case. On one Mac a dry run matched 193 processes, among them `Claude Helper` and `Obsidian Helper (Renderer)`; with `--yes` all of them would have been killed. A name now equals the process name, the file name of its executable, or the file name of its first argument, ignoring case, as `killall` and `pkill` read it. The executable and first argument count because Linux cuts a process name to 15 characters. On Windows a trailing `.exe` is optional on either side. The same rule applies to every name target and every `--by` filter. A path is not a name: use `--cmd`, or `proc for <file>` for an executable. An empty name used to match every process and now matches nothing.
-  **Migration:** add `--cmd` to keep the old matching (`proc kill node --cmd`), or name the process exactly. A script that passed a part of a name now gets exit 2 (`No process found matching`) where it matched before; one that relied on a command-line match needs `--cmd`
-- **`--json` no longer counts as a yes.** Commands that change processes (`kill`, `stop`, `free`, `freeze`, `thaw`, `unstick`, `orphans --kill`, `stuck --kill`) acted without asking when given `--json`. They now need `--yes` like everywhere else: without it they exit 4 and change nothing, and so does running without a terminal. `--dry-run` still previews without `--yes`. With `--json` the error carries `needs_confirmation: true` and the `processes` the command would have changed, so a caller can show the list before retrying with `--yes`
-- **On macOS the JSON `address` of an IPv6 listener loses its brackets**: `[::1]` is now `::1`, matching Linux and Windows
-- **Action JSON lists the targets that weren't found.** Every command that takes targets puts `not_found` in its JSON, an array that is empty when every target was found. The found processes are still handled, so `success` and the exit codes are unchanged. `proc free` on a port nobody holds is success (exit 0) with the port in `not_found`
-- **"Not supported on this OS" is exit 4.** `freeze` and `thaw` on Windows exited 1, while `stop --signal` exited 4. All three now exit 4
-- **`orphans` is not supported on Windows: it exits 4.** It always reported "No orphaned processes found" there, because Windows has no PID 1 and does not re-parent a process whose parent exited. It now exits 4, like `freeze` and `thaw`. Linux and macOS are unchanged
-- **`--version` says when a build isn't a release.** A build from `main` printed the version of the last release. A build from the release tag prints the plain version (`proc 2.0.0`); any other build in a git checkout prints `proc 2.0.0-dev (main@5e94647, 3 commits after v2.0.0)`. Builds without git (crates.io, a Docker context without `.git`) print the plain version
-- **Library API.** Name matching takes a `proc_cli::core::NameMatch` (`Exact` or `Command`) as a last argument in `Process::find_by_name`, `resolve_target`, `resolve_targets`, `resolve_targets_excluding_self`, `matches_by_filter` and `apply_filters`; `resolve_targets` returns a `Resolved { processes, not_found, hints }`. `Process` has two new fields, `argv0` and `raw`. `ProcError` has new variants `NameNotFound`, `FilteredOut` and `ConfirmationRequired`; it is not `#[non_exhaustive]`, so an exhaustive `match` must handle them. `ProcError::NotSupported` exits 4. `Process::find_orphans` returns `NotSupported` on Windows (it returned an empty list). `PortInfo::find_by_port` is now `PortInfo::holders_of` and returns every holder. New `proc_cli::ui::must_confirm`; `Printer::ask_confirm` no longer treats `--json` as a yes. The command structs changed their fields (`target` is a `Vec<String>`, `ports`' `range` is parsed, new `cmd` and `wide`), and `Process::kill_and_wait` returns `Result<()>`. `proc_cli::cli` and `proc_cli::version` are new modules. See the [full changelog](https://github.com/yazeed/proc-cli/blob/main/CHANGELOG.md) for the list
-- **Help and docs examples never pair `--yes` with a name.** `--yes` appears only with a `:port` or a PID; a name is shown with `--dry-run`, or without `--yes` so it asks first. A test reads the docs and fails on a name next to `--yes`. proc has no wildcards: an unquoted `node*` is expanded by your shell, and `--cmd` is the way to a partial match
-- **CI fails when a line or a flag has no test.** The coverage gate now fails the build below 100% line coverage of `src/`, merged across Linux, macOS and Windows, and when a long or short flag of a process command has no test. The gate's report also prints each OS's own total, for information only: the merged 100% stays the only rule
-- **Every CI job has a time limit**, so a hung test fails the job instead of holding a runner for up to six hours
-- **The agent skill is rewritten for 2.0.0** around a safety model: what only reads, what can be undone and what ends a process; ranked rules (a process is yours only if you started it, a name is a search and never approval, preview with `--dry-run --json` and show the user, `--yes` is the user's consent to one list); and what to do on exit 4. It asks before touching what it didn't start. New `evals.md` lists twelve tasks with what the agent must and must never do
-- **A bare `proc` orients you** instead of listing all 19 commands: the idea that a target is the same everywhere, and four commands that run exactly as printed
-- **One process is always one line.** The process table truncates to the terminal width instead of wrapping, long directories keep their root and their tail, and `proc watch` uses the same layout
-- **Website redesign ([proc-cli.com](https://proc-cli.com)).** A new layout and type, light and dark themes, an interactive command reader on the home page, a sidebar of commands, and a changelog sidebar of versions. Page titles, headings and tables use sentence case
-- **`proc wait` notices an exit within a quarter second**, instead of checking only every `--interval`. `--interval` now sets how often the status line is printed
-- **`proc stop` asks every process at once and waits for them together**, so several processes share one `--timeout`
-- **`proc ports` and `proc on :port` show full process names on macOS** (lsof cut them to 9 characters)
-- **`proc stuck` needs a process to stay stuck.** It must have run longer than `--timeout` and, in two readings a second apart, use over 50% CPU or be blocked in uninterruptible sleep. `stuck` now takes about 2 seconds
-- **Port lookups on Linux need nothing installed.** proc reads the kernel's socket tables in `/proc` instead of running `ss`, so they work on minimal systems without iproute2, and the Docker image no longer installs it
+This is a major release. Before you upgrade a script or agent, read the two **BREAKING** entries under **Changed**: a name now matches the whole process name (add `--cmd` for the old matching), and `--json` no longer counts as `--yes`. The library API changed too (see **Library API**).
 
 **Added**
 
-- **Several targets can be separate arguments.** `proc kill 1234 5678 :8080` works everywhere proc took a comma-separated list: `kill`, `stop`, `freeze`, `thaw`, `free`, `on`, `why`, `wait`, `unstick`, `watch` and the names of `list`. Separate arguments and comma lists mix, and a process named twice is handled once. `--in` takes the next word as its directory unless it starts with `-`, so put it after the targets or write `--in=DIR`
-- **`--cmd` matches names the old way.** `proc kill serve --cmd` matches any process with `serve` in its name or full command line, like `pkill -f`. It is on every command that takes a name target or `--by`, and has no short form. When a name matches nothing but some command lines have it, the not-found message says so
-- **`--wide` / `-w` on `list`, `by`, `in`, `for`, `stuck`, `orphans` and `watch`**: prints directories and arguments in full instead of fitting them to the terminal
-- **[FAQ page](https://proc-cli.com/faq)**: 16 answers to the most searched process and port questions, each with the proc command and the classic alternative
-- **Blog post**: [What's new in proc](https://proc-cli.com/posts/whats-new-in-proc)
-- **Structured data and a favicon** on the website: SoftwareApplication, FAQPage, BreadcrumbList, post authors, social card images, and `favicon.ico`, `favicon.svg` and an `apple-touch-icon.png`
+- **Give several targets as separate arguments:** `proc kill 1234 5678 :8080`, on `kill`, `stop`, `freeze`, `thaw`, `free`, `on`, `why`, `wait`, `unstick`, `watch` and the names of `list` (`info` already did). `by`, `tree`, `in` and `for` still take one value.
+  - A process named twice is handled once, except by `on` and `why`, which answer each target under its own header
+  - Messages and `wait --json`'s `target` show the targets joined by spaces (`No process found matching '1234 5678'`); `not_found` still has one entry per target
+  - `--in` takes the next word as its directory unless that word starts with `-`, so put `--in` after the targets or write `--in=DIR`
+- **`--cmd` matches names the old way:** `proc kill serve --cmd` matches any process with `serve` in its name or full command line, like `pkill -f`. It works wherever a name target or `--by` does, and has no short form. When a name matches nothing but some command lines have it, the not-found message says so: `2 processes have 'serve' in their command line (add --cmd to match those)`
+- **`--wide` / `-w` on `list`, `by`, `in`, `for`, `stuck`, `orphans` and `watch`** prints directories and arguments in full instead of fitting them to the terminal
+- **JSON lists the targets that weren't found, in `not_found`** (empty when all were found), on `kill`, `stop`, `freeze`, `thaw`, `unstick`, `free`, `wait` and `why`, as `info` and `on` already did. Found processes are still handled, with the same `success` and exit codes. If every target is missing it is still exit 2, except `free`, where a port nobody holds is success (exit 0). It is in dry runs and the exit 4 `needs_confirmation` error too, `free` lists ports as typed (`":3000"`), and `unstick` now warns `Not found: …`
+- **An [FAQ page](https://proc-cli.com/faq)** answers common process and port questions, with the proc command and the classic alternative. Nothing changed in proc
+- **A blog post, [What's new in proc](https://proc-cli.com/posts/whats-new-in-proc),** covers the releases since March. Nothing changed in proc
+- **The website has structured data, post authors and social card images.** Nothing changed in proc
+- **The website has a favicon.** Nothing changed in proc
+
+**Changed**
+
+- **BREAKING: a name matches the whole process name, not any part of the name or command line.** `proc kill node` used to kill every process whose name or command line contained `node`; now it matches `node` only. **To keep the old matching, add `--cmd`** (`proc kill node --cmd`), or name the process exactly.
+  - A name equals the process name, its executable's file name or its first argument's file name, ignoring case. On Windows `.exe` is optional, so `node` matches `node.exe`
+  - This applies to every name target (`on`, `by`, `list`, `info`, `tree`, `watch`, `why`, `kill`, `stop`, `freeze`, `thaw`, `unstick`, `wait`) and every `--by` filter (also on `in`, `for`, `ports`, `orphans`, `stuck`)
+  - A path is not a name: `proc kill ./server` and `proc kill /usr/bin/node` find nothing. Use `--cmd`, or `proc for <file>` for an executable
+  - An empty name now matches nothing (with `--cmd` it still matches everything)
+  - A script that passed part of a name now gets exit 2 (`No process found matching`)
+
+  **Library API:** `Process::find_by_name`, `resolve_target`, `resolve_targets`, `resolve_targets_excluding_self`, `matches_by_filter` and `apply_filters` take a `proc_cli::core::NameMatch` (`Exact` or `Command`) as a last argument; `resolve_targets` and `resolve_targets_excluding_self` return a `Resolved { processes, not_found, hints }`; `Process` has new fields `argv0` and `raw`, which struct literals need; `ProcError` has a new variant, `NameNotFound { name, in_command_line }` (exit 2); the matcher is `proc_cli::core::name_match`
+- **BREAKING: `--json` no longer counts as a yes.** `kill`, `stop`, `free`, `freeze`, `thaw`, `unstick`, `orphans --kill` and `stuck --kill` used to act without asking when given `--json`. **Add `--yes`:** without it they exit 4 and change nothing, as they now also do without a terminal (it was "Dialog error: not a terminal"). `--dry-run` still previews without `--yes`. With `--json`, the error carries `needs_confirmation: true` and the `processes` that would have changed, so you can show them before retrying.
+
+  **Library API:** `proc_cli::ui::must_confirm(action, yes, json, processes, not_found)` and `Printer::with_not_found` are new, `ProcError` has a new variant, `ConfirmationRequired { message, processes, not_found }` (exhaustive matches must handle it), and `Printer::ask_confirm` now returns it for a JSON printer without `yes`
+- **"Not supported on this OS" is exit 4:** `freeze` and `thaw` on Windows exited 1, and now exit 4 like `stop --signal`
+- **`orphans` exits 4 on Windows,** also with `--kill` and `--dry-run`. It used to report "No orphaned processes found" every time, so a script that read that as nothing to clean up now sees an error: "orphans is not supported on Windows: Windows doesn't re-parent processes, so there is no reliable way to tell an orphan". **Library API:** `Process::find_orphans` returns `ProcError::NotSupported` on Windows
+- **On macOS the JSON `address` of an IPv6 listener has no brackets:** `[::1]` is now `::1`, as on Linux and Windows. A script that matched the bracketed form must drop the brackets
+- **`--version` says when a build isn't a release.** A release still prints `proc 2.0.0`; another build from a git checkout prints something like `proc 2.0.0-dev (main@5e94647, 3 commits after v2.0.0)`, with `, modified` for uncommitted changes. Builds without git, such as `cargo install proc-cli`, print the plain version. **Library API:** `proc_cli::VERSION` carries the same string
+- **A bare `proc` shows how to get started** (a target is the same everywhere, with four commands to run) instead of listing every command. `proc --help` still lists everything
+- **Each process is one line in the tables,** including `proc watch`, instead of wrapping. Long directories keep their start and end (`/Users/…/my-app/.next/standalone`)
+- **`proc ports` and `proc on :port` show full process names on macOS** (`python3.12`, `ControlCenter`, `OpenCode Helper`) instead of cutting them to 9 characters
+- **Port lookups on Linux need nothing installed:** `on :port`, `ports`, `free` and `wait :port` no longer need `ss`, so they work on Alpine, debian-slim and distroless, and the Docker image no longer installs iproute2. A port listening on both IPv4 and IPv6 is listed once
+- **`proc wait` notices an exit within a quarter second,** not up to 5 seconds late. `--interval` now only sets how often the status line is printed
+- **`proc stop` asks every process at once,** so they share one `--timeout`
+- **`proc stuck` only reports a process that stays stuck:** older than `--timeout` and, in two readings a second apart, over 50% CPU or blocked in uninterruptible sleep, so a brief burst of work no longer counts and a hang that uses no CPU can be found. It takes about 2 seconds. A long build at full CPU still looks like an endless loop, so check the list before `--kill`
+- **`--help`, the docs and the FAQ no longer show `--yes` next to a name,** which would kill every match without a look; use `--yes` with a `:port` or PID. proc has no wildcards: your shell expands an unquoted `node*`, and `--cmd` matches part of a name
+- **The agent skill asks before touching a process it didn't start:** it previews with `--dry-run --json`, shows you the list and adds `--yes` only once you agree. Nothing changed in proc
+- **The agent skill is rewritten for 2.0,** around that safety rule: act by `:port` or PID, never retry with `--yes`, and never use `stuck --kill` or `orphans --kill`. It needs proc 2.0 or later. Nothing changed in proc
+- **[The website](https://proc-cli.com) is redesigned,** with light and dark themes, copy buttons on code, an interactive command reader on the home page, sidebars for commands and versions, and sentence-case titles. Nothing changed in proc
+- **Library API: other changed and new items.** Command structs changed fields, so struct literals need updating: `target` is a `Vec<String>` on `kill`, `freeze`, `thaw`, `free`, `on`, `why` and `watch`, `list`'s `name` is a `Vec<String>`, `ports`' `range` is an `Option<(u16, u16)>`, and `cmd` and `wide` are new. `Process::kill_and_wait` returns `Result<()>`. `truncate_string` and `truncate_path` take a display width. New: `Process::names`, `Process::looks_stuck_now`, `Process::cpu_over` (Unix only), `Process::measure_cpu`, `proc_cli::core::{escape_control, RawText, apply_to_each, flatten_targets, validate_target_arg}`, `proc_cli::core::filters::{cwd_within, resolve_dir, strip_verbatim_prefix}`, `PortInfo::is_exposed`, `PortInfo::is_local`, `proc_cli::ui::{process_table_budget, ProcessTableBudget}`, `Printer::wide`, and the modules `proc_cli::cli` and `proc_cli::version`
+- **Release and test tooling:** every line and every flag now needs a test (see CONTRIBUTING.md), and test jobs have time limits. Nothing changed in proc
 
 **Deprecated**
 
-- **Comma-separated targets** (`proc kill :3000,:8080`). They still work throughout 2.x, and a command that uses one now prints a single `note:` on stderr naming the fix, built from your own targets: `note: comma-separated targets are deprecated and will be removed in a future major release; pass them as separate arguments: proc kill :3000 :8080`. It appears in human output only, so `--json` output is unchanged on stdout and stderr, and it is coloured on a terminal unless `NO_COLOR` is set. Separate arguments are the recommended form and commas will be removed in a future major release
+- **Comma-separated targets** (`proc kill :3000,:8080`): use separate arguments (`proc kill :3000 :8080`). Commas work throughout 2.x and are removed in a future major release. A command that uses one prints a `note:` on stderr with the command to type instead; `--json` output is unchanged. A comma in a `--by` or `--in` value, or in the value of `by`, `in`, `for` or `tree`, is just text
 
 **Removed**
 
-- **Printing helpers and library functions nothing called**: `Printer::error`, `Printer::print_ports`, `Printer::print_port_info`, `Printer::print_kill_result`, `resolve_target_single` and `Process::wait`
-- **Unused dependencies `tokio`, `anyhow` and `indicatif`**; builds are smaller and faster
+- **Library API: unused printing helpers are gone:** `Printer::error`, `Printer::print_ports`, `Printer::print_port_info` and `Printer::print_kill_result`, with the output types of the two port printers
+- **Library API: `proc_cli::core::resolve_target_single` and `Process::wait` are gone;** use `resolve_targets` or `resolve_target`
+- **Smaller, faster builds:** the unused dependencies `tokio`, `anyhow` and `indicatif` are removed
 
 **Fixed**
 
-- **`proc free` called a port free when a copy of the holder took it back a moment later.** A port now counts as free only when it reads free in two looks a quarter of a second apart
-- **A port held by several processes was handled as if one held it** (for example `127.0.0.1` and `[::1]`, or a master and its forked workers). A `:port` now means every process listening on it, in `kill`, `stop`, `free`, `on`, `info`, `wait`, `tree`, `watch` and `why`. `on :3000 --json` keeps `process` as the first holder and adds `processes`
-- **Windows never listed IPv6 listeners, and macOS reported them differently.** All three systems now report `::1` and `::` (thanks @gtwatts, #1)
-- **`proc kill --graceful` reported success on Windows when nothing happened**, and **`proc unstick --force` on Windows reported an already-gone process as failed**
-- **`proc stuck` never found a stuck process on Windows**, and targeted `unstick` never saw one as stuck. CPU is now measured the way `list` and `info` do on every OS
-- **`proc tree <name>` and `proc watch <name>` listed the shell that launched them.** Name matching now skips proc's ancestors in every command
-- **`--in` found nothing when the path was a symlink or not in the OS's own form** (`/tmp` on macOS, 8.3 short names on Windows)
-- **`proc stuck --timeout N` needed a process to be N+1 seconds old**, and **`proc for <file>` found nothing on Windows**
-- **Not-found messages no longer nest a sentence inside a sentence or put the filter note inside the quotes**: `No process found matching 'node' (no matches with specified filters)`
-- **proc could crash on a non-ASCII path, process name or argument.** Truncation now counts display columns and never splits a character
-- **`proc stop`, `orphans --kill` and `stuck --kill` could hang forever** on a zombie whose parent didn't reap it; waiting after SIGKILL is limited to 5 seconds
-- **Zombies counted as running on Linux and were never listed on macOS**
-- **A reused PID counted as the original process**: `wait`, `stop` and the others now compare the start time too
-- **`wait --timeout`, `free --wait` and `watch --interval` edge cases**: `--timeout 1` took 5 seconds, `--wait` wasn't a maximum, and `nan`, `inf`, a negative number or `0` crashed or busy-looped `watch`; they now exit 4 or are bounded
-- **`proc ports --range` ignored a range it couldn't read**, and **a mistyped port such as `:70000` was searched for as a name**; both now exit 4
-- **IPv6 addresses on Linux came out as `]`**, so `ports --exposed` left out ports listening on `::`
-- **`proc unstick <target>` never tried**, and **CPU readings were wrong** (a process using a whole core showed as about 0.4%). `list`, `by`, `in`, `for`, `info`, `on`, `tree`, `orphans` and `wait -v` now measure CPU over 0.2 s before they show, filter or sort by it
-- **Name matching read escaped text in some places and the raw text in others**, so `--by` could drop a process `find_by_name` found
+- **A `:port` now means every process listening on it,** including a server and its workers (nginx, Apache prefork, gunicorn). `free :3000`, `kill`, `stop`, `on`, `info`, `wait`, `tree`, `watch` and `why` used to take only the first, so a port could stay busy. `free` reports a port freed only when no holder is left. `on :3000 --json` keeps `process` as the first holder and adds `processes` with all of them. **Library API:** `PortInfo::find_by_port` is now `PortInfo::holders_of`, which returns a `Vec`
+- **`proc free` no longer calls a port free when it is taken back a moment later,** by a supervisor or forked worker: it reports `still in use` (exit 1, `"freed": false`). A free port takes a quarter of a second longer
+- **CPU readings are correct:** a process using a whole core showed as about 0.4%, so `list --sort cpu`, `--min-cpu` and CPU columns were unreliable. Commands that show CPU take about 0.2 s longer; `kill`, `stop`, `freeze` and `thaw` with `--yes` don't
+- **`proc unstick <target>` now works:** it used to find a named target "not stuck" every time
+- **`proc stuck` finds stuck processes on Windows,** and so does `unstick` with a target; both always read about 0% CPU. `stuck` also shows the CPU it measured. On Windows `unstick` still reports `still_stuck` without `--force`
+- **`proc stuck --timeout N` includes processes that have run exactly N seconds**
+- **`proc for <file>` works on Windows;** it found nothing
+- **`--in` finds processes through a symlinked directory,** so `proc in /tmp/x` works on macOS, and on Windows both short (8.3) and long paths match. This also fixes `list --path`. `in` and `list --in` now print the resolved directory, in text and JSON (`/private/tmp/x` for `/tmp/x`)
+- **Windows lists IPv6 listeners,** which were missing from `ports`, `on :port`, `free`, `wait :port`, `--exposed` and `--local`; Windows and macOS now report `::1` and `::` without brackets (thanks @gtwatts, #1)
+- **Linux reports IPv6 addresses as `::` and `::1`, not `]`,** so `ports --exposed` and `--local` no longer miss them
+- **`proc kill --graceful` on Windows reports a failure** when the program can't be asked to close, such as a console program, instead of claiming it was killed. `proc stop` and `free` still force-kill it, and `free` no longer warns `Failed to send SIGTERM to node.exe`
+- **`proc unstick --force` on Windows reports a process that already exited as `terminated`,** not `failed`
+- **`proc stop`, `orphans --kill` and `stuck --kill` no longer hang forever** on a zombie; the wait after SIGKILL stops at 5 seconds
+- **Zombies no longer count as running on Linux,** so `wait`, `stop`, `free` and `unstick` stop waiting out their timeouts on them
+- **macOS lists zombies,** so `proc list --status zombie` finds them
+- **A reused PID no longer counts as the original process** in `wait`, `stop` and the others
+- **`proc wait --timeout` is honoured** instead of overshooting by up to `--interval`
+- **`proc free --wait` is a true maximum;** `--wait 10` could take 15 seconds
+- **`proc watch --interval` rejects values under 0.1 seconds, `nan` and `inf` (exit 4)** instead of crashing or using a full CPU core
+- **A bad `proc ports --range` exits 4 and says why,** instead of listing every port or nothing
+- **A port outside `:1` to `:65535`, such as `:70000`, is invalid input (exit 4),** not a name that isn't found. `list` and `by` still treat it as a name
+- **`proc watch <name>` and `proc tree <name>` (also `--ancestors`) no longer list the shell that launched them**
+- **`--by` matches names with control characters correctly**
+- **Not-found messages read correctly:** `No process found matching './Cargo.toml'` instead of one message nested in another. When `--in` or `--by` rules everything out, the reason follows the target: `No process found matching 'node' (no matches with specified filters)`, still exit 2. **Library API:** `ProcError::FilteredOut { target, reason }` is new (exhaustive matches must handle it), `ProcError::NotSupported` exits 4, and `ProcError::command_line_hint` and `proc_cli::error::command_line_hint` are new
+- **No more crash on non-ASCII paths, names or arguments,** and CJK and emoji stay aligned
 
 **Security**
 
-- **Signals can't reach a process that reused the PID.** Every signal first checks that the PID still belongs to the same process, by its start time
-- **Process names from lsof can't inject terminal escapes or crash proc (macOS)**
-- **Process data can't control the terminal.** Names, command lines, working directories, executable paths and users could carry escape sequences that recolour, retitle or rewrite the terminal of whoever ran `proc list`, `info`, `ports` or `watch`. Control characters are now shown as visible escapes, in every view and in JSON
+- **Signals can't reach a process that reused the PID:** `kill`, `stop`, `free`, `freeze`, `thaw`, `unstick` and the `--kill` flags check its start time first
+- **Process data can't control your terminal.** Escape sequences in a name, command line, directory, path or user could recolour or rewrite your terminal, or write to its clipboard. Control characters now show as visible escapes (`\x1b`, `\n`, `\u{202e}`), in every view and in JSON
 
 ## 1.14.5 — 2026-10-25
 
@@ -476,50 +493,53 @@ This is a major release. Read **Changed** first: a name now matches the whole pr
 
 **Fixed**
 
-- **Uptime of about 56 years for other users' processes on macOS.** proc can't read their start time, and the system reports it as 0, so `start_time` was `0`, `uptime_secs` was roughly the time since 1970, and `--min-uptime` always matched them. On one Mac that was 233 of 1,516 processes, including `launchd`. Their start time and uptime are now reported as unknown: left out of JSON, `-` in tables, and never matched by `--min-uptime`
-- **`--status` with an unknown value matched every process**, so a typo such as `--status stoped` listed everything. It now exits 4 and lists the valid values (`running`, `sleeping`, `stopped`, `zombie`); `stop`, `sleep` and any letter case still work. The same filter is shared by `list`, `by`, `in`, `for` and `tree`, which each had their own copy
+- **Uptime of about 56 years for other users' processes on macOS.** proc can't read their start time, and the system reports it as 0, so `start_time` was `0`, `uptime_secs` was roughly the time since 1970, and `--min-uptime` always matched them. That included `launchd`. Their start time and uptime are now reported as unknown: left out of JSON, `-` in tables, and never matched by `--min-uptime`
+- **`--status` with an unknown value matched every process**, so a typo such as `--status stoped` listed everything. It now exits 4 and lists the valid values (`running`, `sleeping`, `stopped`, `zombie`); `stop`, `sleep` and any letter case still work. The same applies to `list`, `by`, `in`, `for` and `tree`
 - **Windows: `proc stop --signal` ignored the signal** and sent an ordinary stop. Windows has no signals, so `--signal` now exits 4 there with an explanation
 
 ## 1.14.4 — 2026-10-25
 
 **Fixed**
+
 - **Linux: threads were listed as processes.** `list`, `by`, `in`, `orphans`, `stuck`, `watch` and name targets listed every thread of a process as a separate entry, with the process's command line. A Node dev server, for example, showed up a dozen times, and a name target such as `proc kill node` resolved those extra entries too. Only processes are listed now. macOS and Windows were not affected
 - **`proc orphans` and `proc stuck`** printed two headlines for one result ("⚠ Found 2 orphaned processes", then "✓ Found 2 processes"). They now print one
 
 **Changed**
+
 - **New demo recording** (README GIF and website video). It tells one story:
   - `npm run dev` fails because port 3000 is taken
   - `proc on`, `proc why` and `proc free` find the old tmux session holding the port and free it
   - `proc orphans` finds the leftovers, shows them as JSON, and cleans them up after a confirmation
 
-  It's recorded in a staged project (`demo/`), so the recording tool's own processes no longer appear, and it's larger and easier to read. To regenerate it, run the two commands at the top of `demo.Dockerfile`
-- **`.dockerignore`** keeps `target/` and other unused folders out of Docker build contexts
+  It's larger and easier to read. Nothing changed in proc
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.14.3 — 2026-10-25
 
 **Changed**
+
 - **Repository renamed to [`yazeed/proc-cli`](https://github.com/yazeed/proc-cli)**, matching the crate, the npm package, the agent skill and proc-cli.com. Old `github.com/yazeed/proc` links, git remotes and release downloads redirect, so existing installs keep working. Install commands now use the new name: `npx skills add yazeed/proc-cli`, `/plugin marketplace add yazeed/proc-cli`, `nix profile install github:yazeed/proc-cli`. The Homebrew command is unchanged (`brew install yazeed/proc/proc`)
 - **Docker image published as `yazeed/proc-cli`.** Docker Hub can't rename repositories, so each release also pushes the same image to `yazeed/proc`, and `docker pull yazeed/proc` keeps getting updates
 
 **Removed**
-- **`Formula/proc.rb` and `pkg/scoop/proc.json`**: hand-maintained copies left over from before publishing was automated (frozen at 1.2.2 and 1.3.3 since January). Releases have written the real Homebrew formula and Scoop manifest to `yazeed/homebrew-proc` and `yazeed/scoop-bucket-proc` ever since; nothing read these
+
+- **Old copies of the Homebrew formula and Scoop manifest** are gone from the repository. `brew` and `scoop` install from `yazeed/homebrew-proc` and `yazeed/scoop-bucket-proc`, as before. Nothing changed in proc
 
 ## 1.14.2 — 2026-10-25
 
-**Fixed**
-- **`proc stop --signal`** only checked the signal name after the dry run and the confirmation prompt. `--dry-run` reported success for a signal the real run rejects (`--signal 9`), and without `--yes` you confirmed before being told the name was invalid. An unknown signal now exits 4 straight away, with or without `--dry-run`
-
 **Changed**
+
 - **Website** moved to [proc-cli.com](https://proc-cli.com). The old `yazeed.github.io/proc` address redirects there
 - **PHILOSOPHY.md** describes proc as it is today: every command in the grammar, the JSON and exit-code contract shared by people, scripts and agents, how targets are read without guessing, and `--kill` on `orphans`/`stuck`
 
+**Fixed**
+
+- **`proc stop --signal`** only checked the signal name after the dry run and the confirmation prompt. `--dry-run` reported success for a signal the real run rejects (`--signal 9`), and without `--yes` you confirmed before being told the name was invalid. An unknown signal now exits 4 straight away, with or without `--dry-run`
+
 ## 1.14.1 — 2026-10-25
 
-**Fixed**
-- **`proc in <dir>`** exited 4 ("Directory not found") when the directory had been deleted, even with processes still running in it, such as a dev server left behind in a removed git worktree. It now lists them. A missing path with nothing running in it still exits 4, as a typo
-- **Linux: processes in a deleted directory** reported their `cwd` as `<dir> (deleted)`, which the kernel appends, so `--in <dir>` never matched them. `cwd` now shows the plain path, as on macOS, and `--in` matches it
-
 **Changed**
+
 - **Skill**: tells agents when to reach for proc. It covers:
   - a fuller description of situations that trigger the skill (a busy port, `EADDRINUSE`, leftover dev servers and headless browsers, a slow machine)
   - a table of the shell commands proc replaces (`lsof`, `ps | grep`, `pkill`, `kill`)
@@ -528,56 +548,69 @@ This is a major release. Read **Changed** first: a name now matches the whole pr
   - how to check the installed version and install proc
   - the command aliases, and the flags it was missing (`list --path`, `ports --local`, `tree --depth`/`--compact`, `orphans --kill`)
   - new gotchas: `kill`/`stop` don't signal children, how to find processes left running in a deleted directory, and an orphan isn't necessarily abandoned
-- **Release checklist**: triggers a skills.sh refresh after publishing, since skills.sh only re-reads the repo when someone installs the skill
+- **Release and test tooling.** Nothing changed in proc
+
+**Fixed**
+
+- **`proc in <dir>`** exited 4 ("Directory not found") when the directory had been deleted, even with processes still running in it, such as a dev server left behind in a removed git worktree. It now lists them. A missing path with nothing running in it still exits 4, as a typo
+- **Linux: processes in a deleted directory** reported their `cwd` as `<dir> (deleted)`, which the kernel appends, so `--in <dir>` never matched them. `cwd` now shows the plain path, as on macOS, and `--in` matches it
 
 ## 1.14.0 — 2026-10-25
 
 **Added**
+
 - **Uptime in process output**: every process in JSON has `uptime_secs`; tables from `list`, `by`, `in` and the other process lists show an `UPTIME` column on terminals at least 100 columns wide, and `--verbose` prints it
 - **`proc inspect`**: alias of `proc info`, next to `i`
 - **Skill**: explains that inspecting a process means `proc info` (or `proc inspect`) and what it reports, that `by` takes one pattern while `list` takes comma-separated ones, and that `start_time` is a timestamp while `uptime_secs` is the duration
 
 **Changed**
-- **Release checklist**: after publishing, upgrades the local Homebrew `proc` on its own (`brew upgrade yazeed/proc/proc`) and checks its version
+
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.13.4 — 2026-10-25
 
 **Fixed**
-- **Linux binaries** failed to start on anything older than Ubuntu 24.04 (`GLIBC_2.39 not found`, e.g. on Debian 12), because they were built on the `ubuntu-latest` runner and linked against its glibc. They are now static musl builds (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`) with no glibc dependency. Tested on x86_64 and ARM64 with Amazon Linux 2, Debian 10, 11 and 12, Ubuntu 20.04 and Alpine 3.20. File names are unchanged, so the curl install, npm, Homebrew on Linux and cargo-binstall pick them up as before
+
+- **Linux binaries** failed to start on anything older than Ubuntu 24.04 (`GLIBC_2.39 not found`, e.g. on Debian 12). They are now static musl builds (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`) with no glibc dependency. They run on x86_64 and ARM64, including Amazon Linux 2, Debian 10, 11 and 12, Ubuntu 20.04 and Alpine 3.20. File names are unchanged, so the curl install, npm, Homebrew on Linux and cargo-binstall pick them up as before
 - **Docker image**: `on :port`, `ports` and `free` failed with `Failed to run ss: No such file or directory`, because the image didn't include `ss`, which port lookups use on Linux. The image now installs `iproute2`. The documented `docker run` command adds `--net=host`, which port lookups need to see the host's ports
 - **`user`** showed the numeric user ID (e.g. `"501"`) in JSON, `info`, `list` and `watch`. It now shows the user name, and falls back to the ID when the ID has no name on the system. Scripts that read `user` as a number need updating
 
 **Changed**
-- **CI** builds the same Linux targets as a release, including ARM64, so a broken release build shows up on every push instead of at tag time
+
 - **cargo-binstall**: musl hosts (Alpine) now resolve to the Linux release files
-- **Release checklist**: runs the published Linux binaries on Debian 11 and Alpine
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.13.3 — 2026-10-24
 
 **Fixed**
+
 - **`npm install proc-cli`** failed for every version with `Redirect to untrusted host: release-assets.githubusercontent.com`. GitHub now serves release downloads from that host, which the installer's allowlist didn't include. It is now allowed; the existing hosts and the SHA-256 checksum check are unchanged
 - **npm 12**: install scripts no longer run by default, so the binary was never downloaded and `proc` crashed. The `proc` command now downloads and verifies the binary on first run when it is missing, with progress on stderr so `--json` output stays clean. If the package directory isn't writable, the binary goes to `~/.cache/proc-cli/<version>` (`%LOCALAPPDATA%\proc-cli\<version>` on Windows). A failed download during install no longer fails `npm install`; it is retried on first run
 - **npm wrapper**: a `proc` killed by a signal now exits non-zero, and a binary that can't be started reports an error instead of crashing
 
 **Changed**
-- **Release checklist**: installs the npm package from a local tarball before tagging, and runs a real `npm install` after publishing
+
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.13.2 — 2026-10-24
 
 **Changed**
-- **npm publishing** uses Trusted Publishing (OIDC) from the release workflow instead of a stored token. The `NPM_TOKEN` secret is no longer used. The publish job runs on Node 24 with npm 11.5.1 or newer, as Trusted Publishing requires. 1.13.0 and 1.13.1 were not published to npm, so npm goes from 1.12.3 to 1.13.2
+
+- **1.13.0 and 1.13.1 are not on npm**, so npm goes from 1.12.3 to 1.13.2. The rest is release tooling. Nothing changed in proc
 
 ## 1.13.1 — 2026-10-24
 
 **Fixed**
-- **Docker image**: the binary failed to start (`GLIBC_2.39 not found`) on both amd64 and arm64, since at least 1.12.3. The build stage used `rust:latest`, which moved to Debian trixie, while the runtime stage is `debian:bookworm-slim` (glibc 2.36). The build stage now uses `rust:1-bookworm`
-- **Release workflow**: the crates.io and npm publish steps reported success even when publishing failed, because the result was piped through `tee` without `pipefail`. This hid that 1.13.0 was never published to npm
+
+- **Docker image**: the binary failed to start (`GLIBC_2.39 not found`) on both amd64 and arm64, since at least 1.12.3. It starts now
+- **Release and test tooling.** 1.13.0 was never published to npm. Nothing changed in proc
 
 ## 1.13.0 — 2026-10-24
 
 A consistent JSON and exit-code contract: every command prints one JSON document, `action` is always the command name, and `"success": false` always comes with a non-zero exit code. Scripts that relied on the old behaviour should check the **Changed** entries below.
 
 **Changed**
+
 - **`--dry-run --json`** now reports the command's own `action` (e.g. `"kill"`) and `"dry_run": true`, instead of a list result with `"action": "list"` (`kill`, `stop`, `freeze`, `thaw`, `free`, `orphans --kill`, `stuck --kill`)
 - **`proc orphans --kill` / `proc stuck --kill` with `--json`** print one action result (`"action": "orphans"`/`"stuck"`, `succeeded`/`failed`) instead of two JSON documents
 - **`proc thaw --json`** reports `"action": "thaw"` instead of `"resume"`
@@ -592,29 +625,34 @@ A consistent JSON and exit-code contract: every command prints one JSON document
 - **`proc in <path>`** exits 4 when the directory does not exist, like `proc for` with a missing file
 
 **Fixed**
+
 - **`proc why --json`** prints a JSON error and exits 2 when nothing is found, instead of printing nothing and exiting 0; multiple targets print one document instead of one per target
 - **`proc kill --json`** no longer prints a second JSON error document after a partial failure
 - **Error `action`** uses the canonical command name when an alias is used (`proc k` → `"kill"`)
 - **JSON errors** are detected for short-flag clusters such as `-yj`
 - **Human output**: "Stopped" instead of "Stoped"
 - **Agent skill**: `SKILL.md` covers `proc for`, `proc in`, `proc unstick`, `--ancestors`, `--graceful`, `--exposed`/`--local`/`--range`, `--status`, `--min-uptime`, `--parent`, with a per-command filter table and the bounded `proc watch --json` stream; `reference.md` adds the `on <PID>`, `tree --ancestors`, `--dry-run`, `unstick`, and `watch` shapes
-- **Plugin manifest**: `.claude-plugin/marketplace.json` version kept in sync and added to the release checklist
+- **Claude Code plugin**: its version now follows proc-cli's releases. Nothing changed in proc
 
 **Added**
+
 - **Docs**: agent skill install instructions (`npx skills add yazeed/proc`, Claude Code plugin) in README and the install page; exit code table in README and the commands page
-- **Tests**: JSON contract integration tests (`tests/cli_json.rs`)
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.12.3 — 2026-05-03
 
 **Fixed**
-- **Clippy**: Use `sort_by_key` instead of `sort_by` for name sorting (Rust 1.95+ lint)
+
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.12.2 — 2026-03-30
 
 **Security**
-- **npm install script hardened**: SHA-256 checksum verification, redirect host pinning, `execFileSync` (no shell injection), dead code removed
+
+- **npm install script hardened**: it verifies the download's SHA-256 checksum, follows redirects only to pinned hosts, and runs nothing through a shell (no shell injection)
 
 **Fixed**
+
 - **README**: SafeSkill badge, correct badge ordering
 - **Skills**: Added `proc for` and empty result JSON schemas to reference
 - **Rust docs**: Added `wait`, `free`, `why`, `freeze/thaw`, `--signal`, `--json` to Quick Start and Features
@@ -622,11 +660,13 @@ A consistent JSON and exit-code contract: every command prints one JSON document
 ## 1.12.1 — 2026-03-27
 
 **Fixed**
-- **CI**: Upgrade to `softprops/action-gh-release@v2` — v1 fails with immutable releases enabled
+
+- **Release and test tooling.** Nothing changed in proc
 
 ## 1.12.0 — 2026-03-27
 
 **Added**
+
 - **`proc wait`**: Block until process(es) exit — the pipe-friendly replacement for `while ps aux | grep ... | grep -v grep; do sleep; done`
   - `proc wait node` — wait until all node processes exit
   - `proc wait :3000 --timeout 60` — wait up to 60s for port process to exit
@@ -636,6 +676,7 @@ A consistent JSON and exit-code contract: every command prints one JSON document
   - JSON output includes per-process exit timing and timeout status
 
 **Fixed**
+
 - **`--by` now matches full command line**: The `--by` filter across all commands now matches against both process name AND command line arguments (consistent with how positional targets and `proc by` work). Previously `proc wait node --by my-app` would not match a process whose args contained "my-app" — now it does. Affects: kill, stop, freeze, thaw, info, tree, stuck, unstick, orphans, wait, on, watch, for
 - **JSON output for empty results**: Commands that find nothing (`stuck`, `orphans`, `free` when ports already free) now output `{"action":"...", "success":true, "count":0, "message":"..."}` in JSON mode instead of empty stdout
 - **Consistent JSON envelopes**: `on` (name target), `for`, `why` now wrap results in `{"action":"...", "success":true, "count":N, "results":[...]}` instead of outputting bare arrays
@@ -648,40 +689,48 @@ A consistent JSON and exit-code contract: every command prints one JSON document
 - **Ancestor chain exclusion**: Name matching now excludes the entire ancestor process chain (up to 10 levels) instead of just the immediate parent. Prevents false matches in deep shell environments (IDE → terminal → shell → shell wrapper → proc)
 
 **Changed**
-- **Shared `matches_by_filter`**: Extracted the `--by` matching logic into `core::filters::matches_by_filter()`, replacing 14 inline copies with a single consistent implementation
+
+- **Internal code cleanup.** Nothing changed in proc
 - **Agent Skills**: Added `proc wait` to skill reference, added "Agent/Pipe Readiness" section documenting which commands are safe for agents vs interactive-only
-- **`src/lib.rs`**: Clarified `watch` as interactive TUI, `wait` as pipe-friendly blocking
+- **Rust docs**: describe `watch` as an interactive TUI and `wait` as pipe-friendly blocking. Nothing changed in proc
 
 **Updated**
+
 - Updated dependencies (`mio`, `roff`, `unicode-segmentation`, `wasm-bindgen`)
 
 ## 1.11.0 — 2026-03-23
 
 **Changed**
-- **CLAUDE.md**: Added explicit rules requiring user approval before every push, tag, and release. Added mandatory RELEASE.md checklist compliance for all versions including patches
+
+- **Release and test tooling.** Nothing changed in proc
 
 **Updated**
+
 - Updated dependencies (`itoa`, `unicode-segmentation`)
 
 ## 1.10.1 — 2026-03-23
 
 **Fixed**
+
 - **Parent shell self-matching**: Name-based searches (`proc by`, `proc on <name>`, `proc tree <name>`) no longer match the parent shell process whose command line contains proc's own arguments. Previously, `proc on :99999 --json` would match the shell running proc instead of returning "not found". Now correctly returns exit code 2 with a JSON error
 
 ## 1.10.0 — 2026-03-23
 
 **Added**
+
 - **JSON error envelope**: With `--json`, errors now output `{"success":false, "error":"...", "exit_code":N}` to stdout instead of plain text to stderr — enables reliable machine parsing by LLMs and scripts
 - **Agent Skills**: `skills/proc-cli/SKILL.md` — Claude Code skill for process management with proc. Includes structured command reference, JSON output schemas, and LLM usage guidelines. Compatible with the [Agent Skills](https://agentskills.io) open standard
 
 ## 1.9.1 — 2026-03-16
 
 **Fixed**
-- **Windows build**: Gate unix-only imports behind `#[cfg(unix)]` in `freeze.rs` and `thaw.rs` — fixes unused import errors with `-D warnings` on Windows CI
+
+- **Windows build**: no more unused-import errors when building with `-D warnings`. Nothing changed in proc
 
 ## 1.9.0 — 2026-03-16
 
 **Added**
+
 - **`proc freeze`**: Pause processes with SIGSTOP
   - `proc freeze node` — freeze all node processes
   - `proc freeze :3000 --yes` — freeze by port, skip confirmation
@@ -712,48 +761,403 @@ A consistent JSON and exit-code contract: every command prints one JSON document
   - Accepts signal names: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1, USR2
 
 **Changed**
+
 - **Core**: Added `Process::send_signal()` for arbitrary Unix signal delivery
 - **Core**: Added `Process::find_orphans()` for orphan detection with system process filtering
 
 **Updated**
+
 - Updated dependencies (`clap`, `sysinfo`, `libc`, `tempfile`, and others)
 
 ## 1.8.1 — 2026-03-06
 
 **Fixed**
-- README demo image: use absolute URL so it renders on Docker Hub, crates.io, and npm
+
+- **README demo image**: Use absolute URL for demo.gif so it renders on Docker Hub, crates.io, and npm
 
 **Added**
-- GitHub Pages blog with 7 technical posts
-- Install page with all platforms, shell completions, and man page setup
-- Blog redesign: terminal editorial theme with syntax highlighting and SEO meta tags
+
+- **GitHub Pages blog** ([yazeed.github.io/proc](https://yazeed.github.io/proc/)): 7 technical posts covering Unix process management, awk pipelines, ss/netstat/lsof internals, zombie processes, and shell scripting patterns
+- **Install page**: Dedicated [install page](https://yazeed.github.io/proc/install) with all platforms, shell completions, and man page setup
+- **Blog redesign**: Custom terminal editorial theme — Azeret Mono + Newsreader typography, syntax highlighting, SEO meta tags
+- **Blog badge** in README linking to GitHub Pages
 
 ## 1.8.0 — 2026-03-06
 
 **Added**
-- `proc watch`: real-time process monitoring with auto-refresh
-  - aliases: `proc top`, `proc w`
-  - configurable interval (`-n`), sort (`-s`), limit (`-l`)
-  - combines with `--in`, `--by`, `--min-cpu`, `--min-mem`
-  - alternate screen with clean terminal restore on exit
-  - NDJSON output (`--json`) for streaming
-  - non-TTY detection: single snapshot when piped
+
+- **`proc watch`**: Real-time process monitoring with auto-refresh
+  - Watch all processes: `proc watch` (alias: `proc top`, `proc w`)
+  - Watch by target: `proc watch node`, `proc watch :3000`, `proc watch 1234`
+  - Configurable refresh interval: `--interval/-n` (default: 2s)
+  - Sort by cpu, mem, pid, name: `--sort/-s` (default: cpu)
+  - Limit results: `--limit/-l`
+  - Combines with existing filters: `--in`, `--by`, `--min-cpu`, `--min-mem`
+  - Alternate screen + raw mode for clean terminal experience
+  - Exit with `q`, `Esc`, or `Ctrl+C` — terminal always restored
+  - NDJSON output (`--json`) for streaming to other tools
+  - Non-TTY detection: single snapshot when piped
+  - Panic hook ensures terminal state is restored on crash
 
 **Fixed**
-- multi-target "not found" output consolidated into single warning
+
+- **Multi-target "not found" output**: Commands (`kill`, `stop`, `info`) now show a single consolidated warning (e.g., `Not found: :3000, :8080`) instead of one line per missing target
 
 ## 1.7.4 — 2026-03-01
 
 **Fixed**
-- self-exclusion: proc no longer shows itself in results
+
+- **Self-exclusion**: `proc` no longer shows itself in results when using `list`, `by`, `in`, `stuck`, or any command that enumerates all processes. Previously only `find_by_name` excluded the proc process; now `find_all` does too.
 
 ## 1.7.3 — 2026-02-26
 
 **Added**
-- working directory in output: see which project folder a process runs from
+
+- **Working directory in output**: `proc on`, `proc info`, and all table views now show the process working directory — instantly tells you which project folder a process is running from
+  - `proc on :3000` shows `Directory: /Users/you/Sites/my-app` instead of only the binary path
+  - `proc info` shows `Directory:` between Name and Path
+  - `proc on <name>` reverse lookup shows `Directory:` for each process
 
 **Changed**
-- table `PATH` column replaced with `DIR` (working directory)
+
+- **Table `PATH` → `DIR` column**: Process tables (`list`, `by`, `in`, `kill`, `stop`, `stuck`) now show the working directory instead of the executable's parent directory — far more useful for identifying which project a process belongs to
+
+**Updated**
+
+- Updated dependencies (`clap`, `sysinfo`, `syn`, `regex-syntax`, and others)
+
+## 1.7.2 — 2026-02-11
+
+**Fixed**
+
+- **Table column widths**: Fixed columns (PID, CPU%, MEM, STATUS) are now wide enough, preventing wrapping of "Sleeping", "Running", and wide memory values
+- **ARGS column dominance**: Added upper boundary (`width / 2`) and content truncation so ARGS no longer squeezes PATH and NAME columns on narrow terminals
+
+**Changed**
+
+- **`--sort` shows possible values**: Sort flags now use `ValueEnum` enums — invalid values show `[possible values: cpu, mem, pid, name]` instead of a generic error
+- **Release and test tooling.** Nothing changed in proc
+
+## 1.7.1 — 2026-02-11
+
+**Fixed**
+
+- **STATUS column wrapping**: Fixed table column too narrow for "Running"/"Sleeping" text
+- **Memory display**: Human-readable adaptive units — `512KB`, `6.0MB`, `3.0GB` instead of always showing MB
+- **PATH column too narrow**: Removed hardcoded 19-char truncation, increased minimum width so paths are readable
+- **ARGS column showing executable**: When a process has no arguments, shows `-` instead of repeating the full executable path
+- **Misleading error tips**: Replaced the confusing `tip: to pass '...' as a value, use '-- ...'` with smart "did you mean?" suggestions (e.g., `--cpu` → `did you mean '--min-cpu'?`)
+- **Help example consistency**: Removed `-y` flag from kill example to match the pattern of other examples
+
+## 1.7.0 — 2026-02-11
+
+**Added**
+
+- **Terminal-adaptive tables**: Process and port tables adapt to terminal width automatically, no more overflow on 80-column terminals. Falls back to 120 chars when stdout is not a TTY
+- **New filters**:
+  - `--min-uptime <seconds>`: Filter by process uptime (on `list`, `by`, `in`, `for`, `tree`)
+  - `--parent <pid>`: Filter by parent PID (on `list`, `by`, `in`)
+  - `--range <start-end>`: Filter ports by range, e.g. `--range 3000-9000` (on `ports`)
+  - `--limit/-n`: Limit result count (on `ports`, `for`)
+  - `--sort/-s`: Sort results by cpu, mem, pid, or name (on `for`)
+  - `--dry-run`: Preview before killing stuck processes (on `stuck --kill`)
+- **Multi-target `proc list`**: Comma-separated names with PID deduplication
+  - `proc list node,python` — find both node and python processes
+- **`--verbose/-v`**: Added to `stop`, `tree`, and `unstick` (previously missing)
+- **Unified confirmation prompts** and result summaries
+
+**Changed**
+
+- **`--json` short flag standardized**: All commands now use explicit `-j` (previously some used inferred short flags)
+- **`--in` flag on `on` and `for`**: Now supports `num_args = 0..=1` with `default_missing_value = "."` matching all other commands
+- **Confirmation prompts unified**: All destructive commands now use `⚠` icon consistently (stop previously used `!`)
+- **Philosophy criterion #5 updated**: Changed from "Is it something you'd use weekly?" to "Does it deepen proc's command of its domain?"
+
+**Removed**
+
+- **Internal code cleanup.** Nothing changed in proc
+
+## 1.6.0 — 2026-02-09
+
+**Added**
+
+- **`--in` and `--by` flags across all commands**: Consistent filtering by directory and process name
+  - `proc kill node --in .` — Only kill node processes in current directory
+  - `proc stop node --by worker` — Only stop node processes matching "worker"
+  - `proc info node --in . --by server` — Scoped process info
+  - `proc tree node --in .` — Tree scoped to directory (targeted mode only)
+  - `proc stuck --by node` — Only stuck node processes
+  - `proc unstick --in . --by node` — Scoped unstick
+- **`--in` flag for `proc ports`**: Filter listening ports by process working directory
+  - `proc ports --in .` — Only ports from processes in current directory
+
+**Changed**
+
+- **`proc ports`**: Renamed `--filter`/`-f` to `--by`/`-b` for consistency with other commands
+
+**Updated**
+
+- Updated dependencies (`clap`, `sysinfo`, `regex`, `anyhow`, and others)
+
+## 1.5.1 — 2026-02-03
+
+**Security**
+
+- Updated `bytes` dependency to 1.11.1 to fix integer overflow vulnerability (RUSTSEC-2026-0007)
+
+**Changed**
+
+- **Release and test tooling.** Nothing changed in proc
+
+## 1.5.0 — 2026-02-02
+
+**Added**
+
+- **`proc for <file>`**: Find processes by file path
+  - Find processes running a specific executable: `proc for /usr/bin/node`
+  - Find processes with a file open (via lsof): `proc for ./data.json`
+  - Supports relative paths, absolute paths, and tilde expansion: `proc for ~/bin/myapp`
+  - Shows process info AND listening ports (like `on` command)
+  - Composable filters: `--in`, `--by`, `--min-cpu`, `--min-mem`, `--status`
+
+**Removed**
+
+- **`--path` filter from `proc by`**: Use `proc for <file>` instead
+- **`--exe-path` filter from `proc in`**: Use `proc for <file>` instead
+
+## 1.4.2 — 2026-02-01
+
+**Fixed**
+
+- **Self-matching bug**: `proc kill <target>` no longer kills itself when target matches its own command line arguments
+- **Dry-run message visibility**: Message now appears after the process table (not before) so it's visible without scrolling
+- **Kill feedback**: All killed processes now show in results (previously proc would die mid-loop if it matched itself)
+
+**Changed**
+
+- Destructive commands (`kill`, `stop`, `unstick`) now exclude the current process from target resolution
+
+## 1.4.1 — 2026-02-01
+
+**Added**
+
+- **PHILOSOPHY.md**: Project manifesto documenting principles, values, and the feature test
+- **Release and test tooling.** Nothing changed in proc
+- **Shell completions docs**: Added to README.md
+- **Man page docs**: Added to README.md
+
+**Changed**
+
+- **ROADMAP.md**: Updated with v1.4.0 highlights, competitive context, and philosophy references
+- **Rust docs** on docs.rs cover the v1.3/v1.4 features. Nothing changed in proc
+
+## 1.4.0 — 2026-01-29
+
+**Added**
+
+- **Shell completions**: Generate completions for bash, zsh, and fish
+  - `proc completions bash > /etc/bash_completion.d/proc`
+  - `proc completions zsh > ~/.zsh/completions/_proc`
+  - `proc completions fish > ~/.config/fish/completions/proc.fish`
+
+- **Man page generation**: `proc manpage > /usr/local/share/man/man1/proc.1`
+
+- **`--dry-run` for stop command**: Preview what would be stopped
+  - `proc stop node --dry-run`
+
+## 1.3.3 — 2026-01-29
+
+**Changed**
+
+- Docs: Complete README rewrite for clarity and completeness
+- Docs: Streamlined package READMEs (npm, Scoop, Homebrew) to link to main docs
+
+## 1.3.2 — 2026-01-29
+
+**Added**
+
+- **Scoop bucket**: `scoop bucket add proc https://github.com/yazeed/scoop-proc`
+
+**Fixed**
+
+- **Release and test tooling.** Nothing changed in proc
+
+## 1.3.1 — 2026-01-29
+
+**Changed**
+
+- **Release and test tooling.** Nothing changed in proc
+- Docs: Improved README hero examples showcasing multi-target support
+- Docs: Added npm badge to README
+
+**Fixed**
+
+- npm package now includes README for better discoverability
+
+## 1.3.0 — 2026-01-28
+
+**Added**
+
+- **Proc Query Language**: Composable process discovery primitives
+  - **`proc by <name>`** — Filter processes by name with all filters
+    - Example: `proc by node --in . --min-cpu 5`
+  - **`proc in <path>`** — Filter processes by working directory
+    - Example: `proc in ~/projects --by python`
+    - Supports `.`, relative paths, absolute paths, and `~` expansion
+
+- **Multi-target support** for kill, stop, info, and on commands
+  - Comma-separated targets: `proc kill :3000,:8080,node`
+  - Mixed target types: ports (`:3000`), PIDs (`1234`), names (`node`)
+  - PID deduplication prevents double-kills on overlapping targets
+  - Single confirmation prompt shows all targets before action
+  - Not-found targets show warnings but don't block found targets
+
+- **Combinable filters** across commands
+  - `proc on node --in .` — Node processes on ports, filtered by directory
+  - `proc by node --in .` — Node processes in current directory
+  - `proc in . --by node` — Same result, different entry point
+
+- **Comprehensive help examples** covering all command variants and scenarios
+
+**Changed**
+
+- Updated dependencies: colored 3.1, sysinfo 0.38, indicatif 0.18, nix 0.31
+
+- `proc on` now supports `--in` filter for directory-based filtering
+- `proc info` now supports comma-separated targets
+- Help text reorganized into semantic sections (Discovery, Info, Kill, Stop, etc.)
+
+## 1.2.3 — 2026-01-21
+
+**Added**
+
+- **Tier 3 distribution channels**:
+  - **Scoop** (Windows): manifest with auto-update
+  - **AUR** (Arch Linux): a `PKGBUILD` for `yay -S proc`
+  - **npm** wrapper: `npm install -g proc-cli`
+  - **Nix flake**: `nix profile install github:yazeed/proc`
+
+## 1.2.2 — 2026-01-21
+
+**Added**
+
+- **cargo-binstall support**: `cargo binstall proc-cli` now downloads pre-built binaries
+  - Faster than `cargo install` (no compilation required)
+  - Configured for all platforms: macOS, Linux, Windows (Intel and ARM)
+- **Docker Hub automation**: Images automatically published on release
+  - Multi-arch support: linux/amd64, linux/arm64
+  - Available at `docker run yazeed/proc`
+
+## 1.2.1 — 2026-01-15
+
+**Changed**
+
+- Updated dependencies: colored 3.1, sysinfo 0.38, indicatif 0.18, nix 0.31
+
+- Enhanced `--version` output to include repository URL and license
+
+## 1.2.0 — 2026-01-15
+
+**Added**
+
+- **ARGS column** in `proc list` output showing command arguments
+  - Displays script names for Python/Node processes (e.g., `my_script.py`)
+  - Simplifies paths to filenames for readability
+  - Enables finding processes by script name: `proc list my_script.py`
+
+**Changed**
+
+- Updated dependencies: colored 3.1, sysinfo 0.38, indicatif 0.18, nix 0.31
+
+- Reorganized `proc list` columns: PID, PATH, NAME, ARGS, CPU%, MEM, STATUS
+- Improved process identification for interpreted languages (Python, Node, Ruby, etc.)
+
+## 1.1.0 — 2026-01-14
+
+**Changed**
+
+- Updated dependencies: colored 3.1, sysinfo 0.38, indicatif 0.18, nix 0.31
+
+- **Breaking:** Renamed `ps` command to `list` for better semantics
+  - `ps` remains as an alias for backwards compatibility
+- Updated tagline: "Semantic CLI tool for process management. Target by port, process id (PID), name or path."
+
+## 1.0.2 — 2026-01-13
+
+**Changed**
+
+- Updated dependencies: colored 3.1, sysinfo 0.38, indicatif 0.18, nix 0.31
+
+- Streamlined README with cleaner structure and code-first approach
+- Added Targets section explaining unified `:port`, `PID`, `name` syntax
+- Removed "Why proc?" comparison section
+
+**Fixed**
+
+- Fixed README filter table incorrectly stating `--in` and `--path` work with `tree` (ps-only)
+
+## 1.0.1 — 2026-01-13
+
+**Fixed**
+
+- Fixed outdated error message suggesting removed `proc find --all` command
+- Fixed `--cwd` references in help text and documentation (renamed to `--in`)
+- Fixed JSON output action field from "find" to "ps"
+
+## 1.0.0 — 2026-01-12
+
+Initial public release.
+
+**Commands**
+
+All commands accept **targets**: `:port`, `PID`, or `name` where applicable.
+
+**Discovery** (nouns — observe state)
+- `proc on <target>` — Bidirectional port/process lookup
+  - `:port` → What process is using this port?
+  - `PID` → What ports is this process using?
+  - `name` → What ports are these processes using?
+- `proc ports` — List all listening ports
+- `proc ps [name]` — List processes (filter by name, path, or resources)
+- `proc info <target>` — Detailed process information
+- `proc tree [target]` — Process hierarchy view
+- `proc stuck` — Find hung processes
+
+**Lifecycle** (verbs — change state)
+- `proc kill <target>` — Force kill (SIGKILL)
+- `proc stop <target>` — Graceful stop (SIGTERM, then SIGKILL after timeout)
+- `proc unstick [target]` — Try to recover stuck processes
+  - Tries SIGCONT → SIGINT recovery sequence
+  - Use `--force` to terminate if recovery fails
+
+**Features**
+
+- **Unified targets**: Most commands accept `:port`, `PID`, or process `name`
+- **Path filtering**: `--in` and `--path` filters for `proc ps`
+- **Resource filtering**: `--min-cpu`, `--min-mem`, `--status` filters for `ps` and `tree`
+- **Bidirectional lookup**: `proc on` works both ways (port→process and process→ports)
+- **Cross-platform**: macOS (Apple Silicon, Intel), Linux (x86_64, ARM64), Windows (x86_64)
+- **Output formats**: Colored terminal output, JSON (`--json`) for scripting
+- **Safety**: Confirmation prompts before destructive actions
+
+**Principles**
+
+- **Semantic**: Commands mean what they say
+- **Explicit**: User intent must be clear
+- **Complete**: Cover the whole job, nothing more
+- **Fast**: Sub-100ms for all operations
+- **Obvious**: If you have to read the docs, we failed
+
+**Values**
+
+- **Unified targets**: `:port`, `PID`, and `name` work the same way everywhere
+- **Natural grammar**: Nouns to observe, verbs to act
+- **Practical simplicity**: Every feature solves a real, repeated problem
+- **Easy to remember**: Consistent patterns—know one command, know them all
+
+---
+
+<!-- End of the part from CHANGELOG.md -->
 
 ---
 

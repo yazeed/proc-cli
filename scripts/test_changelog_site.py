@@ -40,7 +40,7 @@ PAGE = (
     + site.BEGIN
     + "\n\n## 1.9.0 — stale\n\n"
     + site.END
-    + "\n\n## 2.0.0 — 2026-10-28\n\nThe website's own words for 2.0.0.\n"
+    + "\n---\n\n[Full changelog on GitHub](https://example.org/changelog)\n"
 )
 
 
@@ -51,9 +51,15 @@ class Render(unittest.TestCase):
         self.assertNotIn("not released yet", page)
         self.assertNotIn("https://example.com", page)
         self.assertNotIn("1.9.0 — stale", page)
-        # the website's own history below the markers is kept, not replaced
-        self.assertIn("The website's own words for 2.0.0.", page)
-        self.assertNotIn("the old release", page)
+        # every release comes from CHANGELOG.md, the oldest too, and what is
+        # not a release below the markers stays
+        self.assertIn("## 2.0.0 — 2026-10-28\n\n**Changed**\n\n- the old release", page)
+        self.assertTrue(page.endswith("[Full changelog on GitHub](https://example.org/changelog)\n"))
+
+    def test_a_release_below_the_markers_is_refused(self):
+        page = PAGE + "\n## 1.0.0 — 2026-01-01\n\nwritten by hand\n"
+        with self.assertRaises(ValueError):
+            site.render(CHANGELOG, page)
 
     def test_a_second_run_changes_nothing(self):
         once = site.render(CHANGELOG, PAGE)

@@ -3,10 +3,10 @@
 
 CHANGELOG.md is the one place a release's notes are written. The website shows
 the same entries with its own headings (`## 2.0.2 — 2026-10-30`, `**Fixed**`
-for `## [2.0.2] - 2026-10-30`, `### Fixed`), between two marker comments.
-Below the markers the page keeps its own, rewritten history of the older
-releases, which this script leaves alone: it writes every release newer than
-the newest one there. `[Unreleased]` is not on the website.
+for `## [2.0.2] - 2026-10-30`, `### Fixed`), between two marker comments, every
+release from the newest to 1.0.0. Below the markers the page keeps only what is
+not a release (the link to the full changelog); a release there is an error.
+`[Unreleased]` is not on the website.
 
     python3 scripts/changelog_site.py           # rewrite docs/changelog.md
     python3 scripts/changelog_site.py --check   # exit 1 if it is out of date (CI)
@@ -24,10 +24,6 @@ END = "<!-- End of the part from CHANGELOG.md -->"
 
 RELEASE = re.compile(r"^## \[(\d+\.\d+\.\d+)\] - (\S+)$", re.M)
 SITE_RELEASE = re.compile(r"^## (\d+\.\d+\.\d+) — ", re.M)
-
-
-def version_key(version):
-    return tuple(int(part) for part in version.split("."))
 
 
 def releases(changelog):
@@ -53,13 +49,13 @@ def render(changelog, site):
     """The website page with its part from CHANGELOG.md rewritten"""
     head, rest = site.split(BEGIN + "\n", 1)
     _, tail = rest.split(END + "\n", 1)
-    kept = SITE_RELEASE.search(tail)
-    newest_kept = version_key(kept.group(1)) if kept else (0, 0, 0)
-    sections = [
-        site_section(version, date, body)
-        for version, date, body in releases(changelog)
-        if version_key(version) > newest_kept
-    ]
+    written = SITE_RELEASE.search(tail)
+    if written:
+        raise ValueError(
+            f"docs/changelog.md has release {written.group(1)} below the markers: "
+            "every release comes from CHANGELOG.md, so move its text there"
+        )
+    sections = [site_section(version, date, body) for version, date, body in releases(changelog)]
     return head + BEGIN + "\n\n" + "\n".join(sections) + "\n" + END + "\n" + tail
 
 

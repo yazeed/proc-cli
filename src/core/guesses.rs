@@ -2205,6 +2205,32 @@ pub fn free_takes_ports(targets: &[String]) -> String {
     }
 }
 
+/// What `proc by` says when it got a second name (`proc by uv python`): `by`
+/// takes one name and `list` takes several. `args` is the line after the
+/// program name and `unexpected` the word clap refused. The tip is the same
+/// line with `list` for the command, and only when `list` reads that line, so
+/// every flag in it means what it meant to `by`. A refused flag (`--nme`) is
+/// not a name and gets `None`
+pub fn several_names(args: &[String], unexpected: &str) -> Option<String> {
+    if unexpected.starts_with('-') {
+        return None;
+    }
+    let at = args.iter().position(|arg| !arg.starts_with('-'))?;
+    let mut line = args.to_vec();
+    line[at] = "list".to_string();
+    let program = std::iter::once("proc".to_string());
+    Cli::command()
+        .try_get_matches_from(program.chain(line.iter().cloned()))
+        .is_ok()
+        .then(|| {
+            let words: Vec<String> = line.iter().map(|word| shell_word(word)).collect();
+            format!(
+                "by takes one name; list takes several: proc {}",
+                words.join(" ")
+            )
+        })
+}
+
 /// The hint for a target whose lookup failed with `error`. A port with no
 /// holder was found empty by the lookup that failed, so it needs no second
 /// read; a port proc can't see the holder of, a name left out because proc

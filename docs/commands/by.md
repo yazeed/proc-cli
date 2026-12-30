@@ -11,6 +11,7 @@ One name, matched whole and ignoring case. It only reads. Alias: `b`.
 ```bash
 proc by node                        # processes named node
 proc by node --cmd                  # ... or with node anywhere in their command line
+proc by server.py --cmd             # a script: its process is named python
 proc by node --in .                 # node processes in this project
 proc by python --min-mem 500        # python using over 500 MB
 proc by worker --status sleeping    # sleeping processes named worker
@@ -43,7 +44,7 @@ The process table [`proc list`](list) prints: PID, NAME, USER, CPU%, MEM, UPTIME
 - **One name**, matched against the whole process name, ignoring case. The file name of its executable and of its first argument count too, so a long name Linux cuts to 15 characters still matches, and on Windows a trailing `.exe` is optional.
 - **`--cmd`** matches any part of the name or the full command line instead, like `pkill -f`.
 - **A path is not a name:** `proc by ./server` finds nothing, so use `--cmd`, or [`proc for <file>`](for) for an executable.
-- **Several names:** use `proc list node python`.
+- **Several names:** use `proc list node python`. `proc by node python` exits 4, with the tip `by takes one name; list takes several: proc list node python`.
 
 ## When nothing matches
 

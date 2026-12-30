@@ -188,7 +188,7 @@ pub fn flatten_targets(values: &[String]) -> Vec<String> {
 /// `for` take one value that commas never split, so they are not here.
 const COMMA_SPLIT_ARGS: &[(&str, &str)] = &[
     ("on", "target"),
-    ("info", "targets"),
+    ("info", "target"),
     ("list", "name"),
     ("kill", "target"),
     ("stop", "target"),

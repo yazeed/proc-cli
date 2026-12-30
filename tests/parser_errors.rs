@@ -92,9 +92,8 @@ fn is_numeric(arg: &Arg) -> bool {
 /// [`custom_parser`] fails the corpus for one that is not.
 fn refused_value(arg: &Arg) -> Option<(&'static str, &'static str)> {
     match arg.get_id().as_str() {
-        // validate_target_arg, on every command that takes targets (`info`
-        // calls them `targets`)
-        "target" | "targets" => Some((":99999", "is not a port")),
+        // validate_target_arg, on every command that takes targets
+        "target" => Some((":99999", "is not a port")),
         // ports --range
         "range" => Some(("bogus", "is not a range of ports")),
         _ => None,
@@ -361,6 +360,68 @@ const HINT_BY: &str =
     "kill needs at least one target; --by filters the targets, it doesn't select them";
 const HINT_IN: &str =
     "kill needs at least one target; --in filters the targets, it doesn't select them";
+
+#[test]
+fn every_command_that_needs_a_target_says_its_filter_does_not_select() {
+    // `free` and `why` take no filter; every other command that needs a
+    // target says it, whatever its argument is called
+    for command in ["freeze", "info", "kill", "on", "stop", "thaw", "wait"] {
+        for (args, flag) in [(["--by", "my-worker"], "--by"), (["--in", "."], "--in")] {
+            let hint = format!(
+                "{command} needs at least one target; {flag} filters the targets, it doesn't select them"
+            );
+            let line = [&[command][..], &args[..]].concat();
+            let out = proc_cmd().args(&line).output().unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(4), "{line:?}");
+            assert!(stderr.contains(&hint), "{line:?}: {stderr}");
+            let mut json_args = line.clone();
+            json_args.push("--json");
+            let error = json_error(&json_args);
+            assert!(error.ends_with(&hint), "{json_args:?}: {error}");
+        }
+    }
+}
+
+#[test]
+fn by_with_a_second_name_points_to_list() {
+    let tip = "by takes one name; list takes several: proc list";
+    for (args, line) in [
+        (&["by", "my-worker", "my-server"][..], "my-worker my-server"),
+        // an alias, a flag and a name with a space come back as typed
+        (
+            &["b", "my-worker", "my-server", "--in", "."],
+            "my-worker my-server --in .",
+        ),
+        (&["by", "my app", "my-server"], "'my app' my-server"),
+    ] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}");
+        assert!(
+            stderr.contains(&format!("{tip} {line}\n")),
+            "{args:?}: {stderr}"
+        );
+        let mut json_args = args.to_vec();
+        json_args.push("--json");
+        let error = json_error(&json_args);
+        assert!(
+            error.ends_with(&format!("{tip} {line} --json")),
+            "{json_args:?}: {error}"
+        );
+    }
+
+    // a misspelled flag is no name, and another command gets no such tip
+    for args in [
+        &["by", "my-worker", "--nme"][..],
+        &["for", "./a.log", "./b.log"],
+    ] {
+        let out = proc_cmd().args(args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{args:?}: {stderr}");
+        assert!(!stderr.contains("list takes several"), "{args:?}: {stderr}");
+    }
+}
 
 #[test]
 fn a_filter_without_a_target_says_the_filter_does_not_select() {

@@ -71,7 +71,7 @@ Every command takes the same targets: a port (`:3000`), a PID (`1234`) or a name
 - **Looking is free.** The finding commands only read.
 - **Changing asks first.** `kill`, `stop`, `free` and the others show what they will touch and wait for a yes. `--dry-run` shows the list and does nothing else.
 - **`--json` is not a yes.** A script or agent that runs a changing command without `--yes` gets exit 4, nothing changed, and the list it would have touched.
-- **A name means the whole name.** `proc kill node` leaves `Claude Helper` alone. Add `--cmd` for the looser, `pkill -f` style match.
+- **A name means the whole name.** `proc kill node` leaves `Claude Helper` alone. Add `--cmd` for the looser, `pkill -f` style match, which is how a script is found: `proc by server.py --cmd`, since its process is named `python`.
 
 ```bash
 proc kill node --in . --dry-run   # what would stop, in this project only

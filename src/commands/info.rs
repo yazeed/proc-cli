@@ -30,7 +30,7 @@ use serde::Serialize;
 pub struct InfoCommand {
     /// Target(s): PID, :port, or name (separate arguments for several)
     #[arg(required = true, num_args = 1.., value_parser = crate::core::validate_target_arg)]
-    targets: Vec<String>,
+    target: Vec<String>,
 
     /// Output as JSON
     #[arg(long, short = 'j')]
@@ -65,7 +65,7 @@ impl InfoCommand {
         let printer = Printer::from_flags(self.json, self.verbose);
 
         // Separate arguments, each of which may still be a comma-separated list
-        let all_targets = flatten_targets(&self.targets);
+        let all_targets = flatten_targets(&self.target);
 
         let mode = NameMatch::from_flag(self.cmd);
         // A port target reads the socket table, once for the command: it resolves the
@@ -107,11 +107,11 @@ impl InfoCommand {
         } = resolved;
         // what nothing matching means: not found, or a port in use by a
         // process proc can't see
-        let nothing = nothing_resolved(&self.targets, &unseen, &left_out, &command_line, &hints);
+        let nothing = nothing_resolved(&self.target, &unseen, &left_out, &command_line, &hints);
 
         // Apply --in and --by: guards that rule out everything found say so
         let guards = Guards::new(&self.in_dir, &self.by_name, self.start_time);
-        guard_targets(&mut found, &self.targets, &guards, mode)?;
+        guard_targets(&mut found, &self.target, &guards, mode)?;
 
         // Real CPU readings for what's shown, while the ports they listen on
         // and the connections to them are read: the card lists the peers, the
@@ -185,7 +185,7 @@ impl InfoCommand {
                 ProcError::PortUnseen(_) | ProcError::AncestorsOnly { .. } => nothing.to_string(),
                 _ => format!(
                     "No process found matching '{}'",
-                    crate::core::escape_control(&self.targets.join(" "))
+                    crate::core::escape_control(&self.target.join(" "))
                 ),
             };
             return Err(ProcError::reported(ExitCode::from(&nothing), message));

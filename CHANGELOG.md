@@ -7,10 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`proc by uv python` points to `proc list`:** `by` takes one name, and the error now ends `tip: by takes one name; list takes several: proc list uv python`, with your other flags kept. The exit code is still 4
+
 ### Changed
 
-- **The roadmap has two new ideas:** `proc info` showing which process a macOS permission prompt (microphone, camera, screen) names, which can be a parent of the one that asked, and `proc by` taking several names (`proc by uv python`). Nothing changed in proc
+- **The help and docs show how to find a script by its name:** `proc by server.py --cmd`, since a script's process is named `python` or `node`. In `proc --help`, `proc by --help`, the README and the `by` page
+- **The roadmap has a new idea:** a script's file name counting as a name, so `proc by server.py` would find `python server.py` without `--cmd`. Nothing changed in proc
+- **The website's changelog has every release, from 1.0.0 to the newest, in the same words as CHANGELOG.md.** It used to keep older wording of its own for 2.0.0 and earlier, and started at 1.7.3. Nothing changed in proc
+- **Contributors check an idea against all seven questions of the feature test, and against every command, before proposing it** (CLAUDE.md, "Vet an idea before proposing it"). Nothing changed in proc
 - **Examples and test data use generic names throughout,** and a test keeps paths, addresses and machine names from contributors' computers out of the repository. Nothing changed in proc
+
+### Fixed
+
+- **`proc info --by node` with no target says why it failed,** as the other commands already did: `info needs at least one target; --by filters the targets, it doesn't select them` (and the same for `--in`). Its usage line now reads `<TARGET>...` like every other command's, so the JSON `error` says `<TARGET>...` where it said `<TARGETS>...`
 
 ## [2.6.1] - 2026-12-29
 

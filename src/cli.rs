@@ -66,6 +66,10 @@ const EXAMPLES: &[(&str, &[(&str, &str)])] = &[
                 "proc by node --cmd",
                 "Anything with 'node' in its name or command line",
             ),
+            (
+                "proc by server.py --cmd",
+                "A script: its process is named python, the script is in its command line",
+            ),
             ("proc by node --in .", "Node processes in current directory"),
             ("proc by node --min-cpu 5", "Node processes using >5% CPU"),
         ],
@@ -353,6 +357,10 @@ const COMMAND_EXAMPLES: &[(&str, &[(&str, &str)])] = &[
             (
                 "proc by node --cmd",
                 "... or with node in their command line",
+            ),
+            (
+                "proc by server.py --cmd",
+                "A script, whose process is named python",
             ),
         ],
     ),

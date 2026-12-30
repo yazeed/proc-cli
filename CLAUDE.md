@@ -272,4 +272,12 @@ See `PHILOSOPHY.md` for the full manifesto.
 6. Does it follow our conventions?
 7. Does it serve both readers? Easy for people in the default output; complete and stable for programs in `--json` (scripts need it stable, agents need it complete, facts never instructions)
 
+**Vet an idea before proposing it.** An idea from anyone (the maintainer, an issue, an agent, another session) is a hypothesis. Before offering to build it, or writing it into ROADMAP.md:
+
+- Answer all seven questions, not the one or two that fit, and say which it fails.
+- Check every command it touches, and whether something already does the job: another command or flag, a tip in `src/core/guesses.rs`, a hint in `src/main.rs`, the docs.
+- Put those answers in the proposal and in the ROADMAP entry, so whoever decides reads them before deciding.
+
+Example: `proc by` taking several names (`proc by uv python`) looked like a gap, but `proc list uv python` already takes several names, so the change became a tip on the error. A `proc cmd` tip failed the rule for guesses (only other tools' common habits), and `pgrep -f` and `pkill -f` already point to `--cmd`.
+
 **Out of scope:** Service management, containers, remote processes, GUIs, historical data.
