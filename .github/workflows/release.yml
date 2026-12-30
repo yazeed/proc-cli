@@ -435,12 +435,18 @@ jobs:
           if [ -z "$FREEBSD_BUGZILLA_API_KEY" ]; then
             bad "FREEBSD_BUGZILLA_API_KEY is not set"
           else
-            email=$(curl -sS "https://bugs.freebsd.org/bugzilla/rest/user?names=me@yazeed.com&include_fields=email&api_key=$FREEBSD_BUGZILLA_API_KEY" |
-              jq -r '.users[0].email // .message // empty')
+            # An answer that isn't JSON (an error page, a bot check) is named by
+            # its HTTP status and type instead of stopping the step in jq
+            body=$(mktemp)
+            meta=$(curl -sS -o "$body" -w '%{http_code} %{content_type}' "https://bugs.freebsd.org/bugzilla/rest/user?names=me@yazeed.com&include_fields=email&api_key=$FREEBSD_BUGZILLA_API_KEY" || true)
+            email=$(jq -r '.users[0].email // .message // empty' "$body" 2>/dev/null || true)
+            rm -f "$body"
             if [ "$email" = me@yazeed.com ]; then
               echo "FREEBSD_BUGZILLA_API_KEY: valid, me@yazeed.com"
+            elif [ -n "$email" ]; then
+              bad "FREEBSD_BUGZILLA_API_KEY is not accepted as me@yazeed.com by bugs.freebsd.org ($email): make a new key in Bugzilla's Preferences, API Keys"
             else
-              bad "FREEBSD_BUGZILLA_API_KEY is not accepted as me@yazeed.com by bugs.freebsd.org (${email:-no answer}): make a new key in Bugzilla's Preferences, API Keys"
+              bad "bugs.freebsd.org gave no JSON answer to the key check (HTTP ${meta:-no answer}): the key was not checked"
             fi
           fi
 
