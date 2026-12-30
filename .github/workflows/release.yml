@@ -122,7 +122,10 @@ jobs:
       - name: Run the binary
         if: matrix.target != 'aarch64-unknown-linux-musl'
         shell: bash
-        run: scripts/smoke-binary.sh target/${{ matrix.target }}/release/proc${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          cargo build --release --target ${{ matrix.target }} --example listener
+          ext=${{ runner.os == 'Windows' && '.exe' || '' }}
+          scripts/smoke-binary.sh target/${{ matrix.target }}/release/proc$ext target/${{ matrix.target }}/release/examples/listener$ext
 
       - name: Rename binary (Unix)
         if: runner.os != 'Windows'
