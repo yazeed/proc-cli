@@ -36,11 +36,12 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             artifact: proc-linux-x86_64
-          - os: ubuntu-latest
+          # Each build runs on its own OS and processor, so the binary it ships is
+          # run before it is published: ARM64 Linux on an ARM machine, Intel
+          # macOS on an Intel Mac (macos-26-intel is macos-latest's version)
+          - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             artifact: proc-linux-aarch64
-          # The Intel build runs on an Intel Mac, so the binary it ships is run
-          # before it is published (macos-26-intel is macos-latest's version)
           - os: macos-26-intel
             target: x86_64-apple-darwin
             artifact: proc-darwin-x86_64
@@ -59,14 +60,6 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           targets: ${{ matrix.target }}
-
-      - name: Install cross-compilation tools (Linux ARM64)
-        if: matrix.target == 'aarch64-unknown-linux-musl'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
-          echo '[target.aarch64-unknown-linux-musl]' >> ~/.cargo/config.toml
-          echo 'linker = "aarch64-linux-gnu-gcc"' >> ~/.cargo/config.toml
 
       # The toolchain follows stable (the oldest supported Rust is tested in
       # RELEASE.md's checks); the log records the one each binary was built with
@@ -94,8 +87,7 @@ jobs:
 
       # Every publish job needs this one, so a binary that would call itself a
       # -dev build, or a tag that doesn't match Cargo.toml's version, stops the
-      # release here. The Linux ARM64 build is cross-compiled and can't run on
-      # its runner, so it only gets the marker check.
+      # release here.
       - name: Check the binary reports the tag's version
         shell: bash
         run: |
@@ -108,19 +100,16 @@ jobs:
             echo "::error::$bin is labelled as a dev build; the tag must be v<Cargo.toml version>"
             exit 1
           fi
-          if [ "${{ matrix.target }}" != aarch64-unknown-linux-musl ]; then
-            got=$("$bin" --version | head -1 | tr -d '\r')
-            want="proc ${GITHUB_REF_NAME#v}"
-            if [ "$got" != "$want" ]; then
-              echo "::error::$bin --version printed '$got', expected '$want'"
-              exit 1
-            fi
-            echo "$got"
+          got=$("$bin" --version | head -1 | tr -d '\r')
+          want="proc ${GITHUB_REF_NAME#v}"
+          if [ "$got" != "$want" ]; then
+            echo "::error::$bin --version printed '$got', expected '$want'"
+            exit 1
           fi
+          echo "$got"
 
       # What ships is run on its own OS and processor before it is published
       - name: Run the binary
-        if: matrix.target != 'aarch64-unknown-linux-musl'
         shell: bash
         run: |
           cargo build --release --target ${{ matrix.target }} --example listener

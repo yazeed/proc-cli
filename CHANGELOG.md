@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The help and docs show how to find a script by its name:** `proc by server.py --cmd`, since a script's process is named `python` or `node`. In `proc --help`, `proc by --help`, the README and the `by` page
 - **The roadmap has a new idea:** a script's file name counting as a name, so `proc by server.py` would find `python server.py` without `--cmd`. Nothing changed in proc
-- **Every release binary is run on its own system and processor before it is published, the Intel Mac one included,** which used to ship without being run. Nothing changed in proc
+- **Every release binary is run on its own system and processor before it is published,** the Intel Mac and ARM Linux ones included, which used to ship without being run. Nothing changed in proc
 - **The website's changelog has every release, from 1.0.0 to the newest, in the same words as CHANGELOG.md.** It used to keep older wording of its own for 2.0.0 and earlier, and started at 1.7.3. Nothing changed in proc
 - **Contributors check an idea against all seven questions of the feature test, and against every command, before proposing it** (CLAUDE.md, "Vet an idea before proposing it"). Nothing changed in proc
 - **Examples and test data use generic names throughout,** and a test keeps paths, addresses and machine names from contributors' computers out of the repository. Nothing changed in proc

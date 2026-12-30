@@ -92,10 +92,11 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             artifact: proc-linux-x86_64
-          - os: ubuntu-latest
+          # ARM64 on an ARM machine, so the binary is run where it ships
+          - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             artifact: proc-linux-aarch64
-          # Intel on an Intel Mac, so the binary is run where it ships
+          # Intel on an Intel Mac, for the same reason
           # (macos-26-intel is macos-latest's version)
           - os: macos-26-intel
             target: x86_64-apple-darwin
@@ -116,21 +117,11 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install cross-compilation tools (Linux ARM64)
-        if: matrix.target == 'aarch64-unknown-linux-musl'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
-          echo '[target.aarch64-unknown-linux-musl]' >> ~/.cargo/config.toml
-          echo 'linker = "aarch64-linux-gnu-gcc"' >> ~/.cargo/config.toml
-
       - name: Build release
         run: cargo build --release --target ${{ matrix.target }}
 
-      # Run what was built on its own OS and processor; the Linux ARM64 build is
-      # cross-compiled and can't run here
+      # Run what was built, on its own OS and processor
       - name: Run the binary
-        if: matrix.target != 'aarch64-unknown-linux-musl'
         shell: bash
         run: |
           cargo build --release --target ${{ matrix.target }} --example listener
