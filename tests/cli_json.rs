@@ -185,7 +185,7 @@ fn usage_error_exits_invalid_input_with_json() {
 #[test]
 fn a_wrong_flag_says_invalid_input() {
     // What an agent tester hit: `--name` is not a flag of `kill`
-    let (json, code) = run_json(&["kill", "--name", "wispworker", "-j"]);
+    let (json, code) = run_json(&["kill", "--name", "my-worker", "-j"]);
     assert_eq!(code, 4, "{json}");
     assert_eq!(json["reason"], "invalid_input", "{json}");
     assert!(json.get("needs_confirmation").is_none(), "{json}");

@@ -365,10 +365,10 @@ const HINT_IN: &str =
 #[test]
 fn a_filter_without_a_target_says_the_filter_does_not_select() {
     for (args, hint) in [
-        (&["kill", "--by", "wispworker"][..], HINT_BY),
-        (&["kill", "--by=wispworker"], HINT_BY),
-        (&["kill", "-b", "wispworker"], HINT_BY),
-        (&["kill", "-yb", "wispworker"], HINT_BY),
+        (&["kill", "--by", "my-worker"][..], HINT_BY),
+        (&["kill", "--by=my-worker"], HINT_BY),
+        (&["kill", "-b", "my-worker"], HINT_BY),
+        (&["kill", "-yb", "my-worker"], HINT_BY),
         (&["kill", "--in"], HINT_IN),
         (&["kill", "--in=."], HINT_IN),
         (&["kill", "-i"], HINT_IN),
