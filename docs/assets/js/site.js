@@ -320,13 +320,13 @@
       });
     });
 
-    pickVerb("kill", ":3000");
+    pickVerb("kill", "node");
 
     // One short tour of different commands, once, unless motion is reduced
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!calm) {
-      var tour = [["on", ":3000"], ["why", ":3000"], ["free", ":3000"], ["stop", "node"],
-        ["freeze", "node"], ["in", "."], ["orphans", "--in ."], ["kill", ":3000"]];
+      var tour = [["in", "."], ["why", "1234"], ["for", "./logs/app.log"], ["on", ":3000"],
+        ["stop", "node --in ."], ["freeze", "1234"], ["orphans", "--in ."], ["kill", "node"]];
       var step = 0;
       timer = setInterval(function () {
         pickVerb(tour[step][0], tour[step][1]);

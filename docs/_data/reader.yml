@@ -139,15 +139,15 @@ groups:
     verbs:
       - verb: kill
         examples:
-          - t: ":3000"
-            kind: port
-            text: "Ends whatever is listening on port 3000 immediately (SIGKILL). Asks first, and <code>--dry-run</code> previews."
-          - t: "1234"
-            kind: pid
-            text: "Ends process 1234 immediately, and nothing else."
           - t: "node"
             kind: name
             text: "Ends every <code>node</code> process, after listing them and asking."
+          - t: "1234"
+            kind: pid
+            text: "Ends process 1234 immediately, and nothing else."
+          - t: ":3000"
+            kind: port
+            text: "Ends whatever is listening on port 3000 immediately (SIGKILL). Asks first, and <code>--dry-run</code> previews."
           - t: ":3000 :8080 node"
             kind: list
             text: "Ends all of them in one go, after one confirmation."

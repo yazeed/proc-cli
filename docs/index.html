@@ -8,14 +8,14 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-copy">
       <h1 id="hero-title"><span class="hero-target">Target</span> processes by port, PID, name or path.</h1>
-      <p class="hero-lede">proc-cli is a semantic CLI tool for process management on macOS, Linux, Windows, FreeBSD and NetBSD, and <code>proc</code> is its command. Find what's on a port, why it's there, and stop it, in one command you'd guess on the first try.</p>
+      <p class="hero-lede">proc-cli is a semantic CLI tool for process management on macOS, Linux, Windows, FreeBSD and NetBSD, and <code>proc</code> is its command. See what's running and why, find what's holding a file, a folder or a port, and stop it, in one command you'd guess on the first try.</p>
     </div>
 
-    {%- comment -%} The default command, rendered without JavaScript: kill :3000 {%- endcomment -%}
+    {%- comment -%} The default command, rendered without JavaScript: kill node {%- endcomment -%}
     {%- for group in site.data.reader.groups -%}{%- for v in group.verbs -%}{%- if v.verb == "kill" -%}{%- assign default_verb = v -%}{%- endif -%}{%- endfor -%}{%- endfor -%}
     {%- assign default_example = default_verb.examples | first -%}
     <div class="reader" data-reader>
-      <p class="reader-line" aria-live="polite"><span class="p-path">~</span><span class="p-chevron" aria-hidden="true">❯</span><span class="p-verb">proc</span> <span class="reader-verb" data-reader-verb>kill</span><span data-reader-gap> </span><span class="reader-target" data-reader-target>:3000</span></p>
+      <p class="reader-line" aria-live="polite"><span class="p-path">~</span><span class="p-chevron" aria-hidden="true">❯</span><span class="p-verb">proc</span> <span class="reader-verb" data-reader-verb>kill</span><span data-reader-gap> </span><span class="reader-target" data-reader-target>node</span></p>
       <div class="reader-explain" data-reader-explain aria-live="polite">{% include reader-explain.html ex=default_example %}</div>
       <div class="reader-picks">
         <div class="reader-row">
@@ -57,13 +57,14 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
     <h2 id="swap-title">One command instead of a pipeline</h2>
     <p class="section-lede">The same jobs, without remembering which flags <code>lsof</code> needs or piping PIDs into <code>kill</code>.</p>
     <div class="swap">
-      <div class="swap-row"><span class="swap-task">What's on port 3000?</span><span class="swap-old"><code>lsof -i :3000 -P -n</code></span><span class="swap-new"><code>proc on :3000</code></span></div>
+      <div class="swap-row"><span class="swap-task">What's using the CPU?</span><span class="swap-old"><code>ps aux --sort=-%cpu | head</code> on Linux, <code>ps aux -r | head</code> on macOS</span><span class="swap-new"><code>proc list</code></span></div>
       <div class="swap-row"><span class="swap-task">What is PID 1234, and what does it listen on?</span><span class="swap-old"><code>ps -p 1234 -o pid,ppid,user,etime,command</code>, then <code>lsof -a -p 1234 -iTCP -sTCP:LISTEN</code></span><span class="swap-new"><code>proc on 1234</code></span></div>
-      <div class="swap-row"><span class="swap-task">Why is it there?</span><span class="swap-old"><code>lsof -i :3000</code>, then <code>ps -o ppid=</code> up the chain</span><span class="swap-new"><code>proc why :3000</code></span></div>
-      <div class="swap-row"><span class="swap-task">Free the port</span><span class="swap-old"><code>lsof -t -i:3000 | xargs kill && sleep 1 && lsof -i:3000</code></span><span class="swap-new"><code>proc free :3000</code></span></div>
+      <div class="swap-row"><span class="swap-task">What started it?</span><span class="swap-old"><code>ps -o ppid= -p 1234</code>, repeated up the chain</span><span class="swap-new"><code>proc why 1234</code></span></div>
+      <div class="swap-row"><span class="swap-task">What's running from this project?</span><span class="swap-old"><code>lsof -d cwd | grep "$PWD"</code></span><span class="swap-new"><code>proc in .</code></span></div>
       <div class="swap-row"><span class="swap-task">What keeps this mount busy?</span><span class="swap-old"><code>lsof /mnt/usb</code> for a whole mount, <code>lsof +D</code> (slow) for a folder</span><span class="swap-new"><code>proc for /mnt/usb -r</code></span></div>
-      <div class="swap-row"><span class="swap-task">Wait for it to exit</span><span class="swap-old"><code>while ps aux | grep node | grep -v grep; do sleep 5; done</code></span><span class="swap-new"><code>proc wait node</code></span></div>
-      <div class="swap-row"><span class="swap-task">Pause a process</span><span class="swap-old"><code>kill -STOP $(pgrep node)</code></span><span class="swap-new"><code>proc freeze node</code></span></div>
+      <div class="swap-row"><span class="swap-task">Stop this project's node processes</span><span class="swap-old"><code>ps aux | grep node</code>, check each one, then <code>kill</code> the PIDs</span><span class="swap-new"><code>proc kill node --in .</code></span></div>
+      <div class="swap-row"><span class="swap-task">What's on port 3000? Free it</span><span class="swap-old"><code>lsof -t -i:3000 | xargs kill && sleep 1 && lsof -i:3000</code></span><span class="swap-new"><code>proc free :3000</code></span></div>
+      <div class="swap-row"><span class="swap-task">Wait for a process to exit</span><span class="swap-old"><code>while kill -0 1234 2>/dev/null; do sleep 1; done</code></span><span class="swap-new"><code>proc wait 1234</code></span></div>
       <div class="swap-row"><span class="swap-task">Find leftovers</span><span class="swap-old">No standard tool</span><span class="swap-new"><code>proc orphans --in .</code></span></div>
     </div>
   </section>

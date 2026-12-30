@@ -3,7 +3,7 @@
 <p align="center"><strong>Semantic CLI tool for process management. Target by port, PID, name or path.</strong></p>
 
 <p align="center">
-  Find what's on a port, why it's there, and stop it, in one command you'd guess on the first try.<br />
+  See what's running and why, find what's holding a file, a folder or a port, and stop it, in one command you'd guess on the first try.<br />
   The same commands and the same JSON on all five systems it runs on.
 </p>
 
@@ -52,17 +52,17 @@ npm install -g proc-cli              # anywhere Node runs; or pip, cargo, apt, d
 
 | Task | proc-cli | Without proc-cli |
 |------|------|-------------|
-| What's on port 3000? | `proc on :3000` | `lsof -i :3000 -P -n` |
-| Why is it there? | `proc why :3000` | `lsof -i :3000` + `ps -o ppid=` chain |
-| Free the port and check | `proc free :3000` | `lsof -i :3000 -t \| xargs kill && sleep 1 && lsof -i :3000` |
-| What ports is node using? | `proc on node` | `lsof -i -P -n \| grep node` |
+| What's using the CPU? | `proc list` | `ps aux --sort=-%cpu \| head` (Linux), `ps aux -r \| head` (macOS) |
+| What is PID 1234, and what does it listen on? | `proc on 1234` | `ps -p 1234 -o pid,ppid,user,etime,command`, then `lsof -a -p 1234 -iTCP -sTCP:LISTEN` |
+| What started it? | `proc why 1234` | `ps -o ppid= -p 1234`, repeated up the chain |
+| What's running from this project? | `proc in .` | `lsof -d cwd \| grep "$PWD"` |
 | What keeps this mount busy? | `proc for /mnt/usb -r` | `lsof /mnt/usb` or `fuser -vm /mnt/usb` (a whole mount only); `lsof +D <dir>` (slow) |
-| Node processes in this project | `proc by node --in .` | `ps aux \| grep node` + manual check |
-| Pause a process | `proc freeze node` | `kill -STOP $(pgrep node)` |
-| Wait for it to exit | `proc wait node` | `while ps aux \| grep node \| grep -v grep; do sleep 5; done` |
+| Stop this project's node processes | `proc kill node --in .` | `ps aux \| grep node`, check each one, then `kill` the PIDs |
+| What's on port 3000? Free it | `proc free :3000` | `lsof -i :3000 -t \| xargs kill && sleep 1 && lsof -i :3000` |
+| Wait for a process to exit | `proc wait 1234` | `while kill -0 1234 2>/dev/null; do sleep 1; done` |
 | Find leftovers (not on Windows) | `proc orphans --in .` | No standard tool |
 
-Every command takes the same targets: a port (`:3000`), a PID (`1234`) or a name (`node`, matched as the whole name), as separate arguments in any mix. Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
+Every command takes the same targets: a name (`node`, matched as the whole name), a PID (`1234`) or a port (`:3000`), as separate arguments in any mix. `proc in` finds processes by folder, and most other commands take `--in` to keep to one. Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
 
 [Full comparison with lsof, fuser, kill-port and fkill &rarr;](https://proc-cli.com/posts/proc-vs-lsof-fuser-killport-fkill/)
 
@@ -75,7 +75,7 @@ Every command takes the same targets: a port (`:3000`), a PID (`1234`) or a name
 
 ```bash
 proc kill node --in . --dry-run   # what would stop, in this project only
-proc kill :3000                   # asks first
+proc stop 1234                    # asks first
 proc free :3000 --yes             # a port you have seen: no question
 ```
 
