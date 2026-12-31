@@ -335,7 +335,7 @@ jobs:
 
       - name: Build on FreeBSD
         if: matrix.os == 'freebsd'
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1.6.2
         with:
           release: "15.1"
           cpu: 4
@@ -351,7 +351,7 @@ jobs:
 
       - name: Build on NetBSD
         if: matrix.os == 'netbsd'
-        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        uses: vmactions/netbsd-vm@95591e4c694c9b657f0e8ecb0497b3b9043d6259 # v1.5.4
         with:
           release: "11.0"
           cpu: 4
@@ -516,7 +516,7 @@ jobs:
 
       - name: Create GitHub Release
         if: github.event_name == 'push'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: release/*
           generate_release_notes: true
@@ -1001,7 +1001,7 @@ jobs:
       # FreeBSD) made pkg's self-upgrade loop until the job was killed, once a
       # new pkg was out (dry run, 2026-11-11)
       - name: Move the port to the release, build and check it
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        uses: vmactions/freebsd-vm@6039daf7922cbb2e6f15e364505b13e777a06c45 # v1.6.2
         with:
           release: "15.1"
           cpu: 4
@@ -1093,7 +1093,7 @@ jobs:
           echo "trunk has $trunk, sent in $commit"
 
       - name: Move the package to the release, build and check it
-        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        uses: vmactions/netbsd-vm@95591e4c694c9b657f0e8ecb0497b3b9043d6259 # v1.5.4
         with:
           release: "11.0"
           cpu: 4
