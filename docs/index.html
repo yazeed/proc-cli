@@ -47,9 +47,15 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
   </section>
 
   <figure class="demo">
-    <video autoplay loop muted playsinline preload="metadata" aria-label="proc-cli finding a file watcher stuck in a loop, what started it and what else is still running from the project, then stopping the project's node processes">
-      <source src="{{ '/assets/demo.mp4' | relative_url }}" type="video/mp4">
-    </video>
+    <div class="demo-frame">
+      <video loop muted playsinline controls preload="metadata" width="1100" height="760" poster="{{ '/assets/demo.png' | relative_url }}" aria-label="proc-cli finding a file watcher stuck in a loop, what started it and what else is still running from the project, then stopping the project's node processes">
+        <source src="{{ '/assets/demo.mp4' | relative_url }}" type="video/mp4">
+      </video>
+      <button type="button" class="demo-toggle" aria-label="Play the demo" hidden>
+        <svg class="demo-icon-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+        <svg class="demo-icon-pause" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>
+      </button>
+    </div>
     <figcaption>A file watcher stuck in a loop is using the CPU. proc-cli shows what started it, lists what else is still running from the project, and stops the project's node processes after showing them.</figcaption>
   </figure>
 
@@ -103,7 +109,7 @@ description: "Semantic CLI tool for process management. Target by port, PID, nam
         </ul>
       </div>
       <div class="term highlight">
-<pre><code><span class="gp">❯</span> proc on :8080 --json | jq '.processes[] | {pid, cwd, uptime_secs}'
+<pre><code><span class="gp">❯</span> proc by node --json | jq '.processes[] | {pid, cwd, uptime_secs}'
 {
   <span class="nt">"pid"</span>: <span class="m">177</span>,
   <span class="nt">"cwd"</span>: <span class="s">"/home/dev/code/shop"</span>,

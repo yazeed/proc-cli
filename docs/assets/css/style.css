@@ -831,6 +831,7 @@ pre:hover + .copy-button,
 .demo {
   margin: 1rem 0 0;
 }
+.demo-frame { position: relative; }
 .demo video {
   display: block;
   width: 100%;
@@ -838,6 +839,32 @@ pre:hover + .copy-button,
   border-radius: 14px;
   background: #11111b;
 }
+/* play and pause: on the terminal's own dark, so it reads the same in light
+   and dark mode. The recording's window sits 22px inside its 1100x760 frame
+   (2% and 2.9%), so the button stays inside the window at every width */
+.demo-toggle {
+  position: absolute;
+  right: calc(2% + 0.6rem);
+  bottom: calc(2.9% + 0.6rem);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(205, 214, 244, 0.22);
+  border-radius: 50%;
+  background: rgba(17, 17, 27, 0.78);
+  color: #cdd6f4;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.demo-toggle:hover { background: rgba(49, 50, 68, 0.92); border-color: rgba(205, 214, 244, 0.4); }
+.demo-toggle:focus-visible { outline: 2px solid #89b4fa; outline-offset: 2px; border-radius: 50%; }
+.demo-toggle[hidden] { display: none; }
+.demo-toggle .demo-icon-pause { display: none; }
+.demo-toggle.is-playing .demo-icon-play { display: none; }
+.demo-toggle.is-playing .demo-icon-pause { display: block; }
 .demo figcaption {
   margin-top: 0.8rem;
   max-width: 44rem;

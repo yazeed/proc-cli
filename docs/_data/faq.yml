@@ -148,11 +148,11 @@
 - q: How do I pause and resume a process?
   id: pause-resume-process
   a: |
-    `proc freeze` pauses a process without ending it, and `proc thaw` resumes it. This is handy for a CPU-heavy build while you need the machine for something else (not on Windows).
+    `proc freeze` pauses a process without ending it, and `proc thaw` resumes it. This is handy for a CPU-heavy job, such as a video encode, while you need the machine for something else (not on Windows).
 
     ```bash
-    proc freeze :3000
-    proc thaw :3000
+    proc freeze ffmpeg
+    proc thaw ffmpeg
     ```
 
     These send `SIGSTOP` and `SIGCONT`, the same as `kill -STOP <pid>` and `kill -CONT <pid>`.
@@ -163,7 +163,9 @@
     `proc why` traces the chain of parent processes, with how long each has been running, so you can see whether a server came from an old terminal tab, a tmux session or your editor. Under the chain, the process itself gets the same card as `proc on`:
 
     ```bash
-    proc why :3000
+    proc why 1234     # a PID
+    proc why node     # every process named node
+    proc why :3000    # whatever holds a port
     ```
 
 - q: What's the difference between proc kill, proc stop and proc free?

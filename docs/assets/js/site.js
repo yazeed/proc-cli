@@ -1,4 +1,4 @@
-// proc website: copy buttons, heading anchors, the stuck header, sidebar scroll tracking, and the command reader on the home page.
+// proc website: copy buttons, heading anchors, the stuck header, sidebar scroll tracking, and the command reader and demo video on the home page.
 (function () {
   "use strict";
 
@@ -339,6 +339,67 @@
     }
   }
 
+  // The home page demo: plays while it is on screen, unless motion is reduced
+  // or the visitor paused it. Without this script the video keeps its native
+  // controls and its poster.
+  function setupDemo() {
+    var video = document.querySelector(".demo video");
+    var button = document.querySelector(".demo-toggle");
+    if (!video || !button) return;
+    var motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var calm = function () { return !!(motion && motion.matches); };
+    var pausedByVisitor = false;
+    var onScreen = true;
+
+    video.controls = false;
+    button.hidden = false;
+
+    var show = function () {
+      var playing = !video.paused;
+      button.classList.toggle("is-playing", playing);
+      button.setAttribute("aria-label", playing ? "Pause the demo" : "Play the demo");
+    };
+    // play() is refused where autoplay is blocked (Low Power Mode): the
+    // poster and the Play button stay
+    var play = function () {
+      var started = video.play();
+      if (started && started.catch) started.catch(show);
+    };
+    var playIfWanted = function () {
+      if (onScreen && !pausedByVisitor && !calm()) play();
+    };
+
+    video.addEventListener("play", show);
+    video.addEventListener("pause", show);
+    button.addEventListener("click", function () {
+      if (video.paused) {
+        pausedByVisitor = false;
+        play();
+      } else {
+        pausedByVisitor = true;
+        video.pause();
+      }
+    });
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        onScreen = entries[0].isIntersecting;
+        if (onScreen) playIfWanted();
+        else if (!video.paused) video.pause();
+      }, { threshold: 0.25 }).observe(video);
+    } else {
+      playIfWanted();
+    }
+
+    if (motion && motion.addEventListener) {
+      motion.addEventListener("change", function () {
+        if (calm()) video.pause();
+        else playIfWanted();
+      });
+    }
+    show();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     splitCommandLines();
     fitWideContent();
@@ -347,5 +408,6 @@
     setupHeader();
     setupScrollSpy();
     setupReader();
+    setupDemo();
   });
 })();

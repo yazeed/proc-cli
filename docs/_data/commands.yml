@@ -17,7 +17,7 @@
       short: what's on a port
       summary: "What's on a port, or which ports a process uses"
     - name: why
-      try: "why :3000"
+      try: "why 1234"
       short: what started it
       summary: "Trace what started a process (why is this port busy?)"
     - name: for
@@ -75,7 +75,7 @@
       summary: "Ask it to exit (SIGTERM, or <code>--signal</code>), force-kill after <code>--timeout</code> (default 10 s)"
     - name: kill
       aliases: [k]
-      try: "kill :3000"
+      try: "kill node"
       short: end it now
       summary: "End it now (SIGKILL; <code>--graceful</code> sends SIGTERM)"
     - name: free
@@ -106,6 +106,6 @@
       short: live table
       summary: "Live process table (<code>--json</code> streams one document per refresh)"
     - name: wait
-      try: "wait :3000"
+      try: "wait 1234"
       short: until it exits
       summary: "Block until the process or processes exit"
