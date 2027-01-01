@@ -58,6 +58,14 @@ impl Session {
             .unwrap_or_else(|e| format!("(no record: {e})\n"))
     }
 
+    /// How the terminal was handed to the job: each side's `setpgid` and
+    /// `tcsetpgrp`, and who held the terminal after (`examples/session`'s
+    /// `terminal_record`)
+    pub fn terminal(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("terminal"))
+            .unwrap_or_else(|e| format!("(no record: {e})\n"))
+    }
+
     /// The job's PID, once it has started
     pub fn job(&self) -> Option<i32> {
         std::fs::read_to_string(self.dir.path().join("pid"))

@@ -485,14 +485,23 @@ fn try_run_program_in_pty(program: &str, args: &[&str], script: &[Step]) -> Resu
                     cursor += at + wanted.len();
                     break;
                 }
+                // How the terminal was handed to proc, read only for a
+                // failure: a proc that could not use its terminal (EIO) shows
+                // whether it had it as its foreground
+                #[cfg(unix)]
+                let handed = || format!("\nterminal: {}", guard.1.terminal());
+                #[cfg(windows)]
+                let handed = String::new;
                 if over {
                     return Err(format!(
-                        "proc ended without printing {wanted:?}; it printed:\n{seen:?}"
+                        "proc ended without printing {wanted:?}; it printed:\n{seen:?}{}",
+                        handed()
                     ));
                 }
                 if Instant::now() >= deadline {
                     return Err(format!(
-                        "timed out waiting for {wanted:?}; proc printed:\n{seen:?}"
+                        "timed out waiting for {wanted:?}; proc printed:\n{seen:?}{}",
+                        handed()
                     ));
                 }
                 std::thread::sleep(Duration::from_millis(10));

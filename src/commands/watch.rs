@@ -171,11 +171,17 @@ fn install_panic_hook() {
 }
 
 /// A terminal that can't be switched or read (the screen, raw mode, a key) is
-/// a system error. Not `?`'s own conversion, which reads a missing device as a
-/// process not found
-fn screen_error(e: std::io::Error) -> crate::error::ProcError {
-    crate::error::ProcError::SystemError(e.to_string())
+/// a system error that says which of those failed, so the message names the
+/// step, not only the system's words. Not `?`'s own conversion, which reads a
+/// missing device as a process not found
+fn screen_error(step: &'static str) -> impl FnOnce(std::io::Error) -> crate::error::ProcError {
+    move |e| crate::error::ProcError::SystemError(format!("can't {step}: {e}"))
 }
+
+/// What each terminal step is called in a [`screen_error`]
+const SWITCH_SCREEN: &str = "switch the terminal to the watch screen";
+const READ_SINGLE_KEYS: &str = "set the terminal to read single keys";
+const READ_KEY: &str = "read a key from the terminal";
 
 /// Whether a key press ends the watch: q, Esc or Ctrl+C (raw mode turns Ctrl+C
 /// into a key instead of a signal)
@@ -431,8 +437,9 @@ impl WatchCommand {
         let _interrupts = interrupt::protect_screen();
 
         // Enter alternate screen + raw mode
-        execute!(stdout, terminal::EnterAlternateScreen, cursor::Hide).map_err(screen_error)?;
-        terminal::enable_raw_mode().map_err(screen_error)?;
+        execute!(stdout, terminal::EnterAlternateScreen, cursor::Hide)
+            .map_err(screen_error(SWITCH_SCREEN))?;
+        terminal::enable_raw_mode().map_err(screen_error(READ_SINGLE_KEYS))?;
 
         let mut sys = refreshed_system();
         let interval = Duration::from_secs_f64(self.interval);
@@ -480,10 +487,10 @@ impl WatchCommand {
                     break;
                 }
 
-                if event::poll(remaining).map_err(screen_error)? {
+                if event::poll(remaining).map_err(screen_error(READ_KEY))? {
                     if let Event::Key(KeyEvent {
                         code, modifiers, ..
-                    }) = event::read().map_err(screen_error)?
+                    }) = event::read().map_err(screen_error(READ_KEY))?
                     {
                         if is_quit_key(code, modifiers) {
                             return Ok(());
@@ -756,16 +763,28 @@ mod tests {
         frame.lines().filter(|l| l.contains(needle)).collect()
     }
 
-    /// A terminal error is a system error with the system's words, whatever
-    /// its kind: a missing device is not a process not found
+    /// A terminal error is a system error that names the step and keeps the
+    /// system's words, whatever its kind: a missing device is not a process
+    /// not found
     #[test]
     fn a_terminal_that_fails_is_a_system_error() {
         for kind in [io::ErrorKind::NotFound, io::ErrorKind::Other] {
-            let err = screen_error(io::Error::new(kind, "no terminal"));
+            let err = screen_error(READ_SINGLE_KEYS)(io::Error::new(kind, "no terminal"));
             assert!(
-                matches!(&err, crate::error::ProcError::SystemError(m) if m == "no terminal"),
+                matches!(&err, crate::error::ProcError::SystemError(m)
+                    if m == "can't set the terminal to read single keys: no terminal"),
                 "{err:?}"
             );
+        }
+        for (step, said) in [
+            (
+                SWITCH_SCREEN,
+                "can't switch the terminal to the watch screen: x",
+            ),
+            (READ_KEY, "can't read a key from the terminal: x"),
+        ] {
+            let err = screen_error(step)(io::Error::other("x"));
+            assert_eq!(err.to_string(), format!("System error: {said}"));
         }
     }
 

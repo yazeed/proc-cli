@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Contributors check an idea against all seven questions of the feature test, and against every command, before proposing it** (CLAUDE.md, "Vet an idea before proposing it"). Nothing changed in proc
 - **Examples and test data use generic names throughout,** and a test keeps paths, addresses and machine names from contributors' computers out of the repository. Nothing changed in proc
 - **The tools that build, test and publish proc-cli are on their newest patch versions,** including the FreeBSD and NetBSD test machines. Nothing changed in proc
+- **`proc watch` says which step failed when it can't use the terminal:** `System error: can't set the terminal to read single keys: Input/output error (os error 5)` instead of `System error: Input/output error (os error 5)`. The other two steps are `can't switch the terminal to the watch screen` and `can't read a key from the terminal`. The exit code is still 1 (`system_error`)
+- **A terminal test that fails says whether proc had the terminal to itself,** so a rare failure on one system can be traced. Nothing changed in proc
 
 ### Fixed
 

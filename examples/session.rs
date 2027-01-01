@@ -16,7 +16,9 @@
 //! this writes `status` there (`exited <code>` or `signaled <number>`) and
 //! waits for the test to create `release`, so the test reads everything
 //! first; then it ends the way the job did, with the same exit code or by the
-//! same signal. `pid` there names the job, for a test that must kill it.
+//! same signal. `pid` there names the job, for a test that must kill it, and
+//! `terminal` says how the terminal was handed to it (see `terminal_record`),
+//! for a test whose job could not use the terminal.
 //! TERM, INT, HUP, QUIT, USR1 and USR2 sent to this process go to the job.
 //!
 //! Not proc's own code: it may use the std print macros that `clippy.toml`
@@ -108,24 +110,38 @@ mod unix {
         // SAFETY: both sets are initialised
         unsafe { libc::sigprocmask(libc::SIG_BLOCK, &forwarded, &mut before) };
 
+        // The job tells this process how its own setpgid and tcsetpgrp went,
+        // just before it starts the program; see `terminal_record`
+        let mut report = [0 as libc::c_int; 2];
+        // SAFETY: `report` has room for the two descriptors
+        if unsafe { libc::pipe(report.as_mut_ptr()) } != 0 {
+            panic!("session: pipe: {}", std::io::Error::last_os_error());
+        }
+        let [from_job, to_session] = report;
+
         // SAFETY: this program has one thread here, so the child may run any code
         let job = unsafe { libc::fork() };
         if job < 0 {
             panic!("session: fork: {}", std::io::Error::last_os_error());
         }
         if job == 0 {
-            run_job(&argv, &before);
+            // SAFETY: our copy of the pipe's reading end, unused in the job
+            unsafe { libc::close(from_job) };
+            run_job(&argv, &before, to_session);
         }
+        // SAFETY: the job's end of the pipe; ours is `from_job`
+        unsafe { libc::close(to_session) };
 
         // As a shell does, from both sides, so neither waits on the other.
         // Taking the terminal from the background would stop this process, so
         // SIGTTOU is ignored here (the job's handlers are its own after exec).
         // SAFETY: plain calls on our own child and our own terminal (stdin)
-        unsafe {
-            libc::setpgid(job, job);
+        let ours = unsafe {
+            let joined = outcome(libc::setpgid(job, job));
             libc::signal(libc::SIGTTOU, libc::SIG_IGN);
-            libc::tcsetpgrp(0, job);
-        }
+            (joined, outcome(libc::tcsetpgrp(0, job)))
+        };
+        write_atomically(&dir.join("terminal"), &terminal_record(job, ours, from_job));
         JOB.store(job, Ordering::SeqCst);
         for signal in FORWARDED {
             // SAFETY: `forward` only stores into atomics and calls kill, which
@@ -181,16 +197,24 @@ mod unix {
 
     /// The child: a process group of its own, the terminal's foreground, the
     /// signal mask it was born with, then the program
-    fn run_job(argv: &[CString], mask: &libc::sigset_t) -> ! {
-        // SAFETY: plain calls in the freshly forked child, before exec
+    fn run_job(argv: &[CString], mask: &libc::sigset_t, to_session: libc::c_int) -> ! {
+        // SAFETY: plain calls in the freshly forked child, before exec; the
+        // report is two ints written to our end of the pipe, then closed
         unsafe {
-            libc::setpgid(0, 0);
+            let joined = outcome(libc::setpgid(0, 0));
             // the child is in the background until the terminal is its
             let mut ttou = empty_set();
             libc::sigaddset(&mut ttou, libc::SIGTTOU);
             libc::sigprocmask(libc::SIG_BLOCK, &ttou, std::ptr::null_mut());
-            libc::tcsetpgrp(0, libc::getpid());
+            let took = outcome(libc::tcsetpgrp(0, libc::getpid()));
             libc::sigprocmask(libc::SIG_SETMASK, mask, std::ptr::null_mut());
+            let report = [joined, took];
+            libc::write(
+                to_session,
+                report.as_ptr().cast(),
+                std::mem::size_of_val(&report),
+            );
+            libc::close(to_session);
 
             let mut pointers: Vec<*const libc::c_char> =
                 argv.iter().map(|arg| arg.as_ptr()).collect();
@@ -222,6 +246,60 @@ mod unix {
             libc::kill(libc::getpid(), signal);
         }
         std::process::exit(128 + signal);
+    }
+
+    /// 0 for a call that returned 0, else the errno it left (no allocation:
+    /// the job calls this between fork and exec)
+    fn outcome(result: libc::c_int) -> libc::c_int {
+        if result == 0 {
+            0
+        } else {
+            std::io::Error::last_os_error().raw_os_error().unwrap_or(-1)
+        }
+    }
+
+    /// How the terminal was handed to the job, one line, for a test whose
+    /// job could not use the terminal: the job's own `setpgid` and
+    /// `tcsetpgrp` (read from `from_job`, which is closed), this process's
+    /// two, then who holds the terminal once both have run. Each outcome is
+    /// `ok` or `errno N`; `no report` means the job ended before it wrote one.
+    /// `job 4830 pgrp 4830 sid 4821, foreground 4830` is a job that has the
+    /// terminal.
+    fn terminal_record(
+        job: libc::pid_t,
+        ours: (libc::c_int, libc::c_int),
+        from_job: libc::c_int,
+    ) -> String {
+        let said = |errno: libc::c_int| match errno {
+            0 => "ok".to_string(),
+            n => format!("errno {n}"),
+        };
+        let mut report = [0 as libc::c_int; 2];
+        let size = std::mem::size_of_val(&report);
+        // SAFETY: reads at most `size` bytes into `report`, then closes our end
+        let got = unsafe {
+            let got = libc::read(from_job, report.as_mut_ptr().cast(), size);
+            libc::close(from_job);
+            got
+        };
+        let theirs = if got == size as isize {
+            format!(
+                "job: setpgid {}, tcsetpgrp {}",
+                said(report[0]),
+                said(report[1])
+            )
+        } else {
+            "job: no report".to_string()
+        };
+        // SAFETY: plain queries about our own child and our own terminal
+        let (pgrp, sid, foreground) =
+            unsafe { (libc::getpgid(job), libc::getsid(job), libc::tcgetpgrp(0)) };
+        format!(
+            "{theirs}; session: setpgid {}, tcsetpgrp {}; \
+             job {job} pgrp {pgrp} sid {sid}, foreground {foreground}\n",
+            said(ours.0),
+            said(ours.1)
+        )
     }
 
     fn empty_set() -> libc::sigset_t {
