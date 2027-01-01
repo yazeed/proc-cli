@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The website's changelog has every release, from 1.0.0 to the newest, in the same words as CHANGELOG.md.** It used to keep older wording of its own for 2.0.0 and earlier, and started at 1.7.3. Nothing changed in proc
 - **Contributors check an idea against all seven questions of the feature test, and against every command, before proposing it** (CLAUDE.md, "Vet an idea before proposing it"). Nothing changed in proc
 - **Examples and test data use generic names throughout,** and a test keeps paths, addresses and machine names from contributors' computers out of the repository. Nothing changed in proc
+- **The tools that build, test and publish proc-cli are on their newest patch versions,** including the FreeBSD and NetBSD test machines. Nothing changed in proc
 
 ### Fixed
 
