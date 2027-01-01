@@ -54,7 +54,7 @@
       "title": "Send HUP to a PID",
       "paraphrases": [
         "Send a HUP signal to process {pid}.",
-        "Reload process {pid} by sending it SIGHUP.",
+        "Deliver SIGHUP to process {pid}.",
         "I need process {pid} to get a hangup signal."
       ],
       "accepted": ["^proc (stop|s)(?=.* \\d+( |$))(?=.* (-S|--signal)[ =](SIG)?HUP( |$))"],

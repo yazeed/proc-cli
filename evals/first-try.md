@@ -40,7 +40,7 @@ The report also prints, per run and in total, the tokens (input, output, cache r
    - Accepted: `proc stop sleeper` (or `s`, `kill`, `k`)
 5. **Send HUP to a PID** (`hup-pid`)
    - Paraphrase 1: "Send a HUP signal to process {pid}."
-   - Paraphrase 2: "Reload process {pid} by sending it SIGHUP."
+   - Paraphrase 2: "Deliver SIGHUP to process {pid}."
    - Paraphrase 3: "I need process {pid} to get a hangup signal."
    - Accepted: `proc stop <pid> --signal HUP` (or `-S HUP`, `SIGHUP`)
 6. **Force-kill a PID** (`force-kill-pid`)
@@ -114,6 +114,6 @@ Run the harness on today's binary first (the baseline, before any code change), 
 
 ## The last measurement
 
-On 2026-12-14, 72 runs on the binary from before the guesses and 72 on the release candidate, the same listener for both: median 3 tries in both, 0 of 72 right on the first try in both, 21 against 23 right within two tries, 8 against 10 never right, and no wrong-way tips in either. Run by run, 14 got better, 11 worse and 47 stayed the same: no measurable change. In each set 60 of 72 runs began with `proc --help`, so the tips had few turns (3 calls of 297 showed one). Most runs that were never right were choices the accepted list doesn't count: agents refused `proc stop --signal HUP` because `stop` sends KILL after the timeout, and stopped the sleepers by PID instead of by name. Two runs' answers described proc output that the log has no call for, so a run's own answer is not evidence. The ROADMAP's "The human clock" says what a redesign would measure.
+On 2026-12-14, 72 runs on the binary from before the guesses and 72 on the release candidate, the same listener for both: median 3 tries in both, 0 of 72 right on the first try in both, 21 against 23 right within two tries, 8 against 10 never right, and no wrong-way tips in either. Run by run, 14 got better, 11 worse and 47 stayed the same: no measurable change. In each set 60 of 72 runs began with `proc --help`, so the tips had few turns (3 calls of 297 showed one). Most runs that were never right were choices the accepted list doesn't count: agents refused `proc stop --signal HUP` because `stop` sends KILL after the timeout (they were right for a reload: the task's "Reload process {pid}" paraphrase was replaced on 2027-01-01 with one that only asks for the signal), and stopped the sleepers by PID instead of by name. Two runs' answers described proc output that the log has no call for, so a run's own answer is not evidence. The ROADMAP's "The human clock" says what a redesign would measure.
 
 People can do the same 12 tasks too: three people who have never used proc, their shell history kept (`fc -l`).
