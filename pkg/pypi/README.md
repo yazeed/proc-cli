@@ -2,6 +2,8 @@
 
 Semantic CLI tool for process management. Target by port, PID, name or path.
 
+See what's running and why, find what's holding a file, a folder or a port, and stop it, in one command you'd guess on the first try. The same commands and the same JSON on macOS, Linux, Windows, FreeBSD and NetBSD.
+
 ## Install
 
 ```bash
@@ -15,18 +17,20 @@ Other ways to install proc-cli (Homebrew, winget, Scoop, apt, dnf, npm, cargo an
 ## Usage
 
 ```bash
-proc on :3000           # what's on port 3000?
-proc :3000              # the same, shorter
-proc on 1234            # what is PID 1234, and what ports is it using?
-proc kill :3000 :8080   # kill multiple targets
-proc by node --in .     # node processes in current directory
+proc list                 # what's using the CPU?
+proc on 1234              # what is PID 1234, and what does it listen on?
+proc why 1234             # what started it?
+proc in .                 # what's running from this project?
+proc for /mnt/usb -r      # what keeps this mount busy?
+proc kill node --in .     # stop this project's node processes (asks first)
+proc free :3000           # free port 3000
 ```
 
-Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
+Every command takes the same targets: a name (`node`, matched as the whole name), a PID (`1234`) or a port (`:3000`), as separate arguments in any mix. Commands that change processes show what they will touch and ask first. Habits from other tools get a tip, not a guess: `proc kill 3000` tells you a port is `:3000` and never kills what is on it.
 
 ## Documentation
 
-**[Full documentation on GitHub](https://github.com/yazeed/proc-cli)**
+**[All commands on proc-cli.com](https://proc-cli.com/commands)** · [GitHub](https://github.com/yazeed/proc-cli)
 
 ## About
 

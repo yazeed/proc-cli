@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The help and docs show how to find a script by its name:** `proc by server.py --cmd`, since a script's process is named `python` or `node`. In `proc --help`, `proc by --help`, the README and the `by` page
-- **The README and the website's front page lead with processes:** the line under the tagline, the comparison table and the examples cover finding a process by name, PID, folder or port, and the site's command reader opens on `proc kill node`. The demo shows a watcher stuck in a loop, what started it, what else is still running from the project, and stopping it. Nothing changed in proc
+- **The README, the website's front page and the npm and PyPI pages lead with processes:** the line under the tagline, the comparison table and the examples cover finding a process by name, PID, folder or port, and the site's command reader opens on `proc kill node`. The demo shows a watcher stuck in a loop, what started it, what else is still running from the project, and stopping it. Nothing changed in proc
 - **The docs tests pass on a computer where Finder has left a `.DS_Store` file in the skill's folder.** Nothing changed in proc
 - **The PID vs PPID and nohup vs disown posts open with the answer:** each starts with what the terms mean or which to use, and the nohup post has a short answer at the top. Nothing changed in proc
 - **The roadmap has a new idea:** a script's file name counting as a name, so `proc by server.py` would find `python server.py` without `--cmd`. Nothing changed in proc
