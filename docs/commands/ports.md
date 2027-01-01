@@ -34,7 +34,7 @@ Each row says what the listener is. EXPOSURE is `local` (bound to loopback only)
 | `--by <name>` | `-b` | Filter by process name (the whole name, ignoring case) |
 | `--cmd` | | Match `--by` as a substring of the process name or full command line (like `pkill -f`) |
 | `--in [<dir>]` | `-i` | Filter by directory |
-| `--exposed` | `-e` | Only network-exposed ports (0.0.0.0, ::) |
+| `--exposed` | `-e` | Only ports other machines can reach (0.0.0.0, ::, or a network address) |
 | `--local` | `-l` | Only localhost ports (127.0.0.1, ::1) |
 | `--range <start-end>` | `-r` | Filter by port range (e.g., 3000-9000; ports go from 1 to 65535) |
 | `--sort <key>` | `-s` | Sort by: port, pid, name; all ascending, ties by port, then PID (default: port) |

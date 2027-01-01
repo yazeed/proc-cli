@@ -11,6 +11,8 @@
 //!   proc stuck --kill       # Find and kill stuck processes
 //!   proc stuck --by node    # Only those named node (--cmd: node anywhere in the command line)
 
+use crate::core::process::leave_out_ancestors;
+use crate::core::target::left_out_warning;
 use crate::core::{apply_filters, apply_to_each, NameMatch, Process};
 use crate::error::Result;
 use crate::ui::{must_confirm, plural, prompt, Printer};
@@ -80,6 +82,18 @@ impl StuckCommand {
             &self.by_name,
             NameMatch::from_flag(self.cmd),
         )?;
+
+        // --kill acts on a list nobody named: it never reaches the shell or
+        // agent proc runs under (listing alone still shows them, marked)
+        let left_out = if self.kill {
+            leave_out_ancestors(&mut processes)
+        } else {
+            Vec::new()
+        };
+        if let Some(warning) = left_out_warning(&left_out) {
+            printer.warning(&warning);
+        }
+        let printer = printer.with_left_out(&left_out);
 
         if processes.is_empty() {
             printer.print_empty_result(

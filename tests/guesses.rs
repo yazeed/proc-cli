@@ -1184,8 +1184,15 @@ const ROWS: &[Row] = &[
         ..WORKS
     },
     Row {
-        n: 108,
+        n: 108, // a signal that doesn't usually end a process: stop still does
         args: &["stop", "{pid}", "--signal", "HUP", "--dry-run"],
+        note: &["stop --signal HUP still stops the process: if it is running 10s after HUP, it is force-killed (SIGKILL)"],
+        windows_exit: Some(4),
+        ..WORKS
+    },
+    Row {
+        n: 108,
+        args: &["stop", "{pid}", "--signal", "INT", "--dry-run"],
         never: &["note:"],
         windows_exit: Some(4),
         ..WORKS

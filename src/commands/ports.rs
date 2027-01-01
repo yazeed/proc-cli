@@ -4,15 +4,15 @@
 //!   proc ports              # Show all listening TCP ports
 //!   proc ports --by node     # Only ports of the processes named node
 //!   proc ports --by node --cmd  # ... or with node anywhere in their command line
-//!   proc ports --exposed    # Only network-accessible ports (0.0.0.0, ::)
+//!   proc ports --exposed    # Only ports other machines can reach
 //!   proc ports --local      # Only localhost ports (127.0.0.1, ::1)
 //!   proc ports -v           # Add user, memory, executable path and the connection counts (JSON)
 
 use crate::commands::held::{ConnectionReader, Counts};
 use crate::core::port::SocketReading;
 use crate::core::{
-    matches_name, resolve_in_dir, sort_ports, Connections, NameMatch, Names, PortInfo, PortSortKey,
-    Process,
+    matches_name, resolve_in_dir, sort_ports, Connections, Exposure, NameMatch, Names, PortInfo,
+    PortSortKey, Process,
 };
 use crate::error::Result;
 use crate::ui::card::known;
@@ -81,7 +81,7 @@ pub struct PortsCommand {
     #[arg(long = "in", short = 'i', num_args = 0..=1, default_missing_value = ".")]
     pub in_dir: Option<String>,
 
-    /// Only show network-exposed ports (0.0.0.0, ::)
+    /// Only show ports other machines can reach (0.0.0.0, ::, or a network address)
     #[arg(long, short = 'e')]
     pub exposed: bool,
 
@@ -170,13 +170,15 @@ impl PortsCommand {
 
         let in_dir_filter = resolve_in_dir(&self.in_dir)?;
 
-        // Filter by address exposure
+        // Filter by exposure, as each port's `exposure` says it: --exposed
+        // keeps a port bound to one network address (192.0.2.10) as well as
+        // one bound to every address
         if self.exposed {
-            ports.retain(PortInfo::is_exposed);
+            ports.retain(|p| p.exposure() == Exposure::Exposed);
         }
 
         if self.local {
-            ports.retain(PortInfo::is_local);
+            ports.retain(|p| p.exposure() == Exposure::Local);
         }
 
         // Filter by port range (e.g., "3000-9000"), validated when parsed

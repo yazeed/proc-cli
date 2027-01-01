@@ -8,6 +8,10 @@
 //!   proc orphans --in . --kill # Find this project's orphans and kill them, after asking
 //!   proc orphans --kill --yes # Kill orphans without confirmation
 
+#[cfg(unix)]
+use crate::core::process::leave_out_ancestors;
+#[cfg(unix)]
+use crate::core::target::left_out_warning;
 use crate::core::Process;
 #[cfg(unix)]
 use crate::core::{apply_filters, apply_to_each, filters::running_at_least, NameMatch};
@@ -81,6 +85,19 @@ impl OrphansCommand {
         if let Some(secs) = self.min_uptime {
             processes.retain(|p| running_at_least(p, secs));
         }
+
+        // --kill acts on a list nobody named: it never reaches the shell or
+        // agent proc runs under, which on macOS has PID 1 as its parent like
+        // every app (listing alone still shows them, marked)
+        let left_out = if self.kill {
+            leave_out_ancestors(&mut processes)
+        } else {
+            Vec::new()
+        };
+        if let Some(warning) = left_out_warning(&left_out) {
+            printer.warning(&warning);
+        }
+        let printer = printer.with_left_out(&left_out);
 
         // Real CPU readings for every view that shows or returns the list; only
         // `--kill --json --yes` (no dry run) goes straight to killing

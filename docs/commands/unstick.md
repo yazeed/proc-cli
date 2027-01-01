@@ -41,6 +41,7 @@ proc unstick 1234 :3000      # several targets
 - **With `--force`**, one still stuck 3 seconds later gets SIGTERM, and SIGKILL 5 seconds after that.
 - **On Windows** there is no gentle step: without `--force` nothing is sent, and with it the process is ended.
 - **A target that isn't stuck** is left alone and reported as `not stuck`.
+- **Without a target it never touches your own shell or agent.** A stuck process that proc-cli itself runs under is left out and named: `⚠ Left out: zsh (PID 81340), which runs this proc`.
 - **Several targets** are separate arguments. Comma-separated lists (`1234,:3000`) still work but are deprecated.
 
 ## When nothing matches
@@ -59,7 +60,7 @@ With no target and nothing stuck, `✓ No stuck processes found`, exit 0. A targ
 }
 ```
 
-`outcome` is `recovered`, `terminated`, `still_stuck`, `not_stuck`, `would_attempt` (with `--dry-run`) or `failed`, with the reason in `error` (until 2.4.0 a failure's `outcome` was `failed: <reason>`); `failed_count` counts them. The bare numbers `found`, `recovered`, `not_stuck`, `still_stuck`, `terminated` and `failed` are deprecated (use the `_count` names, and `count` for `found`) and go in 3.0. Every key: [the JSON reference](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md#unstick).
+`outcome` is `recovered`, `terminated`, `still_stuck`, `not_stuck`, `would_attempt` (with `--dry-run`, which also says `not_stuck` for a target the real run would leave alone) or `failed`, with the reason in `error` (until 2.4.0 a failure's `outcome` was `failed: <reason>`); `failed_count` counts them. The bare numbers `found`, `recovered`, `not_stuck`, `still_stuck`, `terminated` and `failed` are deprecated (use the `_count` names, and `count` for `found`) and go in 3.0. Every key: [the JSON reference](https://github.com/yazeed/proc-cli/blob/main/skills/proc-cli/reference.md#unstick).
 
 ## See also
 

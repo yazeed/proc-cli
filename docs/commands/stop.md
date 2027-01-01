@@ -28,7 +28,7 @@ The list of what it would stop, then `Stop 2 processes? [y/N]`. After a yes, `âœ
 | `--yes` | `-y` | Skip confirmation |
 | `--dry-run` | | Show what would be stopped |
 | `--timeout <secs>` | `-t` | Whole seconds before force kill (default: 10) |
-| `--signal <name>` | `-S` | Send a different first signal instead of SIGTERM: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1 or USR2, in any case, with or without `SIG`, or one of the numbers 1, 2, 3, 6, 9 and 15, which every Unix shares (`--signal 9` says `note: signal 9 is KILL; proc writes it --signal KILL`). Other numbers are refused with the name to write, because most of them differ between systems (10 is USR1 on Linux and BUS on macOS); exits 4 on Windows. A process still running after `--timeout` is force-killed, so this is not a way to send a signal and leave the process running |
+| `--signal <name>` | `-S` | Send a different first signal instead of SIGTERM: HUP, INT, QUIT, ABRT, KILL, TERM, STOP, CONT, USR1 or USR2, in any case, with or without `SIG`, or one of the numbers 1, 2, 3, 6, 9 and 15, which every Unix shares (`--signal 9` says `note: signal 9 is KILL; proc writes it --signal KILL`). Other numbers are refused with the name to write, because most of them differ between systems (10 is USR1 on Linux and BUS on macOS); exits 4 on Windows. A process still running after `--timeout` is force-killed, so this is not a way to send a signal and leave the process running; with HUP, USR1, USR2, STOP or CONT a `note:` says so |
 | `--in [<dir>]` | `-i` | Filter by directory. Takes the next word as its directory unless it starts with `-` (bare `--in` is the current directory, `--in=DIR` is explicit) |
 | `--by <name>` | `-b` | Filter by process name (the whole name, ignoring case) |
 | `--start-time <secs>` | | Stop only if the PID still belongs to the process that started then (its `start_time` from the JSON, to the second). One PID target. A PID a new process holds exits 2 |
@@ -42,6 +42,7 @@ The list of what it would stop, then `Stop 2 processes? [y/N]`. After a yes, `âœ
 - **A name is the whole process name**, ignoring case: `node` leaves `Claude Helper` alone. `--cmd` matches any part of the name or the command line, like `pkill -f`; preview it with `--dry-run`. A path is not a name: use [`proc for <file>`](for).
 - **Several targets** are separate arguments. Comma-separated lists (`:3000,:8080`) still work but are deprecated.
 - **All targets are asked at once and share the timeout**, so stopping ten processes takes as long as the slowest, not ten times as long.
+- **A frozen process is woken** (SIGCONT) right after it is asked to end, as systemd does, so one that handles SIGTERM to shut down cleanly can run its handler instead of waiting out `--timeout` and being force-killed.
 - **Child processes are not signalled**: a server's workers may keep running, and keep its port. [`proc free`](free) checks the port afterwards.
 
 ## When nothing matches

@@ -517,6 +517,26 @@ fn wait_reports_the_exit_of_a_process() {
     assert_eq!(done.code, 0, "{}", done.stderr);
 }
 
+/// An `exited` entry is the process as last seen, not as it was when the wait
+/// began: this one moves to `/` two seconds in, and exits three seconds later
+#[cfg(unix)]
+#[test]
+fn wait_reports_an_exited_process_as_it_was_last_seen() {
+    let (_tmp, dir) = fresh_dir();
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", "sleep 2; cd / && sleep 3; exit 0"])
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid = child.id().to_string();
+    let (json, code) = run_json(&["wait", &pid, "--interval", "1", "--timeout", "30", "--json"]);
+    let _ = child.wait();
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["exited"][0]["pid"], child.id(), "{json}");
+    assert_eq!(json["exited"][0]["cwd"], "/", "{json}");
+}
+
 #[test]
 fn wait_prints_a_status_line_each_interval_and_counts_the_exits() {
     let mut first = Owned::listener();
@@ -1374,6 +1394,108 @@ fn freeze_stops_a_process_and_thaw_resumes_it() {
     assert!(becomes_stopped(owned.pid(), false));
 }
 
+/// A shell that exits with code 7 on SIGTERM or SIGINT: a program with its
+/// own handler for them, as servers that shut down cleanly have. While frozen
+/// the handler can't run, so the signal waits; a process that keeps the
+/// default action would end at once, frozen or not. Killed and reaped on drop
+#[cfg(unix)]
+struct Trapping(Child);
+
+#[cfg(unix)]
+impl Trapping {
+    /// Started, with its handlers in place, and frozen with proc
+    fn frozen() -> Self {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "trap 'exit 7' TERM INT; while :; do sleep 0.1; done"])
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        // the shell sets its traps as it starts
+        std::thread::sleep(Duration::from_millis(300));
+        let trapping = Trapping(child);
+        let r = run(&["freeze", &trapping.pid_arg(), "--yes"]);
+        assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+        assert!(
+            becomes_stopped(trapping.0.id(), true),
+            "not stopped after freeze"
+        );
+        trapping
+    }
+
+    fn pid_arg(&self) -> String {
+        self.0.id().to_string()
+    }
+
+    /// The exit code, if its handler ended it within `limit`
+    fn handled_within(&mut self, limit: Duration) -> Option<i32> {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if let Ok(Some(status)) = self.0.try_wait() {
+                return status.code();
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Trapping {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `stop` wakes a frozen process after asking it to end, so its handler runs
+/// at once, instead of the force kill after `--timeout`
+#[cfg(unix)]
+#[test]
+fn stop_lets_a_frozen_process_handle_sigterm() {
+    let mut trapping = Trapping::frozen();
+    let (json, code) = run_json(&[
+        "stop",
+        &trapping.pid_arg(),
+        "--yes",
+        "--timeout",
+        "30",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{json}");
+    assert_receipt(&json, &[(trapping.0.id(), "succeeded")]);
+    assert_eq!(trapping.handled_within(Duration::from_secs(5)), Some(7));
+}
+
+/// The same with `--signal`: the frozen process handles the signal asked for
+#[cfg(unix)]
+#[test]
+fn stop_signal_lets_a_frozen_process_handle_that_signal() {
+    let mut trapping = Trapping::frozen();
+    let (json, code) = run_json(&[
+        "stop",
+        &trapping.pid_arg(),
+        "--signal",
+        "INT",
+        "--yes",
+        "--timeout",
+        "30",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(trapping.handled_within(Duration::from_secs(5)), Some(7));
+}
+
+/// `kill --graceful` sends SIGTERM and nothing after it, so without the wake a
+/// frozen process stayed frozen while the receipt said it was killed
+#[cfg(unix)]
+#[test]
+fn kill_graceful_lets_a_frozen_process_handle_sigterm() {
+    let mut trapping = Trapping::frozen();
+    let (json, code) = run_json(&["kill", &trapping.pid_arg(), "--graceful", "--yes", "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(trapping.handled_within(Duration::from_secs(5)), Some(7));
+}
+
 #[cfg(unix)]
 #[test]
 fn freeze_and_thaw_dry_runs_change_nothing() {
@@ -2020,6 +2142,40 @@ fn unstick_dry_run_shows_measured_cpu_and_attempts_nothing() {
     assert_eq!(json["count"], 1);
     assert_eq!(json["processes"][0]["outcome"], "would_attempt", "{json}");
     assert!(busy.alive());
+}
+
+/// A dry run on a target that isn't stuck says what the real run would: it
+/// would be left alone, not attempted
+#[test]
+fn unstick_dry_run_says_a_target_that_isnt_stuck_would_be_left_alone() {
+    let mut idle = Owned::listener();
+    let pid = idle.pid_arg();
+    let (json, code) = run_json(&["unstick", &pid, "--dry-run", "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["count"], 1, "{json}");
+    assert_eq!(json["processes"][0]["outcome"], "not_stuck", "{json}");
+    assert_eq!(json["not_stuck_count"], 1, "{json}");
+    assert_eq!(json["not_stuck"], 1, "{json}");
+
+    let r = run(&["unstick", &pid, "--dry-run"]);
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout
+            .contains("Dry run: Would attempt to unstick 0 processes"),
+        "{}",
+        r.stdout
+    );
+    assert!(
+        r.stdout.contains("1 not stuck: would be left alone"),
+        "{}",
+        r.stdout
+    );
+
+    // and the real run agrees
+    let (json, code) = run_json(&["unstick", &pid, "--yes", "--json"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["processes"][0]["outcome"], "not_stuck", "{json}");
+    assert!(idle.alive());
 }
 
 /// The counts 2.3.0 adds come after `processes`, the last key `unstick` had,

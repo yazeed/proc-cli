@@ -239,11 +239,19 @@ impl WaitCommand {
                 return Err(ProcError::Timeout(message));
             }
 
-            // Print periodic status every --interval (unless quiet or json)
+            // Every --interval: a fresh reading of what still runs, so one that
+            // exits is reported as last seen, not as it was when the wait
+            // began; then the status line (unless quiet or json)
             if std::time::Instant::now() < next_status {
                 continue;
             }
             next_status += status_every;
+            Process::reread(
+                tracking
+                    .iter_mut()
+                    .filter(|(_, exited_at)| exited_at.is_none())
+                    .map(|(p, _)| p),
+            );
             if !self.quiet && !self.json {
                 let names: Vec<String> = tracking
                     .iter()
@@ -356,9 +364,10 @@ struct RunningProcess {
     last: LastReading,
 }
 
-/// The fields of the last reading proc had of a process, before it exited
-/// (for a process still running, the reading taken when the wait began). A
-/// value that reading did not have is an absent key.
+/// The fields of the last reading proc took of a process: at most one
+/// `--interval` before it exited (the reading taken when the wait began, for
+/// one that exited before the first interval), or, for one still running, the
+/// latest. A value that reading did not have is an absent key.
 #[derive(Serialize, Clone)]
 struct LastReading {
     #[serde(skip_serializing_if = "Option::is_none")]

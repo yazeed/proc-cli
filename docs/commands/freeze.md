@@ -39,6 +39,7 @@ The list of what it would pause, then `Freeze 2 processes? [y/N]`. After a yes, 
 - **A name is the whole process name**, ignoring case: `node` leaves `Claude Helper` alone. `--cmd` matches any part of the name or the command line, like `pkill -f`; preview it with `--dry-run`. A path is not a name: use [`proc for <file>`](for).
 - **Several targets** are separate arguments. Comma-separated lists (`:3000,:8080`) still work but are deprecated.
 - **A frozen process keeps its port**, its memory and its files open. Connections to it wait, and may time out.
+- **You can stop it without thawing it first.** [`proc stop`](stop), `proc kill --graceful` and [`proc free`](free) wake it right after asking it to end, so it can run its own shutdown, as it would if it had not been frozen.
 - `Ctrl+Z` in a terminal pauses a process the same way; `proc thaw` resumes either.
 
 ## When nothing matches

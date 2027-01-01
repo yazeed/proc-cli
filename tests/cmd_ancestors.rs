@@ -1,4 +1,5 @@
-//! A name target never finds the shell that ran proc.
+//! Neither a name target nor a sweep (`stuck --kill`, `orphans --kill`,
+//! `unstick` without a target) acts on the shell that ran proc.
 //!
 //! `sh -c "proc by <name>"` has the name in its own command line, and a shell
 //! started under that name has it as its name too, so a lookup that did not
@@ -531,4 +532,156 @@ fn people_are_told_what_was_kept_and_what_was_left_out() {
     let doc = json(&ran.out);
     assert_eq!(doc["left_out"][0]["pid"], ran.shell, "{doc}");
     assert_eq!(doc["count"], 1, "{doc}");
+}
+
+/// What happened when proc ran from a shell that a sweep could find
+struct Swept {
+    /// The shell's PID: proc's parent
+    shell: u32,
+    /// proc's JSON document
+    doc: serde_json::Value,
+    /// Whether the shell lived on to write its `done` file after proc exited
+    survived: bool,
+}
+
+impl Swept {
+    /// The shell is in `left_out`, by PID
+    fn left_out(&self) -> bool {
+        self.doc["left_out"]
+            .as_array()
+            .is_some_and(|left| left.iter().any(|a| a["pid"] == self.shell))
+    }
+
+    /// The shell is among the processes the command listed or acted on
+    fn listed(&self) -> bool {
+        self.doc["processes"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|p| p["pid"] == self.shell))
+    }
+}
+
+/// Wait up to 15 seconds for `file` in `dir`
+fn appears(dir: &std::path::Path, file: &str) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while std::time::Instant::now() < deadline {
+        if dir.join(file).exists() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    false
+}
+
+/// Run `proc <args> --json` in `dir` from a shell that stays busy until proc
+/// exits, so `stuck` and `unstick` can find it, and then writes `done`. A
+/// sweep that acted on proc's own parent would end the shell first
+fn from_a_busy_shell(dir: &std::path::Path, args: &[&str]) -> Swept {
+    let proc_path = Command::cargo_bin("proc").unwrap();
+    let script = format!(
+        "echo $$ > shell.pid; '{}' {} --json > out.json 2>/dev/null & p=$!; \
+         while kill -0 $p 2>/dev/null; do :; done; echo ok > done",
+        proc_path.get_program().to_string_lossy(),
+        args.join(" ")
+    );
+    let _ = Command::new("sh")
+        .args(["-c", &script])
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    swept(dir)
+}
+
+/// Run `proc <args> --json` in `dir` from a shell whose parent has exited,
+/// so the shell is an orphan, and which writes `done` after proc exits
+fn from_an_orphan_shell(dir: &std::path::Path, args: &[&str]) -> Swept {
+    let proc_path = Command::cargo_bin("proc").unwrap();
+    let inner = format!(
+        "while [ \"$(ps -o ppid= -p $$ | tr -d ' ')\" != 1 ]; do sleep 0.05; done\n\
+         echo $$ > shell.pid\n\
+         '{}' {} --json > out.json 2>/dev/null\n\
+         echo ok > done\n",
+        proc_path.get_program().to_string_lossy(),
+        args.join(" ")
+    );
+    std::fs::write(dir.join("inner.sh"), inner).unwrap();
+    let _ = Command::new("sh")
+        .args(["-c", "sh ./inner.sh >/dev/null 2>&1 </dev/null &"])
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    // shell.pid comes once the shell is an orphan, just before proc runs;
+    // done comes after proc exits, unless proc ended the shell first
+    assert!(
+        appears(dir, "shell.pid"),
+        "the shell never became an orphan"
+    );
+    appears(dir, "done");
+    swept(dir)
+}
+
+/// What the run left in `dir`. When proc ended its own shell, proc may still
+/// be writing, so the document is parsed only when the shell lived on; the
+/// tests check `survived` first
+fn swept(dir: &std::path::Path) -> Swept {
+    let pid = std::fs::read_to_string(dir.join("shell.pid")).unwrap();
+    let survived = dir.join("done").exists();
+    let out = std::fs::read_to_string(dir.join("out.json")).unwrap_or_default();
+    Swept {
+        shell: pid.trim().parse().expect("a PID"),
+        doc: if survived {
+            json(&out)
+        } else {
+            serde_json::Value::String(out)
+        },
+        survived,
+    }
+}
+
+#[test]
+fn orphans_kill_never_kills_the_shell_proc_runs_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let ran = from_an_orphan_shell(dir.path(), &["orphans", "--in", ".", "--kill", "--yes"]);
+    assert!(ran.survived, "{}", ran.doc);
+    assert!(!ran.listed(), "{}", ran.doc);
+    assert!(ran.left_out(), "{}", ran.doc);
+    assert_eq!(ran.doc["success"], true, "{}", ran.doc);
+}
+
+#[test]
+fn orphans_alone_still_lists_the_shell_and_marks_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ran = from_an_orphan_shell(dir.path(), &["orphans", "--in", "."]);
+    let shell = ran.doc["processes"]
+        .as_array()
+        .and_then(|list| list.iter().find(|p| p["pid"] == ran.shell))
+        .unwrap_or_else(|| panic!("the orphan shell is listed: {}", ran.doc));
+    assert_eq!(shell["runs_proc"], true, "{}", ran.doc);
+    assert!(ran.doc.get("left_out").is_none(), "{}", ran.doc);
+}
+
+/// Each sweep that finds stuck processes by itself leaves out the busy shell
+/// proc runs in. Whether the shell looks stuck depends on it getting over half
+/// a core, so a few tries; whatever the load, it is never acted on
+#[test]
+fn a_stuck_sweep_never_acts_on_the_shell_proc_runs_in() {
+    for args in [
+        &["stuck", "--timeout", "0", "--in", ".", "--kill", "--yes"][..],
+        &["unstick", "--timeout", "0", "--in", ".", "--yes"][..],
+        &["unstick", "--timeout", "0", "--in", ".", "--force", "--yes"][..],
+    ] {
+        let mut seen = false;
+        for _ in 0..5 {
+            let dir = tempfile::tempdir().unwrap();
+            let ran = from_a_busy_shell(dir.path(), args);
+            assert!(ran.survived, "{args:?}: {}", ran.doc);
+            assert!(!ran.listed(), "{args:?}: {}", ran.doc);
+            if ran.left_out() {
+                seen = true;
+                break;
+            }
+        }
+        assert!(seen, "{args:?}: the busy shell was never seen as stuck");
+    }
 }

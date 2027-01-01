@@ -274,6 +274,25 @@ fn signal_outcome(sent: nix::Result<()>, named: Option<nix::sys::signal::Signal>
     }
 }
 
+/// Whether a signal that asks a process to end needs SIGCONT after it, so a
+/// frozen process runs and can act on it: every one but STOP and CONT
+/// themselves, and KILL, which ends a frozen process as it is
+#[cfg(unix)]
+fn wakes_after(signal: nix::sys::signal::Signal) -> bool {
+    use nix::sys::signal::Signal;
+    !matches!(signal, Signal::SIGSTOP | Signal::SIGCONT | Signal::SIGKILL)
+}
+
+/// SIGCONT to `pid` after `signal`, when [`wakes_after`] says so. Its result
+/// doesn't matter: the process was just signalled, and one that ended in
+/// between is what was asked for
+#[cfg(unix)]
+fn wake_after(pid: nix::unistd::Pid, signal: nix::sys::signal::Signal) {
+    if wakes_after(signal) {
+        let _ = nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGCONT);
+    }
+}
+
 /// SIGKILL to `pid`
 #[cfg(unix)]
 fn force_kill(pid: u32) -> Result<()> {
@@ -1236,6 +1255,21 @@ pub(crate) fn split_ancestors(
     lookup
 }
 
+/// Take the processes proc runs under (marked `runs_proc`) out of a list a
+/// command found by itself, with no target: `unstick` alone, `stuck --kill`
+/// and `orphans --kill`. Nobody named them, so a sweep never acts on its own
+/// shell or agent. Returns them, in the list's order, for `left_out`
+pub(crate) fn leave_out_ancestors(processes: &mut Vec<Process>) -> Vec<Ancestor> {
+    let mut left_out = Vec::new();
+    processes.retain(|process| {
+        if process.runs_proc {
+            left_out.push(Ancestor::from(process));
+        }
+        !process.runs_proc
+    });
+    left_out
+}
+
 /// The PIDs of the processes proc runs under (not proc itself), up to 10
 /// levels, read once per run: they don't change while proc runs
 pub(crate) fn proc_ancestors() -> &'static std::collections::HashSet<u32> {
@@ -1537,6 +1571,36 @@ impl Process {
             let [found] = found;
             found
         }))
+    }
+
+    /// Replace each reading with a fresh one, from one snapshot of the
+    /// process table (parent's name and children included, as
+    /// [`Process::find_by_pid`] gives them). A process that is gone, a zombie,
+    /// or another process under its PID keeps the reading it had. `wait` uses
+    /// this so a process that exits is reported as it was last seen
+    pub fn reread<'a>(processes: impl IntoIterator<Item = &'a mut Process>) {
+        let processes: Vec<&mut Process> = processes.into_iter().collect();
+        if processes.is_empty() {
+            return;
+        }
+        let sys = refreshed_system();
+        let mut fresh: Vec<Process> = processes
+            .iter()
+            .filter_map(|p| {
+                let pid = Pid::from_u32(p.pid);
+                sys.process(pid)
+                    .filter(|current| {
+                        current.status() != SysProcessStatus::Zombie && p.is_same(current)
+                    })
+                    .map(|current| Process::from_sysinfo(pid, current))
+            })
+            .collect();
+        fill_family(&mut fresh, &sys);
+        for p in processes {
+            if let Some(reading) = fresh.iter().find(|f| f.pid == p.pid) {
+                *p = reading.clone();
+            }
+        }
     }
 
     /// The running processes among `pids`, PID ascending, each read in full
@@ -1967,17 +2031,24 @@ impl Process {
         )))
     }
 
-    /// Send SIGTERM for graceful termination (Unix) or taskkill (Windows)
+    /// Send SIGTERM for graceful termination (Unix) or taskkill (Windows).
+    /// On Unix SIGCONT follows, as systemd does: a frozen process that handles
+    /// SIGTERM itself can't run its handler until it runs again, so without
+    /// it `stop` would force-kill such a process after `--timeout`, and `kill
+    /// --graceful` would leave it frozen. (One that keeps the default action
+    /// ends on SIGTERM even while frozen.)
     #[cfg(unix)]
     pub fn terminate(&self) -> Result<()> {
         use nix::sys::signal::{kill, Signal};
         use nix::unistd::Pid as NixPid;
 
         self.ensure_same_process()?;
-        signal_outcome(
-            kill(NixPid::from_raw(self.pid as i32), Signal::SIGTERM),
-            None,
-        )
+        let pid = NixPid::from_raw(self.pid as i32);
+        let asked = signal_outcome(kill(pid, Signal::SIGTERM), None);
+        if asked.is_ok() {
+            wake_after(pid, Signal::SIGTERM);
+        }
+        asked
     }
 
     /// Graceful termination (Windows): `taskkill` without `/F` asks the
@@ -1995,6 +2066,19 @@ impl Process {
         )?;
 
         taskkill_outcome(&output)
+    }
+
+    /// Send `signal` to ask the process to end, then SIGCONT so a frozen
+    /// process can act on it (see [`Process::terminate`]); `stop --signal`
+    /// uses this. STOP and CONT get no SIGCONT after them, and neither does
+    /// KILL, which needs none (Unix only)
+    #[cfg(unix)]
+    pub fn ask_to_end_with(&self, signal: nix::sys::signal::Signal) -> Result<()> {
+        let asked = self.send_signal(signal);
+        if asked.is_ok() {
+            wake_after(nix::unistd::Pid::from_raw(self.pid as i32), signal);
+        }
+        asked
     }
 
     /// Send an arbitrary signal to the process (Unix only)
@@ -2428,6 +2512,47 @@ mod tests {
             child_count: None,
             runs_proc: false,
         }
+    }
+
+    /// Every signal that asks a process to end is followed by SIGCONT; STOP
+    /// and CONT are not (that would undo or repeat them), nor is KILL
+    #[cfg(unix)]
+    #[test]
+    fn only_a_signal_that_asks_a_process_to_end_is_followed_by_sigcont() {
+        use nix::sys::signal::Signal;
+        for signal in [
+            Signal::SIGTERM,
+            Signal::SIGINT,
+            Signal::SIGQUIT,
+            Signal::SIGHUP,
+            Signal::SIGUSR1,
+            Signal::SIGUSR2,
+            Signal::SIGABRT,
+        ] {
+            assert!(wakes_after(signal), "{signal}");
+        }
+        for signal in [Signal::SIGSTOP, Signal::SIGCONT, Signal::SIGKILL] {
+            assert!(!wakes_after(signal), "{signal}");
+        }
+    }
+
+    #[test]
+    fn a_sweep_leaves_out_the_processes_proc_runs_under_in_order() {
+        let mut shell = named(7, "zsh");
+        shell.runs_proc = true;
+        let mut agent = named(12, "node");
+        agent.runs_proc = true;
+        let mut found = vec![named(3, "yes"), shell, named(9, "yes"), agent];
+        let left_out = leave_out_ancestors(&mut found);
+        let pids: Vec<u32> = found.iter().map(|p| p.pid).collect();
+        assert_eq!(pids, vec![3, 9]);
+        let left: Vec<(u32, &str)> = left_out.iter().map(|a| (a.pid, a.name.as_str())).collect();
+        assert_eq!(left, vec![(7, "zsh"), (12, "node")]);
+
+        // nothing to leave out: the list is untouched
+        let mut found = vec![named(3, "yes")];
+        assert!(leave_out_ancestors(&mut found).is_empty());
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

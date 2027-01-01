@@ -39,6 +39,7 @@ proc stuck --kill                  # end them, after showing the list and asking
 
 - **What counts as stuck:** running longer than `--timeout`, and in two readings a second apart either using more than half a CPU core or blocked in uninterruptible sleep (waiting on the kernel, usually for I/O, where it can't even be interrupted). One busy moment isn't enough.
 - **It finds candidates, not proof.** A long build or a busy server at full CPU looks the same as a loop that never ends, so check the list before `--kill`, or try [`unstick`](unstick) first.
+- **`--kill` never ends your own shell or agent.** A busy process that proc-cli itself runs under is still listed without `--kill`, and left out with it: `⚠ Left out: zsh (PID 81340), which runs this proc`.
 - It takes about two seconds, for the two readings.
 
 ## When nothing matches

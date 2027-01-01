@@ -27,7 +27,7 @@ The list of what it would kill, then `Kill 2 processes? [y/N]`. After a yes, `âœ
 |------|-------|-------------|
 | `--yes` | `-y` | Skip confirmation |
 | `--dry-run` | | Show what would be killed |
-| `--graceful` | `-g` | Send SIGTERM instead of SIGKILL. On Windows it asks the program to close its windows, so a console program refuses (exit 1); use [`proc stop`](stop) for a stop that escalates |
+| `--graceful` | `-g` | Send SIGTERM instead of SIGKILL (and SIGCONT after it, so a frozen process can act on it). On Windows it asks the program to close its windows, so a console program refuses (exit 1); use [`proc stop`](stop) for a stop that escalates |
 | `--in [<dir>]` | `-i` | Filter by directory. Takes the next word as its directory unless it starts with `-` (bare `--in` is the current directory, `--in=DIR` is explicit) |
 | `--by <name>` | `-b` | Filter by process name (the whole name, ignoring case) |
 | `--start-time <secs>` | | Kill only if the PID still belongs to the process that started then (its `start_time` from the JSON, to the second). One PID target. A PID a new process holds exits 2 |

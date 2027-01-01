@@ -293,19 +293,11 @@ impl PortInfo {
     /// FreeBSD). Compiled on other systems for the tests only
     #[cfg(any(target_os = "freebsd", target_os = "netbsd", test))]
     fn parse_sockstat_output(stdout: &str, dotted: bool) -> Vec<PortInfo> {
-        let mut ports = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for port_info in stdout
-            .lines()
-            .filter_map(|line| Self::parse_sockstat_line(line, dotted))
-        {
-            // One entry per port and process, as on macOS: a socket a process
-            // holds on both IPv4 and IPv6, or under several descriptors, is one
-            if seen.insert((port_info.port, port_info.pid)) {
-                ports.push(port_info);
-            }
-        }
-        ports
+        one_per_port_and_process(
+            stdout
+                .lines()
+                .filter_map(|line| Self::parse_sockstat_line(line, dotted)),
+        )
     }
 
     /// One sockstat row: `USER COMMAND PID FD PROTO LOCAL FOREIGN`. Read from
@@ -363,21 +355,8 @@ impl PortInfo {
     /// (compiled on other systems for the tests only)
     #[cfg(any(target_os = "macos", test))]
     fn parse_lsof_output(stdout: &str) -> Vec<PortInfo> {
-        let mut ports = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-
-        for line in stdout.lines().skip(1) {
-            // Skip header
-            if let Some(port_info) = Self::parse_lsof_line(line) {
-                // Deduplicate (same port can appear multiple times for IPv4/IPv6)
-                let key = (port_info.port, port_info.pid);
-                if seen.insert(key) {
-                    ports.push(port_info);
-                }
-            }
-        }
-
-        ports
+        // the first line is the header
+        one_per_port_and_process(stdout.lines().skip(1).filter_map(Self::parse_lsof_line))
     }
 
     /// lsof writes characters it can't print in a column, spaces included, as
@@ -463,8 +442,9 @@ impl PortInfo {
         }
         let owners = &tables.owners;
 
-        let mut ports = Vec::new();
-        let mut seen = std::collections::HashSet::new();
+        let mut ports: Vec<PortInfo> = Vec::new();
+        let mut index: std::collections::HashMap<(u16, u32), usize> =
+            std::collections::HashMap::new();
         for (inode, port, address) in sockets {
             let Some(pids) = owners.get(&inode) else {
                 continue;
@@ -472,10 +452,14 @@ impl PortInfo {
             // every process with the socket open holds the port (a master and
             // its forked workers share one listen socket)
             for &pid in pids {
-                // Same port on IPv4 and IPv6 is listed once, as on macOS
-                if !seen.insert((port, pid)) {
+                // Same port on IPv4 and IPv6 is listed once, as on macOS, with
+                // the address that reaches furthest (see `PortInfo::widen`)
+                if let Some(&i) = index.get(&(port, pid)) {
+                    let listed: &mut PortInfo = &mut ports[i];
+                    listed.widen(Some(address.clone()));
                     continue;
                 }
+                index.insert((port, pid), ports.len());
                 // any process can set its own comm (prctl), escape sequences included
                 let process_name = std::fs::read_to_string(procs.join(format!("{pid}/comm")))
                     .map(|name| {
@@ -684,6 +668,30 @@ impl PortInfo {
             process_name,
             address: Some(address),
         })
+    }
+
+    /// Whether `address` reaches further than this entry's: every address (or
+    /// one not known) beats a single address, which beats loopback. A process
+    /// that listens on a port on several sockets (`::1` and `0.0.0.0`) is one
+    /// entry, and it carries the address that reaches furthest, so its
+    /// `exposure` answers "can another machine reach it?" for all of them
+    fn reaches_further(&self, address: Option<&str>) -> bool {
+        fn reach(address: Option<&str>) -> u8 {
+            match address {
+                Some("127.0.0.1" | "::1") => 0,
+                None | Some("0.0.0.0" | "::" | "*") => 2,
+                Some(_) => 1,
+            }
+        }
+        reach(address) > reach(self.address.as_deref())
+    }
+
+    /// Keep `address` when it reaches further than the one this entry has
+    /// (see [`PortInfo::reaches_further`])
+    pub(crate) fn widen(&mut self, address: Option<String>) {
+        if self.reaches_further(address.as_deref()) {
+            self.address = address;
+        }
     }
 
     /// Whether the port is open to the network: bound to every address. A port
@@ -920,15 +928,30 @@ fn netstat_listening_ports(stdout: &str) -> std::collections::BTreeSet<u16> {
         .collect()
 }
 
+/// One entry per port and process, in the order first seen: a socket a
+/// process holds on both IPv4 and IPv6, or on several addresses, or under
+/// several descriptors, is one entry, with the address that reaches furthest
+/// (see [`PortInfo::widen`])
+fn one_per_port_and_process(entries: impl IntoIterator<Item = PortInfo>) -> Vec<PortInfo> {
+    let mut ports: Vec<PortInfo> = Vec::new();
+    let mut index: std::collections::HashMap<(u16, u32), usize> = std::collections::HashMap::new();
+    for entry in entries {
+        match index.get(&(entry.port, entry.pid)) {
+            Some(&i) => ports[i].widen(entry.address),
+            None => {
+                index.insert((entry.port, entry.pid), ports.len());
+                ports.push(entry);
+            }
+        }
+    }
+    ports
+}
+
 /// The listeners in `listening` that hold `port`, one per process: a process
 /// that listens on both an IPv4 and an IPv6 address is one holder, listed with
-/// the first address
+/// the address that reaches furthest
 pub(crate) fn holders_in(listening: Vec<PortInfo>, port: u16) -> Vec<PortInfo> {
-    let mut seen = std::collections::HashSet::new();
-    listening
-        .into_iter()
-        .filter(|p| p.port == port && seen.insert(p.pid))
-        .collect()
+    one_per_port_and_process(listening.into_iter().filter(|p| p.port == port))
 }
 
 /// Split a listening socket's local address, as lsof and netstat print it, into
@@ -1435,6 +1458,41 @@ node     101  dev   25u  IPv4 0xf    0t0      TCP  *:notaport (LISTEN)
                 (3002, 7, "Activity Monitor", Some("::1")),
             ]
         );
+    }
+
+    /// A process on a port on loopback and on every address is one entry,
+    /// exposed, whichever socket the system listed first; one on loopback and
+    /// on a network address is one entry with the network address
+    #[test]
+    fn one_entry_per_port_and_process_carries_the_address_that_reaches_furthest() {
+        let out = "\
+COMMAND  PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+node     100  dev   20u  IPv6 0xa    0t0      TCP  [::1]:3000 (LISTEN)
+node     100  dev   21u  IPv4 0xb    0t0      TCP  *:3000 (LISTEN)
+node     100  dev   22u  IPv4 0xc    0t0      TCP  127.0.0.1:3000 (LISTEN)
+api      200  dev   23u  IPv4 0xd    0t0      TCP  127.0.0.1:8080 (LISTEN)
+api      200  dev   24u  IPv4 0xe    0t0      TCP  192.0.2.10:8080 (LISTEN)
+db       300  dev   25u  IPv4 0xf    0t0      TCP  127.0.0.1:5432 (LISTEN)
+db       300  dev   26u  IPv6 0x10   0t0      TCP  [::1]:5432 (LISTEN)
+";
+        let ports = PortInfo::parse_lsof_output(out);
+        let seen: Vec<_> = ports
+            .iter()
+            .map(|p| (p.port, p.pid, p.address.as_deref(), p.exposure()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (3000, 100, Some("0.0.0.0"), Exposure::Exposed),
+                (8080, 200, Some("192.0.2.10"), Exposure::Exposed),
+                (5432, 300, Some("127.0.0.1"), Exposure::Local),
+            ]
+        );
+
+        // the holders of one port, as `on :port` reads them, the same way
+        let holders = holders_in(ports, 3000);
+        assert_eq!(holders.len(), 1);
+        assert_eq!(holders[0].address.as_deref(), Some("0.0.0.0"));
     }
 
     #[test]

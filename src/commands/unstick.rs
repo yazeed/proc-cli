@@ -22,7 +22,8 @@
 //!
 //! Commas still work (`proc unstick :3000,1234`) but are deprecated.
 
-use crate::core::process::ProcessDetails;
+use crate::core::process::{leave_out_ancestors, ProcessDetails};
+use crate::core::target::left_out_warning;
 use crate::core::{
     apply_filters, flatten_targets, guard_targets, nothing_resolved,
     resolve_targets_excluding_self, Guards, NameMatch, PortReading, Process, ProcessStatus,
@@ -108,7 +109,7 @@ impl UnstickCommand {
 
         // Get processes to unstick, the targets that matched nothing, and the
         // processes proc runs under that a target matched and left out
-        let (mut stuck, not_found, left_out) = if !self.target.is_empty() {
+        let (mut stuck, not_found, mut left_out) = if !self.target.is_empty() {
             // Specific targets
             let resolved = self.resolve_target_processes(&self.target)?;
             if let Some(warning) = resolved.warning() {
@@ -128,6 +129,12 @@ impl UnstickCommand {
         let mode = NameMatch::from_flag(self.cmd);
         if self.target.is_empty() {
             apply_filters(&mut stuck, &self.in_dir, &self.by_name, mode)?;
+            // the search acts on a list nobody named: it never reaches the
+            // shell or agent proc runs under
+            left_out = leave_out_ancestors(&mut stuck);
+            if let Some(warning) = left_out_warning(&left_out) {
+                printer.warning(&warning);
+            }
         } else {
             let guards = Guards::new(&self.in_dir, &self.by_name, self.start_time);
             guard_targets(&mut stuck, &self.target, &guards, mode)?;
@@ -186,8 +193,12 @@ impl UnstickCommand {
             }
         }
 
-        // Dry run
+        // Dry run: a target the real run would find not stuck says so, as the
+        // real run would; the search only found stuck processes
         if self.dry_run {
+            let would_try = self.stuck_now(&stuck);
+            let not_stuck = would_try.iter().filter(|&&tries| !tries).count();
+            let attempts = stuck.len() - not_stuck;
             if self.json {
                 printer.print_json(&UnstickOutput {
                     action: "unstick",
@@ -196,16 +207,26 @@ impl UnstickCommand {
                     force: self.force,
                     found: stuck.len(),
                     recovered: 0,
-                    not_stuck: 0,
+                    not_stuck,
                     still_stuck: 0,
                     terminated: 0,
                     failed: 0,
                     not_found: &not_found,
                     left_out: &left_out,
-                    processes: stuck.iter().map(ProcessOutcome::would_attempt).collect(),
+                    processes: stuck
+                        .iter()
+                        .zip(&would_try)
+                        .map(|(p, &tries)| {
+                            if tries {
+                                ProcessOutcome::would_attempt(p)
+                            } else {
+                                ProcessOutcome::of(p, &Outcome::NotStuck)
+                            }
+                        })
+                        .collect(),
                     count: stuck.len(),
                     recovered_count: 0,
-                    not_stuck_count: 0,
+                    not_stuck_count: not_stuck,
                     still_stuck_count: 0,
                     terminated_count: 0,
                     failed_count: 0,
@@ -214,9 +235,15 @@ impl UnstickCommand {
                 out_println!(
                     "\n{} Dry run: Would attempt to unstick {} process{}",
                     "ℹ".blue().bold(),
-                    stuck.len().to_string().cyan().bold(),
-                    plural(stuck.len())
+                    attempts.to_string().cyan().bold(),
+                    plural(attempts)
                 );
+                if not_stuck > 0 {
+                    out_println!(
+                        "  {} not stuck: would be left alone",
+                        not_stuck.to_string().cyan().bold()
+                    );
+                }
                 if self.force {
                     out_println!("  With --force: will terminate if recovery fails");
                 } else {
@@ -367,6 +394,26 @@ impl UnstickCommand {
     /// a few milliseconds and is ~0 for any process, so it can't be used here.
     fn is_stuck(&self, proc: &Process) -> bool {
         proc.looks_stuck_now()
+    }
+
+    /// For each process, whether the real run would try to unstick it: the
+    /// search only finds stuck ones, and a target gets the check the real run
+    /// makes (see `attempt_unstick`). The targets are read at the same time, so
+    /// a dry run takes the two readings once, not once per target
+    fn stuck_now(&self, processes: &[Process]) -> Vec<bool> {
+        if self.target.is_empty() {
+            return vec![true; processes.len()];
+        }
+        std::thread::scope(|scope| {
+            let checks: Vec<_> = processes
+                .iter()
+                .map(|p| scope.spawn(move || self.is_stuck(p)))
+                .collect();
+            checks
+                .into_iter()
+                .map(|check| check.join().unwrap_or(false))
+                .collect()
+        })
     }
 
     /// Attempt to unstick a process: gentle recovery first, termination only with --force

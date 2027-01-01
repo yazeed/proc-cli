@@ -67,7 +67,7 @@ pub struct StopCommand {
     #[arg(long)]
     pub cmd: bool,
 
-    /// Initial signal to send instead of SIGTERM (e.g. HUP, USR1, INT; or the numbers 1, 2, 3, 6, 9, 15)
+    /// Initial signal to send instead of SIGTERM (e.g. INT, QUIT, HUP; or the numbers 1, 2, 3, 6, 9, 15)
     #[arg(long, short = 'S')]
     pub signal: Option<String>,
 }
@@ -88,6 +88,11 @@ impl StopCommand {
             let note = works_note("stop", "--signal", std::slice::from_ref(sig_name));
             if !self.json && !note.is_empty() {
                 print_note(&note);
+            }
+            if !self.json {
+                if let Some(note) = still_stops_note(signal, self.timeout) {
+                    print_note(&note);
+                }
             }
             Some(signal)
         } else {
@@ -160,7 +165,7 @@ impl StopCommand {
         let (signalled, mut failed) = apply_to_each(&processes, |proc| {
             #[cfg(unix)]
             if let Some(signal) = custom_signal {
-                return proc.send_signal(signal);
+                return proc.ask_to_end_with(signal);
             }
             ask_to_end(proc)
         });
@@ -214,6 +219,25 @@ fn in_process_order(processes: &[Process], failed: &mut [(Process, String)]) {
     });
 }
 
+/// For a signal that doesn't usually end a process (HUP, USR1, USR2, STOP,
+/// CONT), what `stop` still does: a process running `timeout` seconds after it
+/// is force-killed. A program that reloads on HUP, or logs on USR1, is
+/// stopped all the same. None for the signals that ask a process to exit
+#[cfg(unix)]
+fn still_stops_note(signal: nix::sys::signal::Signal, timeout: u64) -> Option<String> {
+    use nix::sys::signal::Signal;
+    if !matches!(
+        signal,
+        Signal::SIGHUP | Signal::SIGUSR1 | Signal::SIGUSR2 | Signal::SIGSTOP | Signal::SIGCONT
+    ) {
+        return None;
+    }
+    let name = signal.as_str().trim_start_matches("SIG");
+    Some(format!(
+        "stop --signal {name} still stops the process: if it is running {timeout}s after {name}, it is force-killed (SIGKILL)"
+    ))
+}
+
 /// Ask one process to end (SIGTERM; on Windows, `taskkill` without `/F`)
 fn ask_to_end(proc: &Process) -> Result<()> {
     match proc.terminate() {
@@ -230,6 +254,38 @@ mod tests {
     use super::*;
     use crate::error::ProcError;
     use crate::test_support::{end, gone_record, idle_child, record_of};
+
+    /// The signals that don't usually end a process get the note, naming the
+    /// signal and the timeout; the ones that ask a process to exit don't
+    #[cfg(unix)]
+    #[test]
+    fn only_a_signal_that_does_not_usually_end_a_process_gets_the_note() {
+        use nix::sys::signal::Signal;
+        assert_eq!(
+            still_stops_note(Signal::SIGHUP, 10).as_deref(),
+            Some(
+                "stop --signal HUP still stops the process: if it is running 10s after HUP, \
+                 it is force-killed (SIGKILL)"
+            )
+        );
+        for signal in [
+            Signal::SIGUSR1,
+            Signal::SIGUSR2,
+            Signal::SIGSTOP,
+            Signal::SIGCONT,
+        ] {
+            assert!(still_stops_note(signal, 3).is_some(), "{signal}");
+        }
+        for signal in [
+            Signal::SIGTERM,
+            Signal::SIGINT,
+            Signal::SIGQUIT,
+            Signal::SIGABRT,
+            Signal::SIGKILL,
+        ] {
+            assert!(still_stops_note(signal, 3).is_none(), "{signal}");
+        }
+    }
 
     #[test]
     fn failures_from_both_passes_read_in_the_order_of_the_approved_list() {

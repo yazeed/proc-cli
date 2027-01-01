@@ -38,6 +38,7 @@ proc orphans --in . --kill        # end them, after showing the list and asking
 ## Details
 
 - **It finds candidates, not leftovers.** Any process whose parent is PID 1 is listed, apart from system daemons. On macOS that includes every app launchd started (Preview, Notification Center, helper agents), so `proc orphans` with no filter lists dozens of ordinary apps. `nohup` and `tmux` jobs are orphaned on purpose too. Narrow it with `--in` (your project), `--by` or `--min-uptime` (only the ones running a long time), and check each process (`proc info`, `proc why`) before `--kill`.
+- **`--kill` never ends your own shell or agent.** On macOS the shell or agent you run proc-cli from often has PID 1 as its parent too. It is still listed without `--kill`, and left out with it: `⚠ Left out: zsh (PID 81340), which runs this proc`.
 - **Not on Windows.** Windows doesn't re-parent a process whose parent exited, so there is no reliable orphan to find: every form of `proc orphans`, `--kill` and `--dry-run` included, exits 4 with "not supported on Windows".
 
 ## When nothing matches

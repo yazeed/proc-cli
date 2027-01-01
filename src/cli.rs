@@ -170,7 +170,7 @@ const EXAMPLES: &[(&str, &[(&str, &str)])] = &[
                 "Recover or terminate stuck processes",
             ),
             (
-                "proc stop nginx --signal USR1",
+                "proc stop nginx --signal INT",
                 "Send a different first signal (force-killed after --timeout if it lives)",
             ),
         ],
