@@ -574,22 +574,85 @@ fn appears(dir: &std::path::Path, file: &str) -> bool {
 
 /// Run `proc <args> --json` in `dir` from a shell that stays busy until proc
 /// exits, so `stuck` and `unstick` can find it, and then writes `done`. A
-/// sweep that acted on proc's own parent would end the shell first
+/// sweep that acted on proc's own parent would end the shell first. A proc
+/// still running after a minute (a run takes a few seconds) fails the test
+/// with what it and the shell were doing, instead of holding it forever
 fn from_a_busy_shell(dir: &std::path::Path, args: &[&str]) -> Swept {
     let proc_path = Command::cargo_bin("proc").unwrap();
     let script = format!(
-        "echo $$ > shell.pid; '{}' {} --json > out.json 2>/dev/null & p=$!; \
-         while kill -0 $p 2>/dev/null; do :; done; echo ok > done",
+        "echo $$ > shell.pid; '{}' {} --json > out.json 2>err.txt & p=$!; \
+         echo $p > proc.pid; while kill -0 $p 2>/dev/null; do :; done; echo ok > done",
         proc_path.get_program().to_string_lossy(),
         args.join(" ")
     );
-    let _ = Command::new("sh")
+    let mut shell = Command::new("sh")
         .args(["-c", &script])
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
-        .status()
+        .spawn()
         .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while shell.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > deadline {
+            let report = hung_report(dir, shell.id());
+            if let Some(pid) = read_pid(dir, "proc.pid") {
+                let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+            }
+            let _ = shell.kill();
+            let _ = shell.wait();
+            panic!("{args:?}: proc was still running after 60 seconds\n{report}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     swept(dir)
+}
+
+fn read_pid(dir: &std::path::Path, file: &str) -> Option<u32> {
+    std::fs::read_to_string(dir.join(file))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// What a proc that did not end, and the busy shell it runs under, were doing:
+/// their `ps` rows (with the kernel wait channel), the kernel stack of proc
+/// where the system gives one (FreeBSD's `procstat -kk`), and proc's stderr
+fn hung_report(dir: &std::path::Path, shell: u32) -> String {
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_else(|e| format!("{program}: {e}\n"))
+    };
+    let proc_pid = read_pid(dir, "proc.pid");
+    let ours: Vec<String> = [Some(shell), proc_pid]
+        .into_iter()
+        .flatten()
+        .map(|p| p.to_string())
+        .collect();
+    let ps = run("ps", &["-ax", "-o", "pid,ppid,stat,wchan,time,command"]);
+    let rows: Vec<&str> = ps
+        .lines()
+        .enumerate()
+        .filter(|(i, line)| {
+            *i == 0
+                || line
+                    .split_whitespace()
+                    .take(2)
+                    .any(|col| ours.iter().any(|p| p == col))
+        })
+        .map(|(_, line)| line)
+        .collect();
+    let stack = proc_pid
+        .map(|p| run("procstat", &["-kk", &p.to_string()]))
+        .unwrap_or_default();
+    let stderr = std::fs::read_to_string(dir.join("err.txt")).unwrap_or_default();
+    format!(
+        "shell {shell}, proc {proc_pid:?}\n{}\n{stack}\nproc's stderr:\n{stderr}",
+        rows.join("\n")
+    )
 }
 
 /// Run `proc <args> --json` in `dir` from a shell whose parent has exited,
