@@ -45,7 +45,7 @@ pub struct StopCommand {
     #[arg(long, short = 'v')]
     verbose: bool,
 
-    /// Whole seconds to wait before force kill
+    /// Whole seconds to wait before force kill (0 kills at once)
     #[arg(long, short, default_value = "10", value_parser = crate::core::values::whole_seconds, allow_negative_numbers = true)]
     timeout: u64,
 

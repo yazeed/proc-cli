@@ -205,7 +205,11 @@ Work is committed and pushed to `main` without a tag, and every change goes unde
 - the Rust docs on docs.rs: `src/lib.rs` and the doc comments of public items
 - `--help`, the man page and completions, which come from the doc comments in `src/cli.rs` and `src/commands/`
 
-To find them, search for what the change makes untrue (the old flag, message, exit code or behaviour) across all of these, not only the file you changed. Examples and sample output use generic names (the user `dev`, `/Users/dev` or `/home/dev`, a project called `my-app`), never a real machine's user, paths or projects. Nothing is tagged or version-bumped until the maintainer decides to ship; the release then turns `[Unreleased]` into the new version (see RELEASE.md).
+To find them, search for what the change makes untrue (the old flag, message, exit code or behaviour) across all of these, not only the file you changed. Examples and sample output use generic names (the user `dev`, `/Users/dev` or `/home/dev`, a project called `my-app`), never a real machine's user, paths or projects.
+
+The skill is what agents act on, so it is held to the code, not only kept in step with it. A change to a command re-reads what `skills/proc-cli/SKILL.md`, `reference.md` and `evals/skill-evals.md` say about that command against the new code (read the code, or run it), and every release audits the whole skill claim by claim (RELEASE.md, step 4, "The skill's claims, checked against the code").
+
+Nothing is tagged or version-bumped until the maintainer decides to ship; the release then turns `[Unreleased]` into the new version (see RELEASE.md).
 
 ### Writing the CHANGELOG
 
@@ -253,7 +257,7 @@ Nothing committed may come from the machine it was made on: user names, home and
 - `PHILOSOPHY.md` — Project manifesto, principles, feature test: the criteria every ROADMAP idea is vetted against. Not tied to a version; it changes rarely and deliberately
 - `CONTRIBUTING.md` — Contribution guidelines
 - `SECURITY.md` — Security policy
-- `skills/proc-cli/SKILL.md` — Agent Skills definition for LLM tool use
+- `skills/proc-cli/SKILL.md` — Agent Skills definition for LLM tool use; audited against the code every release (RELEASE.md, step 4)
 - `skills/proc-cli/reference.md` — JSON output schemas for the skill
 - `docs/commands/` — GitHub Pages per-command documentation
 

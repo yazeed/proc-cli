@@ -25,7 +25,7 @@ The list of what holds the port, then the question. After a yes, a line per port
 |------|-------|-------------|
 | `--yes` | `-y` | Skip confirmation |
 | `--dry-run` | | Show what would be freed |
-| `--wait <secs>` | | Whole seconds to wait for port availability (default: 10) |
+| `--wait <secs>` | | Whole seconds to wait for port availability (default: 10; `0` kills at once) |
 | `--json` | `-j` | Output as JSON |
 | `--verbose` | `-v` | Add PPID, STATUS and DIR to the table of processes it lists, and cut nothing |
 

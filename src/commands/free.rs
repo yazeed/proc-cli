@@ -42,7 +42,7 @@ pub struct FreeCommand {
     #[arg(long, short = 'v')]
     pub verbose: bool,
 
-    /// Max whole seconds to wait for port to become free
+    /// Max whole seconds to wait for port to become free (0 kills at once)
     #[arg(long, default_value = "10", value_parser = crate::core::values::whole_seconds, allow_negative_numbers = true)]
     pub wait: u64,
 }

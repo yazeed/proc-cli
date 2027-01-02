@@ -36,21 +36,41 @@ Decided with the convention for guesses (CONTRIBUTING.md, "Guesses: habits from 
 - **`connections` is one object.** It is a full object with `peers` at the top of `on :port` and only counts in port rows: keep that split, or always the same object.
 - **The old names are removed:** `found_count` (`info`), `initial_count`, `elapsed_seconds`, `exited[].exited_after_seconds` and `target` (`wait`; `count`, `elapsed_secs`, `exited_after_secs` and `targets` replace them) and the bare numbers of `unstick` (`found`, `recovered`, `not_stuck`, `still_stuck`, `terminated`, `failed`; `count` and `<outcome>_count` replace them). The contract test's list of deprecated names empties with them.
 
+### `stop --signal` takes only signals that ask a process to end
+
+`stop` promises the process ends: it sends its first signal, then SIGKILL to whatever is still running after `--timeout`. `--signal` also accepts signals that don't mean "end", and `stop` kills the process anyway: `proc stop nginx --signal USR1` asks nginx to reopen its logs, then kills it 10 seconds later. The next major release keeps TERM, INT, QUIT, HUP, ABRT and KILL (HUP ends a program in a terminal, and a daemon that reloads on it is what `proc reload` is for) and refuses USR1, USR2, STOP and CONT with exit 4 and a `Try:` naming the verb that sends them: `freeze` and `thaw` for STOP and CONT, `reload` for USR1 and USR2. Since 2.6.2 the human output of `stop --signal` with HUP, USR1, USR2, STOP or CONT has a `note:` saying the process is still force-killed after `--timeout`, so a script meets the change before it breaks. It waits for 3.0.0 because `stop --signal USR1` going from exit 0 to exit 4 is the kind of change PHILOSOPHY.md keeps to a major release, as with comma targets.
+
+**Open:** whether the numbers `10` and `12` (USR1 and USR2 on Linux, 30 and 31 on macOS) get the same refusal, since they aren't among the six numbers `--signal` takes today.
+
 ### Both readers, everywhere
 
 PHILOSOPHY.md's "Easy for People, Complete for Programs" (added in 2.3.0) is the bar every command meets in this release, at 100%. An audit of every command and every shape (results, previews, prompts, receipts, errors) checks the default output answers first, in words, fits the terminal and shows everything with `-v`, and checks the JSON is stable, complete enough to decide without a second call, leaves an unknown value out instead of faking it, and carries facts, never instructions. Each gap it finds is fixed here or, where fixing it breaks a 2.x script, joins this list. The JSON-name changes above are part of it.
 
-## Candidates
+## Decided: 2.7.0
 
-### A verb for reloading
-
-`proc stop nginx --signal HUP` sends HUP and then, like every `stop`, force-kills whatever is still running after `--timeout`, so it can't safely reload a config. Reloading is something people do, so it could be a verb:
+### `proc reload`: send a program the signal it reloads on
 
 ```bash
-proc reload nginx      # send SIGHUP, don't escalate, report who got it
+proc reload nginx                  # SIGHUP, never escalates, reports who got it
+proc reload <pid> --signal USR1    # a program's own signal, such as nginx reopening its logs
 ```
 
-**Feature test:** one obvious command, natural grammar (a verb that changes state). **Open:** which signal each common server reloads on, and whether `reload` should verify anything afterwards.
+`proc stop --signal HUP` can't reload: like every `stop`, it force-kills what is still running after `--timeout`. Today the only way to send HUP without that is outside proc (`kill -HUP <pid>`, `nginx -s reload`, `systemctl reload`). `reload` sends HUP by default, or USR1 or USR2 with `--signal`, never sends anything after it, and asks first like the other commands that change processes (`--dry-run`, `--yes`, exit 4 without consent). Its receipt has one entry per process with an `outcome`, and says each is still running a moment after; it can't say whether the program reloaded its configuration, because only the program knows. On Windows it exits 4 (`not_supported`), as `freeze` does.
+
+**Feature test:**
+1. Process management: yes. It signals a process, as `stop`, `freeze` and `thaw` do; it manages no service (no unit files, no supervisor).
+2. One obvious command: `proc reload nginx`.
+3. The common case is effortless: HUP is the default, and the targets are the usual name, PID and `:port`, with `--in`, `--by` and `--start-time` as guards.
+4. Intent is explicit: the verb says what happens, and it never ends the process.
+5. It deepens proc's command of its domain: each thing a signal asks for gets a verb (`stop` ends, `freeze` and `thaw` pause and resume, `reload` delivers the program's own signal), which is what lets `stop --signal` keep only signals that end a process (3.0.0, above).
+6. Conventions: a changing command with `--dry-run`, `--yes`, `--json`, the receipt shape, `not_found`, `left_out` for the processes proc runs under, and the guards.
+7. Both readers: people get `✓ Sent SIGHUP to nginx (PID 4242); still running`; programs get the receipt with `outcome` per process.
+
+No existing command or tip does this: `stop --signal` escalates, `kill` sends KILL or TERM, and `freeze` and `thaw` send only STOP and CONT. It fails no question.
+
+**Open:** whether `reload` checks anything after sending (beyond "still running"), and whether a `Try: proc reload` tip belongs on `stop --signal HUP` in human output, next to the note.
+
+## Candidates
 
 ### Defaults that follow the risk
 
