@@ -1389,10 +1389,11 @@ proc     nc         11181  4 tcp    127.0.0.1.45678       127.0.0.1.65534
             .iter()
             .map(|p| (p.port, p.pid, p.process_name.as_str(), p.address.as_deref()))
             .collect();
+        // 8080 is one entry with the address that reaches furthest: `::`, not 127.0.0.1
         assert_eq!(
             seen,
             vec![
-                (8080, 4242, "myapp", Some("127.0.0.1")),
+                (8080, 4242, "myapp", Some("::")),
                 (9000, 4243, "unknown", Some("0.0.0.0")),
             ]
         );
