@@ -1077,4 +1077,18 @@ mod tests {
         assert_eq!(some, ["ℹ 2 processes were not stuck", "✗ 1 process failed"]);
         assert!(summary_lines(0, 0, 0, 0, 0).is_empty());
     }
+
+    /// `proc unstick --dry-run` without a target: the search found only stuck
+    /// processes, so the preview counts each as one it would try, with no
+    /// second reading (this test's own process needn't be busy)
+    #[test]
+    fn a_dry_run_of_the_search_would_try_every_process_it_found() {
+        use clap::{Args as _, FromArgMatches as _};
+        let matches = UnstickCommand::augment_args(clap::Command::new("unstick"))
+            .try_get_matches_from(["unstick", "--dry-run"])
+            .unwrap();
+        let command = UnstickCommand::from_arg_matches(&matches).unwrap();
+        let me = Process::find_by_pid(std::process::id()).unwrap().unwrap();
+        assert_eq!(command.stuck_now(&[me.clone(), me]), vec![true, true]);
+    }
 }

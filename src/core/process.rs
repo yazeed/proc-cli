@@ -2044,11 +2044,9 @@ impl Process {
 
         self.ensure_same_process()?;
         let pid = NixPid::from_raw(self.pid as i32);
-        let asked = signal_outcome(kill(pid, Signal::SIGTERM), None);
-        if asked.is_ok() {
-            wake_after(pid, Signal::SIGTERM);
-        }
-        asked
+        signal_outcome(kill(pid, Signal::SIGTERM), None)?;
+        wake_after(pid, Signal::SIGTERM);
+        Ok(())
     }
 
     /// Graceful termination (Windows): `taskkill` without `/F` asks the
@@ -2074,11 +2072,9 @@ impl Process {
     /// KILL, which needs none (Unix only)
     #[cfg(unix)]
     pub fn ask_to_end_with(&self, signal: nix::sys::signal::Signal) -> Result<()> {
-        let asked = self.send_signal(signal);
-        if asked.is_ok() {
-            wake_after(nix::unistd::Pid::from_raw(self.pid as i32), signal);
-        }
-        asked
+        self.send_signal(signal)?;
+        wake_after(nix::unistd::Pid::from_raw(self.pid as i32), signal);
+        Ok(())
     }
 
     /// Send an arbitrary signal to the process (Unix only)
@@ -2534,6 +2530,38 @@ mod tests {
         for signal in [Signal::SIGSTOP, Signal::SIGCONT, Signal::SIGKILL] {
             assert!(!wakes_after(signal), "{signal}");
         }
+    }
+
+    /// `stop --signal KILL`: the process ends by that signal, and no SIGCONT
+    /// follows it
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_that_needs_no_sigcont_is_sent_alone() {
+        use std::os::unix::process::ExitStatusExt;
+        let mut child = crate::test_support::idle_child();
+        let record = crate::test_support::record_of(&child);
+        let asked = record.ask_to_end_with(nix::sys::signal::Signal::SIGKILL);
+        let status = child.wait().unwrap();
+        asked.unwrap();
+        assert_eq!(status.signal(), Some(9), "{status:?}");
+    }
+
+    /// `wait` rereads what it watches: a process that is gone keeps the
+    /// reading it had, so it is reported as it was last seen
+    #[test]
+    fn a_reread_keeps_the_last_reading_of_a_process_that_is_gone() {
+        let mut child = crate::test_support::idle_child();
+        let mut record = crate::test_support::gone_record(&mut child);
+        let before = (record.pid, record.name.clone(), record.start_time);
+        Process::reread([&mut record]);
+        assert_eq!((record.pid, record.name.clone(), record.start_time), before);
+    }
+
+    #[test]
+    fn a_reread_of_nothing_changes_nothing() {
+        let mut none: Vec<Process> = Vec::new();
+        Process::reread(none.iter_mut());
+        assert!(none.is_empty());
     }
 
     #[test]
