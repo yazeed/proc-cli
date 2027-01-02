@@ -574,14 +574,18 @@ fn appears(dir: &std::path::Path, file: &str) -> bool {
 
 /// Run `proc <args> --json` in `dir` from a shell that stays busy until proc
 /// exits, so `stuck` and `unstick` can find it, and then writes `done`. A
-/// sweep that acted on proc's own parent would end the shell first. A proc
-/// still running after a minute (a run takes a few seconds) fails the test
-/// with what it and the shell were doing, instead of holding it forever
+/// sweep that acted on proc's own parent would end the shell first. The loop
+/// also ends once proc has written its document: the FreeBSD and NetBSD `sh`
+/// don't reap a finished background job while busy in a loop, so `kill -0`
+/// keeps finding it, a zombie; `wait` then reaps it. A proc still running
+/// after a minute (a run takes a few seconds) fails the test with what it and
+/// the shell were doing, instead of holding it forever
 fn from_a_busy_shell(dir: &std::path::Path, args: &[&str]) -> Swept {
     let proc_path = Command::cargo_bin("proc").unwrap();
     let script = format!(
         "echo $$ > shell.pid; '{}' {} --json > out.json 2>err.txt & p=$!; \
-         echo $p > proc.pid; while kill -0 $p 2>/dev/null; do :; done; echo ok > done",
+         echo $p > proc.pid; while kill -0 $p 2>/dev/null && [ ! -s out.json ]; do :; done; \
+         wait $p; echo ok > done",
         proc_path.get_program().to_string_lossy(),
         args.join(" ")
     );
