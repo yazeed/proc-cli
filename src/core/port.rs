@@ -203,9 +203,13 @@ impl PortInfo {
         let mut ports = Self::get_listening_macos()?;
         #[cfg(target_os = "linux")]
         let mut ports = Self::listening_linux(tables);
+        // netstat gives one row per socket: a process on `0.0.0.0` and `[::]`
+        // is one entry, as on the other systems
         #[cfg(target_os = "windows")]
-        let mut ports =
-            Self::parse_netstat_output(&[&tables.netstat[0], &tables.netstat[1]], |_| None);
+        let mut ports = one_per_port_and_process(Self::parse_netstat_output(
+            &[&tables.netstat[0], &tables.netstat[1]],
+            |_| None,
+        ));
         #[cfg(any(target_os = "freebsd", target_os = "netbsd"))]
         let mut ports = Self::get_listening_bsd()?;
         // macOS and the BSDs list with their own command, not from the tables
@@ -947,6 +951,18 @@ fn one_per_port_and_process(entries: impl IntoIterator<Item = PortInfo>) -> Vec<
     ports
 }
 
+/// The first of `ports` whose address reaches furthest (see
+/// [`PortInfo::reaches_further`]): for the holders of one port, the socket
+/// that says whether another machine can reach it
+pub(crate) fn reaching_furthest<'a>(
+    ports: impl IntoIterator<Item = &'a PortInfo>,
+) -> Option<&'a PortInfo> {
+    ports.into_iter().fold(None, |best, port| match best {
+        Some(best) if !best.reaches_further(port.address.as_deref()) => Some(best),
+        _ => Some(port),
+    })
+}
+
 /// The listeners in `listening` that hold `port`, one per process: a process
 /// that listens on both an IPv4 and an IPv6 address is one holder, listed with
 /// the address that reaches furthest
@@ -1493,6 +1509,61 @@ db       300  dev   26u  IPv6 0x10   0t0      TCP  [::1]:5432 (LISTEN)
         let holders = holders_in(ports, 3000);
         assert_eq!(holders.len(), 1);
         assert_eq!(holders[0].address.as_deref(), Some("0.0.0.0"));
+    }
+
+    #[test]
+    fn netstat_rows_of_one_process_on_one_port_become_one_entry() {
+        // Windows lists `ports` from netstat, one row per socket
+        let v4 = "\
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    127.0.0.1:3000         0.0.0.0:0              LISTENING       4242
+  TCP    127.0.0.1:5432         0.0.0.0:0              LISTENING       5000
+";
+        let v6 = "\
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    [::]:3000              [::]:0                 LISTENING       4242
+  TCP    [::1]:5432             [::]:0                 LISTENING       5000
+";
+        let ports = one_per_port_and_process(PortInfo::parse_netstat_output(&[v4, v6], |_| None));
+        let seen: Vec<_> = ports
+            .iter()
+            .map(|p| (p.port, p.pid, p.address.as_deref(), p.exposure()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                (3000, 4242, Some("::"), Exposure::Exposed),
+                (5432, 5000, Some("127.0.0.1"), Exposure::Local),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_holders_of_a_port_answer_for_reach_with_the_socket_that_reaches_furthest() {
+        let out = "\
+COMMAND  PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+api      100  dev   20u  IPv4 0xa    0t0      TCP  127.0.0.1:3000 (LISTEN)
+api      200  dev   21u  IPv4 0xb    0t0      TCP  192.0.2.10:3000 (LISTEN)
+api      300  dev   22u  IPv4 0xc    0t0      TCP  *:3000 (LISTEN)
+db       400  dev   23u  IPv4 0xd    0t0      TCP  127.0.0.1:5432 (LISTEN)
+db       500  dev   24u  IPv6 0xe    0t0      TCP  [::1]:5432 (LISTEN)
+";
+        let ports = PortInfo::parse_lsof_output(out);
+        let furthest = |port: u16| {
+            let holders = holders_in(ports.clone(), port);
+            reaching_furthest(&holders).map(|p| (p.pid, p.address.clone(), p.exposure()))
+        };
+        // the lowest PID is loopback only, a later holder listens everywhere
+        assert_eq!(
+            furthest(3000),
+            Some((300, Some("0.0.0.0".to_string()), Exposure::Exposed))
+        );
+        // all loopback: the first holder, still local
+        assert_eq!(
+            furthest(5432),
+            Some((400, Some("127.0.0.1".to_string()), Exposure::Local))
+        );
+        assert_eq!(furthest(9), None);
     }
 
     #[test]

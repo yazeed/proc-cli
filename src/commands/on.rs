@@ -19,7 +19,9 @@ use super::held::{
 };
 use crate::core::connections::Connections;
 use crate::core::guesses::{both_readings, miss_hint};
-use crate::core::port::{holders_in, visible_holders, SocketReading, UnseenPort};
+use crate::core::port::{
+    holders_in, reaching_furthest, visible_holders, SocketReading, UnseenPort,
+};
 use crate::core::target::{includes_note, left_out_warning};
 use crate::core::{
     flatten_targets, nothing_resolved, parse_target, resolve_in_dir, ruled_out_by, with_hint,
@@ -340,6 +342,10 @@ impl OnCommand {
             let mut found = self.lookup_port(port, JSON_PEER_LIMIT, false)?;
             let printer = Printer::from_flags(true, self.verbose);
             let (first, _) = &found.kept[0];
+            // `address` and `exposure` answer "can another machine reach this
+            // port?" for every holder: the socket that reaches furthest, not
+            // the first holder's
+            let furthest = reaching_furthest(found.kept.iter().map(|(p, _)| p)).unwrap_or(first);
             let processes: Vec<&Process> =
                 found.kept.iter().filter_map(|(_, p)| p.as_ref()).collect();
             let output = PortLookupOutput {
@@ -348,8 +354,8 @@ impl OnCommand {
                 success: true,
                 port: Some(first.port),
                 protocol: Some(format!("{:?}", first.protocol).to_lowercase()),
-                address: first.address.clone(),
-                exposure: Some(first.exposure()),
+                address: furthest.address.clone(),
+                exposure: Some(furthest.exposure()),
                 connections: found.reader.of_port(port),
                 // the first holder, as before `processes` existed
                 process: processes.first().copied(),
@@ -663,7 +669,8 @@ struct PortLookupOutput<'a> {
     protocol: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     address: Option<String>,
-    /// Of the first holder, as `address` is
+    /// Of the holder's socket that reaches furthest, as `address` is, so it
+    /// covers every holder
     #[serde(skip_serializing_if = "Option::is_none")]
     exposure: Option<Exposure>,
     /// Every connection to the port, any holder's (a port query only)
